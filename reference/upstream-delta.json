@@ -1,0 +1,110 @@
+{
+  "upstream": {
+    "project": "U-Boot",
+    "tag": "v2026.10",
+    "commit": "5508406582f6f7120dce0c4b3059819a41788db2",
+    "commit_evidence": "GitHub source tarball PAX comment",
+    "url": "https://codeload.github.com/u-boot/u-boot/tar.gz/refs/tags/v2026.10",
+    "archive_sha256": "f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739",
+    "archive_bytes": 46699547,
+    "source_directory": "u-boot",
+    "imported": "2026-11-18",
+    "note": "Source archive import, not a Git checkout. Board changes are local to this tree."
+  },
+  "archive_entries_checked": 38473,
+  "changed": [
+    {
+      "path": "arch/arm/dts/Makefile",
+      "upstream_sha256": "522e09269baef5914106aa066956ce6d3aa25bbf6c93008f188061e718e10d66",
+      "port_sha256": "4dbce49f85bd462b1ea5b7d4f934f746784bcf0e7c315b763d983ab7c437cf79"
+    },
+    {
+      "path": "arch/arm/include/asm/arch-mx6/mx6_plugin.S",
+      "upstream_sha256": "3a9dea874548b595a1ec067612a3cd160e43619e751ad9b7f4298257df43af06",
+      "port_sha256": "f633e6db2a9080413b9e8fac53c9ec7baf0a182d01df3a620d323ebdaf04dcbc"
+    },
+    {
+      "path": "arch/arm/mach-imx/mx6/Kconfig",
+      "upstream_sha256": "21b7198a72bc6a300adf7b65d2d931f7186bdd32ce6681f5b13af71d0cfdb6ed",
+      "port_sha256": "0b865e68c1690a16ce9bb56c1b1997fe2f50935bfb0c26a1ad57242aefd9289b"
+    },
+    {
+      "path": "drivers/pwm/pwm-imx.c",
+      "upstream_sha256": "2646b3a8dba490b0b0612724e1616ad4834b8f007ed5dee25c66d591228ad3e0",
+      "port_sha256": "ef0675a95cf5fd19a1fcabfbc4313986e5a80f9ee5bb1d57772537886c9799b7"
+    },
+    {
+      "path": "drivers/video/imx/ipu_common.c",
+      "upstream_sha256": "a4ccc22c6f7e1ff50288481d8d8c110b54f21be9615cc555439b10c565b6c118",
+      "port_sha256": "8819fdd5d4e32ca572a2d6bc0783b4162c0dd2df8a6f8ad3f984177341f6e8a1"
+    },
+    {
+      "path": "drivers/video/imx/ipu_disp.c",
+      "upstream_sha256": "e388c1fd5f0873f635dc680d5e879b01667d604005f3a96d7883e9dfbe466a59",
+      "port_sha256": "531a6e15b435f6c24f3d58e5db0de30cdb90c438ceaff8b0247ae5113486a6bc"
+    },
+    {
+      "path": "drivers/video/imx/mxc_ipuv3_fb.c",
+      "upstream_sha256": "ca7bd54a89bdd7a0707164e4720df942f0b76992681e0ed5ac2349523cc683ae",
+      "port_sha256": "61539fb4735776f4fcba5db5ace0dd55eb9c5e8b3178c32d982c1273917b7a14"
+    }
+  ],
+  "added": [
+    {
+      "path": "arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi",
+      "sha256": "6779847656ecb06ea31ef4607315f97cdfdaee5de30bd8ebe2c50c9ae2d42f81"
+    },
+    {
+      "path": "arch/arm/dts/imx6q-xdj-xz.dts",
+      "sha256": "ca4607e1fe4be2351f8c752ff2ed3caa422983b69f5f82c299c27bbf27c3c132"
+    },
+    {
+      "path": "board/pioneerdj/xdj_xz/Kconfig",
+      "sha256": "6a5de58144c61dab945880fc14b1a959d9907bb677aa9a3b45365433f3bd1b38"
+    },
+    {
+      "path": "board/pioneerdj/xdj_xz/Makefile",
+      "sha256": "6645361c807258b7dc98c3a46e783953e580d9a2aa79fdc9aeebb43210cf6223"
+    },
+    {
+      "path": "board/pioneerdj/xdj_xz/boot.c",
+      "sha256": "605e4d80b8daf7fe7cfbf74702c9a234898773dd5d25782fd997b1418e2a7bec"
+    },
+    {
+      "path": "board/pioneerdj/xdj_xz/ddr-calibration.inc",
+      "sha256": "b7f70509e55fae581d1d4a0696d5cf47cff8fcd4bac2c86e097559f6f45c5ffd"
+    },
+    {
+      "path": "board/pioneerdj/xdj_xz/ddr-init.inc",
+      "sha256": "8d0f9efb1d11d120db578df50ec6df8a083d68f258a6464d50847d6356051f4c"
+    },
+    {
+      "path": "board/pioneerdj/xdj_xz/display.c",
+      "sha256": "519f9963585805aa78f2f242a36ca649e9771a12759e0f8590322256a11c2ea8"
+    },
+    {
+      "path": "board/pioneerdj/xdj_xz/ethernet.c",
+      "sha256": "75746b77d8f84273fe82782a1433a0924f7b36497a0d5f68cb0ba9fcb7864ade"
+    },
+    {
+      "path": "board/pioneerdj/xdj_xz/imximage.cfg",
+      "sha256": "8763457bcbcadbd5fea58e6aeb01c82301b0b38aebecceebc2427855a4c05b86"
+    },
+    {
+      "path": "board/pioneerdj/xdj_xz/plugin.S",
+      "sha256": "952c9bd572e6f44b1d0405d0fc592aa690145e0c60dfd903c6d8c834ddc60f46"
+    },
+    {
+      "path": "board/pioneerdj/xdj_xz/xdj_xz.c",
+      "sha256": "0f12b6c077db9224a5a1df30800c93d7a51c80f8739898a4ab3d836f98b96ccb"
+    },
+    {
+      "path": "configs/xdj_xz_defconfig",
+      "sha256": "7c1459333d073bb462f3b2cbe0085f9a8c02b4f0f22082adb8f54bbd0864e243"
+    },
+    {
+      "path": "include/configs/xdj_xz.h",
+      "sha256": "15524f31cd986103fcce7f9957c9a1d5bc38dc7426cc46cd9933990b6bc843ce"
+    }
+  ]
+}

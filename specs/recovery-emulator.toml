@@ -1,0 +1,23 @@
+schema = 2
+format = "fit"
+profile = "recovery"
+target = "emulator"
+kernel_release = "7.3.4"
+bootargs = "console=ttymxc0,115200 loglevel=7 recovery emu rdinit=/init"
+provenance = "xzii recovery-kernel source committed as e62f536fd3b54cfde4dbfe2db3af6df21ea8eb77; current kernel/rootfs/app input stamps and producer manifest retained beside these immutable inputs. Linux 7.3.4 with tracked board patches. Recovery contains no deck, probes, graphics/audio, USB storage or UBI; Includes bounded raw MTD block writer and recovery-reboot RESTART2 utility; ROM hardware boot remains unqualified."
+
+[inputs.kernel]
+path = "../build/inputs/recovery-6229282eee92/zImage"
+sha256 = "ac57905f3e7ec30335ce7a1ba954bc88e7538b4b5fc65cccb787932993fe3658"
+
+[inputs.dtb]
+path = "../build/inputs/recovery-6229282eee92/imx6q-xdj-xz-emu.dtb"
+sha256 = "a5f96948153b1e1a2c94546e5f104326eebbc29afe0f283df5642b3277a3fec1"
+
+[inputs.initrd]
+path = "../build/inputs/recovery-6229282eee92/initramfs.cpio.gz"
+sha256 = "6229282eee922bc0a4c167525fdcf65a8379759708e85c925afeb229bcb868b4"
+
+[inputs.system_map]
+path = "../build/inputs/recovery-6229282eee92/System.map"
+sha256 = "ddcc1e152e46a643106e7d27a1fc19f8de24ba0b1d2df6d7bac97398df0c73d5"

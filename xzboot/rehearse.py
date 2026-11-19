@@ -1,0 +1,386 @@
+"""Captured ROM -> NAND U-Boot -> one FIT, delivered by NAND or real TFTP."""
+import filecmp
+import json
+import re
+import shutil
+import subprocess
+import time
+import zlib
+
+from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
+from .emulator import COUNTERS, PROMPT, SHELL_PROMPTS, display_registers, guest, load_framework
+from .fit import XS, load_spec, load_regions, verify_package
+from .nand import SLOTS, make_fixture
+from pathlib import Path
+
+DIAGNOSTIC_CASES = ("slot-a", "slot-b", "slot-bad-block", "slot-ecc-correctable", "slot-ecc-uncorrectable",
+         "slot-hash-invalid", "fit-components", "slot-fallback", "environment", "loader-header-fallback",
+         "fcb-fallback", "fcb-missing", "loader-headers-missing", "loader-body-fault",
+         "tftp-cycle", "tftp-missing", "tftp-corrupt", "secondary-cycle")
+UTILITY_CASES = ("utility-tftp", "utility-recovery")
+RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-tftp-missing", "auto-fit-corrupt", "loader-install", "loader-faults")
+CASES = DIAGNOSTIC_CASES + UTILITY_CASES + RECOVERY_CASES
+
+STOCK_PROMPT = b"U-Boot(NAND) > "
+SECONDARY_BIT = 1 << 30
+
+
+def stock_prompt(console, seconds, start=0):
+    console.prompt = STOCK_PROMPT
+    text = console.until(STOCK_PROMPT, seconds, start)
+    require(b"U-Boot 2009.08" in text, "stock primary banner missing")
+    require(b"using default environment" not in text, "stock defaulted its environment")
+
+
+def secondary_register(console):
+    text = console.command("md.l 20d8044 1")
+    match = re.search(r"020d8044:\s*([0-9a-fA-F]{8})", text)
+    require(match is not None, "cannot read secondary boot selector")
+    return int(match[1], 16)
+
+
+def downloader_seen(path):
+    if not path.exists():
+        return False
+    for line in path.read_text(errors="replace").splitlines():
+        fields = line.split()
+        if len(fields) > 1:
+            try:
+                address = int(fields[1], 16)
+            except ValueError:
+                continue
+            if 0x02184800 <= address < 0x02185000:
+                return True
+    return False
+
+
+def rom_start(console, void_log, seconds, expect_downloader=False):
+    deadline = time.monotonic() + seconds
+    interrupted = False
+    while time.monotonic() < deadline:
+        if downloader_seen(void_log):
+            require(expect_downloader, "ROM entered downloader instead of U-Boot")
+            require(b"U-Boot 2026.10" not in console.data, "partial firmware entered before recovery")
+            return "downloader"
+        try:
+            text = console.until(PROMPT if interrupted else (PROMPT, b'Hit any key to stop autoboot:'),
+                                 min(1, max(.01, deadline - time.monotonic())))
+            if PROMPT not in text:
+                console.uart.sendall(b' ')
+                interrupted = True
+                continue
+            require(not expect_downloader, "corrupt boot image entered U-Boot")
+            return "prompt"
+        except TimeoutError:
+            pass
+    raise TimeoutError("ROM did not reach the expected prompt/downloader")
+
+
+def inspect_board(console, qmp):
+    boot = console.data.decode(errors="replace")
+    require("U-Boot 2026.10-xdj-xz-dev" in boot and "Board: Pioneer DJ XDJ-XZ" in boot, "modern board banner missing")
+    require("PERSISTENT_ENV_USED" not in boot, "saved environment was executed")
+    require("Display: initialization failed (-19); backlight off" in boot, "missing IPU did not fail safely")
+    delay = '1' if 'Boot: factory identity verified' in boot else '-1'
+    require(f"bootdelay={delay}" in console.command("printenv bootdelay"), "identity-gated network policy differs")
+    regs = display_registers(qmp)
+    require(not (regs["gpio5_dr"] & (1 << 19)) and regs["gpio5_gdir"] & (1 << 19), "backlight is not an output driven low")
+    require(regs["pll_video"] & 0x801b307f == 0x80002023 and regs["cscmr2"] & (1 << 10) and
+            not (regs["cs2cdr"] & (7 << 9)) and regs["chsccdr"] & 7 == 3, "display CCM clock mismatch")
+    memory = console.command("bdinfo")
+    require(re.search(r"-> start\s*=\s*0x10000000", memory) and re.search(r"-> size\s*=\s*0x40000000", memory), "wrong DDR geometry")
+    fb = re.search(r"FB base\s*=\s*0x([0-9a-fA-F]+)", memory)
+    reloc = re.search(r"relocaddr\s*=\s*0x([0-9a-fA-F]+)", memory)
+    require(fb and reloc and "800x480x16" in memory, "missing RGB565 reservation")
+    require(0x20000000 <= int(reloc[1], 16) < int(fb[1], 16) and int(fb[1], 16) + 768000 <= 0x50000000, "display/U-Boot overlaps Linux")
+    geometry = console.command("nand info")
+    for name, value, unit in (("Page size", 2048, "b"), ("OOB size", 64, "b"), ("Erase size", 131072, "b"),
+                              ("ecc strength", 8, "bits"), ("ecc step size", 512, "b")):
+        require(re.search(name + r"\s+" + str(value) + " " + unit, geometry), f"wrong NAND {name}")
+    return dict(registers=regs, framebuffer=int(fb[1], 16), relocation=int(reloc[1], 16), scanout_tested=False)
+
+
+def check_crc(console, size, expected):
+    text = console.command(f"crc32 {FIT:x} {size:x}")
+    require(re.search(r"==>\s*" + f"{expected:08x}" + r"\b", text), "delivered FIT differs from source")
+
+
+def nand_read(console, slot, size):
+    start, span = SLOTS[slot]
+    require(size <= span, "FIT exceeds slot")
+    # Fixture admission bounds these cases. A production reader must also bound
+    # arbitrary skip-bad expansion at the partition end.
+    return console.command(f"nand read {FIT:x} {start:x} {size:x}", 60)
+
+
+def boot_linux(console, package, seconds, fallback=False, utility=False, recovery=False):
+    console.command("setenv verify yes")
+    console.command("setenv bootargs " + package[1]["bootargs"])
+    command = package[1]["boot_command"]
+    if fallback:
+        size = package[0].stat().st_size
+        command = (f"if nand read {FIT:x} 500000 {size:x}; then {command}; fi; echo XZ_SLOT_FALLBACK_B; "
+                   f"if nand read {FIT:x} f00000 {size:x}; then {command}; fi")
+    start = len(console.data); console.send(command)
+    linux = console.until((b"Not backgrounding", PROMPT) if recovery else (b"deck: ready", PROMPT) if utility else SHELL_PROMPTS + (PROMPT,), seconds, start)
+    expected_version = ("Linux version " + package[1]["inputs"]["kernel_release"] + " ").encode()
+    require(b"Starting kernel" in linux and expected_version in linux, "expected Linux banner missing")
+    require(b"smp: Brought up 1 node, 4 CPUs" in linux, "four CPUs did not start")
+    require(linux.count(b"sha256+ OK") == 3, "FIT hashes did not all pass")
+    require(b"IPU frame-end timeout; forcing display off" in linux, "IPU shutdown bound not exercised")
+    if fallback:
+        require(b"Bad Data Hash" in linux and re.search(rb"[\r\n]XZ_SLOT_FALLBACK_B\r?\n", linux), "A was not rejected before B")
+    if utility:
+        require(b"deck: ready" in linux, "normal utility startup did not reach readiness")
+    elif not recovery:
+        start = len(console.data); console.send("echo XZ_BOOT_OK")
+        reply = console.until(SHELL_PROMPTS, 15, start)
+        require(re.search(rb"[\r\n]XZ_BOOT_OK\r?\n", reply), "Linux shell did not execute marker")
+    return command
+
+
+def reject_fit(console, package):
+    console.command("setenv verify yes")
+    text = console.command(package[1]["boot_command"])
+    require("Bad Data Hash" in text and "Starting kernel" not in text, "corrupt FIT was accepted")
+
+
+def transfer(console, filename, seconds):
+    # Isolated QEMU user-network addresses and a synthetic locally administered MAC.
+    for command in ("setenv ethaddr 02:00:00:00:00:01", "setenv ipaddr 10.0.2.15", "setenv serverip 10.0.2.2",
+                    "setenv netmask 255.255.255.0", "setenv netretry no", "setenv tftptimeout 1000", "setenv tftptimeoutcountmax 2"):
+        console.command(command)
+    return console.command(f"tftpboot {FIT:x} {filename}", seconds)
+
+
+def readback(qmp, nand, baseline):
+    qmp.cmd("stop")
+    counts = {n: qmp.cmd("qom-get", path="/machine/gpmi", property=n) for n in COUNTERS}
+    require(counts["bch-stat-pages-encoded"] == counts["fault-fired-fail"] == 0, "guest attempted NAND program/erase")
+    filecmp.clear_cache()
+    require(filecmp.cmp(nand, baseline, shallow=False), "raw NAND data/OOB changed")
+    return dict(counters=counts, nand_sha256=sha256(nand), raw_byte_compare=True)
+
+
+def run_case(framework, args, info, package, out, case):
+    if case.startswith('auto-'):
+        from .installation import network_failure
+        return network_failure(framework, args, info, package, out, case)
+    if case == 'loader-faults':
+        from .installation import fault_campaign
+        return fault_campaign(framework, args, info, package, out)
+    if case == 'loader-install':
+        from .installation import run_case as install_case
+        return install_case(framework, args, info, package, out, case)
+    directory = out / case; directory.mkdir()
+    run = framework["rundir"].RunDir(root=ROOT)
+    nand, baseline = run.path / "nand.img", run.path / "baseline.img"
+    result = dict(case=case, status="failed", checks=[], cold_boots=[], kernel_delivery=None)
+    try:
+        result["fixture"] = make_fixture(framework, nand, args.boot_raw, args.build, info, package, case)
+        shutil.copyfile(nand, baseline)
+        result["nand_before_sha256"] = sha256(nand)
+        secondary = case == "secondary-cycle"
+        utility = case in UTILITY_CASES
+        recovery = case == "recovery-tftp"
+        network = case.startswith("tftp-") or secondary or utility or recovery
+        port = framework["launch"].free_port() if utility or recovery else None
+        tftp = run.path / "tftp" if network else None
+        if network:
+            tftp.mkdir(); shutil.copyfile(package[0], tftp / "boot.itb")
+            if case == "tftp-corrupt":
+                image = bytearray((tftp / "boot.itb").read_bytes())
+                part = package[1]["image"]["components"]["kernel"]
+                image[part["offset"] + part["bytes"] // 2] ^= 1
+                (tftp / "boot.itb").write_bytes(image)
+        with guest(framework, args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
+            if secondary:
+                stock_prompt(console, args.seconds)
+                before = secondary_register(console)
+                require(not before & SECONDARY_BIT, "cold start selected secondary")
+                console.command(f"mw.l 20d8044 {before | SECONDARY_BIT:x} 1")
+                require(secondary_register(console) == before | SECONDARY_BIT, "secondary selector did not latch")
+                result["warm_reset_checks"] = [readback(qmp, nand, baseline)]
+                qmp.cmd("cont")
+                console.send("reset")
+                console.prompt = PROMPT
+            expected = case in ("fcb-missing", "loader-headers-missing", "loader-body-fault")
+            result["rom_end"] = rom_start(console, void, args.seconds, expected)
+            if expected:
+                result["checks"].append("ROM downloader setup; USB recovery transport remains unmodeled")
+            else:
+                result["display"] = inspect_board(console, qmp)
+                if secondary:
+                    require(not secondary_register(console) & SECONDARY_BIT, "modern loader did not consume secondary selection")
+                size = package[0].stat().st_size
+                if network:
+                    console.command("setenv xz_trial RAM_ONLY")
+                    delivered = transfer(console, "missing.itb" if case == "tftp-missing" else "boot.itb", args.seconds)
+                    if case == "tftp-missing":
+                        require("File not found" in delivered and "Bytes transferred" not in delivered, "missing TFTP file accepted")
+                        result["checks"].append("real TFTP missing-file error returns to prompt")
+                    else:
+                        require(f"Bytes transferred = {size}" in delivered, "TFTP transfer missing or wrong size")
+                        check_crc(console, size, zlib.crc32((tftp / "boot.itb").read_bytes()))
+                        result["kernel_delivery"] = "tftp via modeled FEC"
+                        if case == "tftp-corrupt":
+                            reject_fit(console, package)
+                        else:
+                            result["boot_command"] = boot_linux(console, package, args.seconds, utility=utility, recovery=recovery)
+                            if utility:
+                                from .utility import verify
+                                result["utility"] = verify(framework, void.parent, directory / "boot-1", port, package, args.seconds, console, qmp)
+                                if case == "utility-recovery":
+                                    from .recovery import handoff
+                                    result["recovery_handoff"] = handoff(framework, args, void.parent, directory / "boot-1", port, console, qmp)
+                            if recovery:
+                                from .recovery import verify
+                                result["recovery"] = verify(framework, void.parent, directory / "boot-1", port, package, args.seconds, console)
+                else:
+                    delivered = nand_read(console, result["fixture"]["selected_slot"], size)
+                    if case == "slot-ecc-uncorrectable":
+                        require("bytes read: ERROR" in delivered, "uncorrectable read accepted")
+                    else:
+                        require(f"{size} bytes read: OK" in delivered, "NAND FIT read failed")
+                        check_crc(console, size, result["fixture"]["stored_fit_crc32"])
+                        result["kernel_delivery"] = "nand"
+                        if case == "slot-hash-invalid":
+                            reject_fit(console, package)
+                        elif case == "fit-components":
+                            image = package[0].read_bytes()
+                            for name, part in package[1]["image"]["components"].items():
+                                offset = part["offset"] + part["bytes"] // 2
+                                console.command(f"mw.b {FIT + offset:x} {image[offset] ^ 1:x} 1")
+                                reject_fit(console, package)
+                                console.command(f"mw.b {FIT + offset:x} {image[offset]:x} 1")
+                                result["checks"].append(f"corrupt {name} rejected")
+                            check_crc(console, size, zlib.crc32(image))
+                        else:
+                            result["boot_command"] = boot_linux(console, package, args.seconds, case == "slot-fallback")
+                require(not display_registers(qmp)["gpio5_dr"] & (1 << 19), "backlight enabled at handoff")
+            result["cold_boots"].append(readback(qmp, nand, baseline))
+            if secondary:
+                qmp.cmd("cont")
+                start = len(console.data)
+                console.send("reboot -f")
+                stock_prompt(console, args.seconds, start)
+                require(not secondary_register(console) & SECONDARY_BIT, "restart retained secondary selection")
+                result["warm_reset_checks"].append(readback(qmp, nand, baseline))
+                result["checks"].append("stock reset -> modern secondary -> real TFTP/Linux -> Linux reboot -f -> stock primary")
+        if case in ("tftp-cycle", "secondary-cycle", *UTILITY_CASES, "recovery-tftp"):
+            # A different QEMU process gives a fresh CPU/RAM state.
+            # Reuse the same NAND cells; no host restore or regenerated fixture.
+            with guest(framework, args, nand, directory / "boot-2") as (console, qmp, void):
+                if secondary:
+                    stock_prompt(console, args.seconds)
+                    require(not secondary_register(console) & SECONDARY_BIT, "power-on retained secondary selection")
+                else:
+                    require(rom_start(console, void, args.seconds) == "prompt", "second cold boot failed")
+                    inspect_board(console, qmp)
+                require("not defined" in console.command("printenv xz_trial"), "RAM environment survived cold start")
+                result["cold_boots"].append(readback(qmp, nand, baseline))
+            result["checks"].append("fresh second CPU/RAM; RAM environment discarded; same raw NAND bytes including OOB")
+        counts = result["cold_boots"][0]["counters"]
+        if case == "slot-ecc-correctable":
+            require(counts["bch-stat-blocks-corrected"] > 0, "correctable ECC not exercised")
+        if case in ("slot-ecc-uncorrectable", "loader-header-fallback", "loader-headers-missing", "loader-body-fault"):
+            require(counts["bch-stat-blocks-uncorrectable"] > 0, "uncorrectable ECC not exercised")
+        result["nand_after_sha256"] = sha256(nand)
+        require(result["nand_before_sha256"] == result["nand_after_sha256"], "NAND changed after guest exit")
+        result["status"] = "passed"
+    except BlockingIOError as exc:
+        result.update(status="blocked", error=str(exc))
+    except Exception as exc:
+        result["error"] = f"{type(exc).__name__}: {exc}"
+    finally:
+        run.close(True)
+        (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+        print(f"{result['status'].upper()}: {case}" + (f": {result['error']}" if "error" in result else ""), flush=True)
+    return result
+
+
+def run(args):
+    captures = ROOT.parent / "xzii/unit/bench"
+    args.rom = (args.rom or captures / "unit-registers-04/bootrom.bin").resolve()
+    args.boot_raw = (args.boot_raw or captures / "nand-raw-01/mtd0.raw").resolve()
+    require(5 <= args.seconds <= 300 and 0 <= args.lease_wait <= 600, "invalid timeout bounds")
+    out = args.out or ROOT / "build/test" / time.strftime("%Y%m%d-%H%M%S")
+    out.mkdir(parents=True, exist_ok=False)
+    report = dict(status="failed", profile="captured ROM -> NAND U-Boot -> FIT", cases=[],
+                  host_preloads="SoC ROM only", normal_init_tested=False, display_scanout_tested=False,
+                  hardware_qualified=False, production_boot_policy=False, automatic_loader_body_fallback=False)
+    try:
+        for p in (args.rom, args.boot_raw):
+            if not p.is_file():
+                raise BlockingIOError(f"missing private capture: {p}; supply --rom/--boot-raw")
+        require(args.rom.stat().st_size == 0x18000, "expected 96 KiB ROM capture")
+        info = verify_build(ROOT, args.build)
+        artifacts, inputs = load_spec(args.spec)
+        words = inputs["bootargs"].split()
+        require(inputs["target"] == "emulator" and sum(w in words for w in ("rdinit=/bin/sh", "rdinit=/init")) == 1,
+                "suite requires an emulator spec with explicit diagnostic shell or utility init")
+        recovery = inputs["profile"] == "recovery"
+        utility = inputs["profile"] == "utility"
+        cases = RECOVERY_CASES if recovery else UTILITY_CASES if utility else DIAGNOSTIC_CASES
+        require(not args.only or set(args.only) <= set(cases), "selected cases do not match the spec's init program")
+        report["suite"] = "recovery" if recovery else "utility" if utility else "diagnostic"
+        package = verify_package(args.package, args.build, inputs)
+        check_ranges(load_regions(info, artifacts) + [("FIT", FIT, package[0].stat().st_size)])
+        framework = load_framework(args.xzii)
+        shutil.copyfile(args.build / "manifest.json", out / "build-manifest.json")
+        shutil.copyfile(args.package / "manifest.json", out / "package-manifest.json")
+        qemu_stamp = args.xzii / "build/stamps/qemu.json"
+        shutil.copyfile(qemu_stamp, out / "qemu-build-stamp.json")
+        report.update(build_manifest_sha256=sha256(args.build / "manifest.json"),
+                      package_manifest_sha256=sha256(args.package / "manifest.json"), inputs=inputs,
+                      rom=dict(path=str(args.rom), sha256=sha256(args.rom), capture_limit="last 4 KiB unreadable/zero-filled in known capture"),
+                      boot_template=dict(path=str(args.boot_raw), sha256=sha256(args.boot_raw)),
+                      qemu_sha256=sha256(framework["launch"].QEMU),
+                      qemu_stamp_sha256=sha256(qemu_stamp),
+                      xzii_checkout=str(args.xzii),
+                      xzii_commit=subprocess.check_output(["git", "-C", str(args.xzii), "rev-parse", "HEAD"], text=True).strip(),
+                      framework_sha256={str(Path(m.__file__).relative_to(args.xzii)): sha256(m.__file__) for m in framework.values()},
+                      sources_sha256={str(p.relative_to(ROOT)): sha256(p) for p in sorted((ROOT / "xzboot").glob("*.py"))})
+        services = XS.parents[2]
+        report['services_sha256'] = {str(p.relative_to(services)): sha256(p) for p in
+                                    sorted((services / 'src/xzii_services').rglob('*.py')) +
+                                    sorted((services / 'tests/emulator').glob('*.py'))}
+        for case in args.only or cases:
+            result = run_case(framework, args, info, package, out, case)
+            report["cases"].append(result)
+            if result["status"] != "passed":
+                break
+        for name, digest in report["sources_sha256"].items():
+            require(sha256(ROOT / name) == digest, f"tooling changed during suite: {name}")
+        for name, digest in report["framework_sha256"].items():
+            require(sha256(args.xzii / name) == digest, f"framework changed during suite: {name}")
+        for name, digest in report['services_sha256'].items():
+            require(sha256(services / name) == digest, f"services changed during suite: {name}")
+        require(sha256(framework["launch"].QEMU) == report["qemu_sha256"] and
+                sha256(qemu_stamp) == report["qemu_stamp_sha256"], "QEMU build changed during suite")
+        require(sha256(args.build / "manifest.json") == report["build_manifest_sha256"] and
+                sha256(args.package / "manifest.json") == report["package_manifest_sha256"], "build/package changed during suite")
+        report["status"] = ("blocked" if any(c["status"] == "blocked" for c in report["cases"]) else
+                            "passed" if all(c["status"] == "passed" for c in report["cases"]) else "failed")
+        report["normal_init_tested"] = (utility or recovery) and report["status"] == "passed"
+    except BlockingIOError as exc:
+        report.update(status="blocked", error=str(exc))
+    except Exception as exc:
+        report["error"] = f"{type(exc).__name__}: {exc}"
+        print(report["error"], flush=True)
+    finally:
+        (out / "result.json").write_text(json.dumps(report, indent=2) + "\n")
+        print(f"evidence: {out}", flush=True)
+    if report["status"] == "passed" and not args.only:
+        evidence = out / "result.json"
+        summary = dict(status="passed", evidence=str(evidence.relative_to(ROOT) if evidence.is_relative_to(ROOT) else evidence),
+                       evidence_sha256=sha256(out / "result.json"), build_manifest_sha256=report["build_manifest_sha256"],
+                       cases=[dict(case=c["case"], status=c["status"]) for c in report["cases"]],
+                       sources_sha256=report["sources_sha256"], normal_init_tested=report["normal_init_tested"], hardware_qualified=False,
+                       automatic_loader_body_fallback=False)
+        index_path = ROOT / "reference/validation.json"
+        index = json.loads(index_path.read_text()) if index_path.exists() else {"suites": {}}
+        index["suites"][report["suite"]] = summary
+        index_path.write_text(json.dumps(index, indent=2) + "\n")
+    return 0 if report["status"] == "passed" else 75 if report["status"] == "blocked" else 1
+

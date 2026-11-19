@@ -1,0 +1,12 @@
+if TARGET_XDJ_XZ
+
+config SYS_BOARD
+	default "xdj_xz"
+
+config SYS_VENDOR
+	default "pioneerdj"
+
+config SYS_CONFIG_NAME
+	default "xdj_xz"
+
+endif

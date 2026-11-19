@@ -1,0 +1,29 @@
+{
+  "checked_on": "2026-11-18",
+  "method": "Host clang preprocessor only; no firmware compilation or source configuration",
+  "flags": [
+    "-DCONFIG_PDJ=3",
+    "-DCONFIG_FSL_ENV_IN_NAND"
+  ],
+  "symbols": {
+    "CONFIG_PDJ": "3",
+    "CONFIG_FSL_ENV_IN_NAND": "1",
+    "CONFIG_ENV_IS_IN_NAND": "1",
+    "CONFIG_ENV_OFFSET": "(4u * 1024 * 1024)",
+    "CONFIG_ENV_SIZE": "CONFIG_ENV_SECT_SIZE",
+    "CONFIG_ENV_RANGE": "(1u * 1024 * 1024)",
+    "CONFIG_BOOTDELAY": "3",
+    "CONFIG_ZERO_BOOTDELAY_CHECK": "",
+    "CONFIG_PDJ_RMII_LANHUB": "",
+    "CONFIG_GPMI_NFC_SWAP_BLOCK_MARK": "",
+    "CONFIG_SD_PLUGINBOOT": "",
+    "CONFIG_CALIBRATION": "",
+    "CONFIG_DDRCAB_NUM": "5",
+    "CONFIG_SPLASH_SCREEN": null,
+    "CONFIG_LCD": null,
+    "CONFIG_VIDEO_MX5": null,
+    "CONFIG_IMX_PWM": null,
+    "CONFIG_OF_LIBFDT": null,
+    "CONFIG_FIT": null
+  }
+}

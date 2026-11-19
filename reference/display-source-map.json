@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-18",
+  "xzii_commit": "9fcb75108c32cf6eeb5d0d5c5656ef62481ac3e1",
+  "note": "Read-only source snapshot; hardware captures belong to xzii and do not qualify this U-Boot port.",
+  "sources": {
+    "../xzii/docs/components/kernel/notes/board-values.md": {
+      "sha256": "c558a6f21aac84f6ccd2fcaea462a4d380aaf74ee9053f4b678c49bc571f6d04",
+      "use": "Captured XZ clock, panel timing, brightness and stock enable pulse"
+    },
+    "../xzii/kernel/dts/imx6q-xdj-xz.dts": {
+      "sha256": "c8e5cf3df02b5e33ff7768f6164ea092b9885259ff14ff395e2d2372f9fc90a4",
+      "use": "Current Linux hardware panel and PWM description"
+    },
+    "../xzii/kernel/dts/imx6q-xdj-xz-emu.dts": {
+      "sha256": "4fd7c971e5869033187663b4dce0bf3f0888da3a5b546fdd9770c82591110375",
+      "use": "Emulator disables IPU/LVDS and panel/backlight"
+    },
+    "../xzii/docs/components/emulator/spec/parity.md": {
+      "sha256": "e37fad6e7bcbbf75b16cd11a9fa022197652d2e925f1a8131b85206734ae3f22",
+      "use": "IPU display is a virtio stand-in and PWM is absent"
+    },
+    "../xzii/emulator/machine/board.c": {
+      "sha256": "4979c5229e2c4f887f4e2319e146a0cf665efcea2fa3988bed17ff454247f222",
+      "use": "Machine wiring; no IOMUXC/IPU/PWM model"
+    },
+    "../xzii/.cache/qemu/pristine/qemu-10.2.1/hw/arm/fsl-imx6.c": {
+      "sha256": "9bb0c0545401b7ed94ec8795c34674c57135b78b69eaf532f74ca7c603b178c5",
+      "use": "SoC wiring; no IOMUXC/IPU/PWM model"
+    },
+    "../xzii/third_party/linux/drivers/clk/imx/clk-imx6q.c": {
+      "sha256": "6aacadf3a326c8d39273859d924c5a0f57b006188aebb496778be0fd5e45b6c4",
+      "use": "Video post divider and early LDB parent switching"
+    },
+    "vendor/linux-display-reference/arch/arm/mach-mx6/board-mx6q_sabresd.c": {
+      "sha256": "83881547228b73a6a20fb77372152ace1a01b402784fb86ef6f79dfb6befe356",
+      "use": "Stock IS31BL3555-ZLS4 enable pulse and board pads"
+    },
+    "vendor/linux-display-reference/drivers/video/backlight/pwm_bl.c": {
+      "sha256": "80f78139e58cc86d3bc906dfbfff2f917623e03e93675791f72f77bfe74ab317",
+      "use": "Stock PWM and brightness behavior"
+    },
+    "vendor/linux-display-reference/drivers/video/mxc/ldb.c": {
+      "sha256": "0ee776cc898a6f8f7763d65f852e9c97cee4003d13963c4d120691095980d12a",
+      "use": "Stock LVDS programming"
+    }
+  }
+}

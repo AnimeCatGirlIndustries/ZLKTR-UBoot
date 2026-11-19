@@ -1,0 +1,6 @@
+{
+  "content_differences": 0,
+  "symlink_differences": 0,
+  "mode_differences": 7386,
+  "explanation": "The extracted source has group-write cleared (0664 to 0644, 0775 to 0755). Executable bits are unchanged. The import preserves those local modes."
+}

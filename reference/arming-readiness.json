@@ -1,0 +1,291 @@
+{
+  "schema": 2,
+  "at": "2026-11-19T07:20:45.743403+00:00",
+  "status": "B-booted-recovery-FIT",
+  "scope": "Modern loader B boots the recovery FIT after stock LAN-hub initialization and longer network limits. Current SSH identity, cleared selector and exact boot/environment readback are independently verified.",
+  "authorization": {
+    "recovery_kexec": true,
+    "loader_B_and_required_FCB_writes": "after emulator qualification",
+    "preserve": [
+      "loader A",
+      "DBBT",
+      "environment",
+      "kernel slots",
+      "all other NAND"
+    ],
+    "arm_secondary_restart": true,
+    "physical_ROM_restart": true,
+    "kernel_slot_write": false,
+    "restart_scope": "User requested recovery FIT selection, secondary loader selection and soft restart."
+  },
+  "controller": {
+    "profile": "recovery",
+    "kernel_release": "7.3.4",
+    "image_id": "4a53a99f715f",
+    "source": "tftp",
+    "ssh_available": true,
+    "armed": false,
+    "current_kernel_identity_verified": true,
+    "loader": "modern B",
+    "observation_record": "unit/research/20261119-secondary-trial-03/trial.json",
+    "bootconf": "conf-xz",
+    "pid1": "/sbin/supervisor",
+    "secondary_selector_readback": false,
+    "health_record": "unit/research/20261119-commit-verification/controller.json",
+    "read_only_verification": "unit/research/20261119-commit-verification/verification.json"
+  },
+  "capture": {
+    "directory": "unit/research/20261118-loader-install-snapshot",
+    "record_sha256": "97365b1fa72959637bb662a1c99b05eff5df1702d7da0d4e214bc019b704a029",
+    "boot_sha256": "eec8b25c61c54f1df0f10b9572a236a1520c94b7826d44e5b415fe91a81269f5",
+    "environment_sha256": "5e3f27a547db3f1d73bd5ef4046bb80a7da0f7f58889ae6a5337cf2bf8637852",
+    "whole_boot_and_environment_read_twice": true,
+    "boot_matches_pre_recovery_capture": true,
+    "environment_first_block_matches_pre_recovery_capture": true,
+    "environment_bytes": 1081344
+  },
+  "prepared_loader": {
+    "manifest": "unit/loader-update-lanhub/manifest.json",
+    "manifest_sha256": "d3813a806f2f50369044e706cf7a02937473453ed758752af78dece06428c057",
+    "firmware_pages": 206,
+    "changed_erase_blocks": 4,
+    "installed": true
+  },
+  "packages": {
+    "recovery-hardware": {
+      "manifest": "build/packages/recovery-hardware/manifest.json",
+      "manifest_sha256": "35dee0ecb76fc0bfc1179d7f91f5634eb421a44c0ee974cbd4dfb776701645b7",
+      "image_id": "4a53a99f715f",
+      "bytes": 4412552,
+      "sha256": "5776607a8a7a606ec233f6f6995887014f40915d59a96845c2df6d7775a23473"
+    },
+    "utility-hardware": {
+      "manifest": "build/packages/utility-hardware/manifest.json",
+      "manifest_sha256": "5ce9d1f6ac0f40b99ac48200bc6809045d64af541f55aaa0baa28b3a6a5ef437",
+      "image_id": "e98cd1bccb5a",
+      "bytes": 10271672,
+      "sha256": "dfb8944ccc3610a74cad3358f70f2b3b07304a966e4e65bd0bd11dcdff07c184"
+    }
+  },
+  "qualification": {
+    "index": "reference/validation.json",
+    "current_full_suites_complete": false,
+    "xzii_full_application_suite": "build/qualifications/recovery/deck-regression.json",
+    "xzii_assertions_passed": 228,
+    "recovery_suite": "build/test/20261118-235646/result.json",
+    "recovery_suite_sha256": "4513b02ea28d190190bb566640de1483993d070de6a76cfe3b52fea93c63e3ad",
+    "recovery_cases": 6,
+    "interruption_trials": 24,
+    "resume_trials": 2,
+    "refresh": "Diagnostic and utility full suites passed for the installed LAN-hub build. Recovery refresh passed four delivery/fallback cases, then stopped before installation because concurrent watchdog edits changed the source.",
+    "verified_build_manifest": {
+      "file": "build/test/20261119-commit-diagnostic/build-manifest.json",
+      "sha256": "131bb32583acce028cf2f41de081370d4f82ef6baf8ac2345bc8d55d9670ec58"
+    },
+    "recovery_refresh": {
+      "evidence": "build/test/20261119-commit-recovery/result.json",
+      "sha256": "99e9da16f74770d26612e0617e5dae40b0f5b5f3eb35daf1606c04aeadffa6a0",
+      "status": "failed-source-consistency-guard",
+      "guest_cases_passed": [
+        "recovery-tftp",
+        "auto-dhcp-missing",
+        "auto-tftp-missing",
+        "auto-fit-corrupt"
+      ]
+    },
+    "current_build_installer_and_faults": {
+      "evidence": "build/test/20261119-015156/result.json",
+      "sha256": "b716c83007644185ad40e73ecc1e587a85da8609c9ca54f73cb178d0ea913676",
+      "status": "passed",
+      "build_manifest_sha256": "131bb32583acce028cf2f41de081370d4f82ef6baf8ac2345bc8d55d9670ec58",
+      "cases": [
+        "loader-install",
+        "loader-faults"
+      ],
+      "interruption_trials": 24,
+      "resume_trials": 2
+    }
+  },
+  "publication": "reference/tftp-publication.json",
+  "remaining_software_work": [
+    "Complete one uninterrupted recovery suite for the next selected build; this refresh stopped when concurrent watchdog changes appeared. Diagnostic and utility full suites passed for the installed LAN-hub build.",
+    "B-specific boot file so a failed B lands in legacy recovery",
+    "Utility FIT through B"
+  ],
+  "physical_unknowns": [
+    "DDR calibration margins and sustained memory",
+    "visible Linux display takeover",
+    "independent recovery transport",
+    "individual contribution of LAN-hub initialization versus network timeout changes"
+  ],
+  "later_kernel_slot_work": [
+    "bounded slot installer",
+    "raw/ECC readback",
+    "interrupted update and capacity checks",
+    "network-free ROM/B startup"
+  ],
+  "dated_hardware_audit": "reference/hardware-audit.json",
+  "legacy_policy": "New U-Boot is FIT-only; explicit shared legacy packaging serves our recovery kernel through stock U-Boot/TFTP when needed.",
+  "full_nand_baseline": {
+    "manifest": "unit/research/20261119-loader-nand-before/manifest.json",
+    "sha256": "25d44220dc3340d0d710807b1c7b89cd29361fbcf63c32721401d16d228a39a1",
+    "partitions": 14,
+    "paired_reads_equal": true,
+    "bad_block_cells_captured": false,
+    "raw_variation_audit": "unit/research/20261119-loader-nand-before/gui-read-audit.json"
+  },
+  "physical_install": {
+    "result": "/Volumes/PMD/Projects/xzii-services/store/bootloader/20261119-020759/result.json",
+    "boot_after_sha256": "27757ed67ab9d51e4206dbaf10e445fc6ef5a747a36db743283ddc01b91f832f",
+    "previous": {
+      "result": "/Volumes/PMD/Projects/xzii-services/store/bootloader/20261119-003039/result.json",
+      "boot_after_sha256": "4d60be1f5e6b1f555e0d4dd1ecc95ed7f808b4c9afaf93ed28be6fead05b856d"
+    }
+  },
+  "physical_arm": {
+    "record": "unit/research/20261118-arming-prep/physical-loader-arm.json",
+    "sha256": "a9865faeeedd6324e888c84cf61a1eda4bce65d78d0e2c93d70acfb73a478e97",
+    "script_sha256": "e998f13afc7e2aecd10a0f560e0aa06bf510e16320c830884ab509da23207f11",
+    "mode": "secondary",
+    "selector_changed": false,
+    "selection": "Applied only when the named restart executes",
+    "historical": true
+  },
+  "full_nand_readback": {
+    "manifest": "unit/research/20261119-loader-nand-after/manifest.json",
+    "sha256": "44092b5c7298a06a8534f2eb2f9fde974c9e3b07d8dc7d2d302e36b078a090d0",
+    "partitions": 14,
+    "boot_matches_expected_update": true,
+    "loader_A_DBBT_environment_kernel_slots_raw_unchanged": true,
+    "raw_equal_partitions": 13,
+    "raw_variation": {
+      "partition": 10,
+      "bits": 1,
+      "page": 1083,
+      "already_observed_before_installation": true,
+      "contents_equal_after_BCH": true,
+      "uncorrectable_chunks": 0
+    },
+    "known_bad_blocks": 1,
+    "bad_block_cells_verified": false,
+    "physical_cold_cycle_performed": false,
+    "scope": "Initial B/FCB installation; latest read-only verification rereads only boot and environment."
+  },
+  "implementation_revisions": {
+    "xzii_services": "0f99b9c",
+    "xzii_worktree": "4513602",
+    "xzii_runtime_tools": "e62f536",
+    "xz_uboot_build_manifest": "131bb32583acce028cf2f41de081370d4f82ef6baf8ac2345bc8d55d9670ec58"
+  },
+  "physical_trial": {
+    "record": "unit/research/20261119-secondary-trial-03/trial.json",
+    "sha256": "8ee62a37dbf38fb2b52d8e449e771c6e5a211d17bb996e8a755ddc1f6f7d979c",
+    "status": "B-booted-recovery-FIT",
+    "expected_FIT_recovery_returned": true,
+    "complete_TFTP_transfer_seen": true,
+    "transfer_loader": "modern B",
+    "linux_entry_verified": true,
+    "post_restart_nand_readback": {
+      "record": "unit/research/20261119-commit-verification/verification.json",
+      "sha256": "a9ad21fbc0dee87f7a8623eb12e3e11dd10d8f9b17173f5f0393a0f03e7d8560",
+      "boot_and_environment_exact": true,
+      "whole_chip_read": false
+    }
+  },
+  "last_verified_recovery": {
+    "profile": "recovery",
+    "kernel_release": "7.3.4",
+    "image_id": "4a53a99f715f",
+    "source": "tftp",
+    "ssh_available": true,
+    "armed": false,
+    "current_kernel_identity_verified": true,
+    "loader": "modern B",
+    "observation_record": "unit/research/20261119-secondary-trial-03/trial.json",
+    "bootconf": "conf-xz",
+    "pid1": "/sbin/supervisor",
+    "secondary_selector_readback": false,
+    "health_record": "unit/research/20261119-commit-verification/controller.json",
+    "read_only_verification": "unit/research/20261119-commit-verification/verification.json"
+  },
+  "last_operation": {
+    "command": "xs bootloader restart unit/loader-update-lanhub",
+    "effect": "Secondary restart; B booted the recovery FIT. Selection then restored to the legacy recovery image.",
+    "executed": true,
+    "record": "unit/research/20261119-secondary-trial-03/trial.json"
+  },
+  "recovery_pair": {
+    "fit": {
+      "name": "recovery-7.3.4-fit-4a53a99f715f",
+      "image_id": "4a53a99f715f",
+      "bytes": 4412552,
+      "sha256": "5776607a8a7a606ec233f6f6995887014f40915d59a96845c2df6d7775a23473",
+      "directory": "build/packages/recovery-hardware"
+    },
+    "legacy": {
+      "name": "recovery-7.3.4-legacy-30dd6e41b6cc",
+      "image_id": "30dd6e41b6cc",
+      "bytes": 4411352,
+      "sha256": "153b8574e97196c4059577e6ab8b826ea354ad11f57075cfc378d00755c224c7",
+      "directory": "build/publications/recovery-7.3.4-legacy-30dd6e41b6cc",
+      "download_address": "0x10800000",
+      "kernel_load_and_entry": "0x10008000",
+      "initrd_address": "0x109d8b98",
+      "decompressor_moved_end": "0x106e38d0"
+    },
+    "same_kernel_and_initramfs": true,
+    "legacy_reproduced_byte_identically": true,
+    "stock_bootargs_policy": "Built recovery kernel uses ARM_ATAG_DTB_COMPAT_CMDLINE_EXTEND; captured netboot adds rdinit=/init, ip=none, MAC and source=tftp without removing the packaged recovery flag or image identity."
+  },
+  "stock_recovery_boot": {
+    "verified": true,
+    "image_id": "30dd6e41b6cc",
+    "source": "tftp",
+    "evidence": "unit/research/20261119-secondary-trial-01/ssh-20261119T060058Z.json",
+    "reset_method": "not observed"
+  },
+  "physical_trial_history": [
+    {
+      "record": "unit/research/20261119-secondary-trial-01/trial.json",
+      "sha256": "54cd1be92649d9b865e7150d0ab7ce37e4681ce99a2f32842d69a69d3aca6827",
+      "status": "stock-ui-observed-utility-unverified",
+      "modern_B_display_reached": true,
+      "expected_utility_returned": false,
+      "complete_TFTP_transfer_seen": true,
+      "transfer_loader_unknown": true,
+      "stock_ui_reported": true,
+      "post_restart_nand_readback": false
+    },
+    {
+      "record": "unit/research/20261119-secondary-trial-02/trial.json",
+      "sha256": "47ff3ed3ad910e2f940d70008a8c269eff4416478c660ae2ffd18d31d4be8fda",
+      "status": "stock-ui-observed-recovery-FIT-unverified",
+      "expected_FIT_recovery_returned": false,
+      "complete_TFTP_transfer_seen": true,
+      "transfer_loader_unknown": true,
+      "stock_ui_reported": true,
+      "linux_entry_verified": false,
+      "post_restart_nand_readback": false
+    }
+  ],
+  "boot_environment_after_first_trial": {
+    "evidence": "unit/research/20261119-secondary-trial-02/loader-plan.json",
+    "installed_boot_and_environment_match": true
+  },
+  "last_verified_controller": {
+    "profile": "recovery",
+    "kernel_release": "7.3.4",
+    "image_id": "4a53a99f715f",
+    "source": "tftp",
+    "ssh_available": true,
+    "armed": false,
+    "current_kernel_identity_verified": true,
+    "loader": "modern B",
+    "observation_record": "unit/research/20261119-secondary-trial-03/trial.json",
+    "bootconf": "conf-xz",
+    "pid1": "/sbin/supervisor",
+    "secondary_selector_readback": false,
+    "health_record": "unit/research/20261119-commit-verification/controller.json",
+    "read_only_verification": "unit/research/20261119-commit-verification/verification.json"
+  }
+}

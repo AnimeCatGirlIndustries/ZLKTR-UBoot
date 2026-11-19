@@ -1,0 +1,113 @@
+# Main-screen bring-up
+
+The board port now attempts main-screen initialization in `board_late_init()`,
+before a kernel is loaded or started. It uses xzii's mapped XZ values and the
+vendor backlight sequence. The implementation builds and has host policy tests
+and emulator failure-path coverage. **The user observed magenta on the first
+physical secondary reset, followed by a blank screen and then stock UI.**
+The intended utility Linux handoff was not established; the trial is recorded in
+[arming-readiness.json](../reference/arming-readiness.json).
+A later B trial with LAN-hub initialization booted the recovery FIT successfully.
+Recovery has no graphical stack, so its blank screen is expected; utility display
+takeover remains a separate physical check.
+Jog displays use separate controllers and are outside this change.
+
+## Source and sequence
+
+The sources are xzii's
+[board-values.md](../../xzii/docs/components/kernel/notes/board-values.md),
+[XZ device tree](../../xzii/kernel/dts/imx6q-xdj-xz.dts), and the imported
+[vendor board file](../vendor/linux-display-reference/arch/arm/mach-mx6/board-mx6q_sabresd.c).
+[display-source-map.json](../reference/display-source-map.json) records their
+hashes. The board values distinguish captures from stock-source findings and
+remaining Linux assumptions; they do not establish that this U-Boot port works
+on the panel.
+
+| Setting | Port value |
+|---|---|
+| Panel | 800×480, 928×525 total, 30 MHz pixel clock (61.576 Hz) |
+| Horizontal timing | Sync 48, back porch 40, front porch 40 |
+| Vertical timing | Sync 3, back porch 29, front porch 13 |
+| Path | IPU1 DI0 → LVDS0, 18-bit SPWG, VSYNC active low; GPR2 `0x201` |
+| Video clock | PLL5 840 MHz / 4 → 210 MHz, LDB / 7 → 30 MHz |
+| Framebuffer | RGB565, 800×480×2 bytes; video-uclass reservation near the top of RAM |
+| Brightness | PWM1, 20,000 ns period, level 159/248 |
+| Backlight enable | GPIO5_IO19 / CSI0_MCLK; high 2 ms, low 50 ms, then high |
+
+The upstream glitch-avoiding LDB parent switch runs in `board_early_init_f()`,
+before UART/NAND setup, because it temporarily gates shared clock parents. The
+late hook then drives the enable line low, gates/configures PWM1, sets the video
+PLL and LVDS routing, and probes IPUv3. It checks the programmed DI divider,
+vertical total and IDMAC channel enable before drawing. `video_fill()` fills the
+800×480 framebuffer with RGB565 `0xf81f` (red 31, green 0, blue 31), and
+`video_sync()` flushes it before PWM and the enable pulse. This is the requested
+solid magenta frame: no bitmap asset, file load or text overlay is needed.
+Serial remains the interactive console.
+
+The GPIO, video, fill/sync and PWM error paths return to normal boot with the
+backlight disabled where the hardware APIs permit it. An absent IPU returning
+zero cannot be treated as ready. PLL lock and IPU reset waits have deadlines;
+the upstream early CCM parent-switch handshake still needs separate timeout
+qualification. This is not a claim that every display-related wait is bounded.
+
+## Driver adaptations
+
+Four upstream driver files change, recorded in
+[upstream-delta.json](../reference/upstream-delta.json):
+
+- Legacy i.MX6 PWM derives timing from the live PERCLK rate. At the earlier
+  stock Linux capture's 22 MHz it produces period register 438 and sample 282; at
+  66 MHz it produces 1318 and 846. It does not change the shared timer clock.
+- IPUv3 propagates software-reset failure and bounds the internal memory-reset
+  wait instead of continuing or spinning indefinitely.
+- IPUv3 shutdown waits at most 50 ms for frame end, then forces display off.
+  The emulator exposed an indefinite wait here during the first Linux handoff;
+  the stopped CPU was in `ipu_dp_dc_disable()` waiting for an absent interrupt.
+- The framebuffer driver propagates setup failures and scans the same single
+  buffer that the video uclass clears and draws. Previously buffer zero pointed
+  one frame beyond that address, while this interface has no page-flip callback.
+
+The test derives framebuffer and relocation addresses from `bdinfo`. Both must
+remain above the Linux boot allocation window ending at `0x20000000`, with the
+framebuffer inside the 1 GiB bank. Addresses depend on the current build.
+
+## Linux takeover and evidence limits
+
+During Linux preparation, `board_prep_linux()` turns PWM and the backlight off.
+Upstream `arch_preboot_os()` then stops IPUv3. The later
+`board_quiesce_devices()` call repeats the off operation harmlessly; that late
+hook alone would run after IPUv3 shutdown. Linux owns the next modeset and
+backlight enable. This deliberately allows a dark interval; a continuous splash
+needs coordinated clock, framebuffer and backlight ownership in both projects.
+The blank transition occurs before the kernel jump, so it cannot establish
+Linux entry or distinguish a loader cleanup failure from a kernel failure.
+xzii's current `pwm-backlight` does not reproduce the stock enable pulse, so its
+behavior after this off/on handoff needs physical validation or a kernel change.
+
+`uv run xzboot check` compiles the actual board hook with hardware API doubles. It checks
+frame preparation before illumination, the 2/50 ms pulse requests, dark takeover,
+and 16 injected failures. The actual video-uclass fill function is also compiled
+to check all 384,000 magenta pixels, untouched boundary sentinels and sync/damage
+requests. Isolated functions from the actual driver sources are
+also compiled to check live-clock PWM arithmetic, the scanout buffer address and
+software-reset timeout. These are host tests, not a panel emulator.
+
+xzii's QEMU model has CCM and GPIO but no IOMUXC/LVDS routing, IPU scanout or PWM1
+model. Its display is a virtio stand-in and its emulator DT disables the real
+panel/backlight. Every modern U-Boot prompt therefore requires the display attempt to fail
+closed, verifies the CCM values and low GPIO5_IO19, and checks framebuffer/RAM
+bounds. NAND and TFTP FIT handoffs must still reach a working four-CPU shell.
+The evidence records `display_scanout_tested: false`.
+
+Read-only research on 2026-11-18 found the running Linux DRM mode and clock tree
+consistent with 800×480, totals 928×525 and 30 MHz. The captured PWM1 parent was
+66 MHz and its brightness policy is 200/248. These observations support the
+timing selection and dynamic PWM arithmetic; they do not test this U-Boot's
+scanout or backlight pulse. See [status](status.md).
+
+Remaining display acceptance is a register/scanout/PWM model or physical test,
+correct panel colors and timing, the enable waveform, first-frame latency and
+Linux takeover. The observed magenta frame establishes visible loader output;
+it does not establish successful utility startup or a boot-time improvement.
+Solid magenta is sufficient for the requested first visible frame; it does not
+distinguish a red/blue swap or reveal scanout edges.

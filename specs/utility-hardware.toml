@@ -1,0 +1,23 @@
+schema = 2
+format = "fit"
+profile = "utility"
+target = "hardware"
+kernel_release = "7.3.4"
+bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 dev rdinit=/init"
+provenance = "xzii recovery-kernel commit e62f536: full utility kernel/root with shared supervisor; Linux 7.3.4 and tracked board patches. Current input stamps and producer manifest retained beside the snapshot. utility startup."
+
+[inputs.kernel]
+path = "../build/inputs/utility-5c83e02bc13c/zImage"
+sha256 = "1053896811807035b50263cb5d7836b85abdbaebb331c2c0bbf94aa1d6026ef2"
+
+[inputs.dtb]
+path = "../build/inputs/utility-5c83e02bc13c/imx6q-xdj-xz.dtb"
+sha256 = "4936c375dae8314b3f51a93ed51948434c2cd469a0c4dfdce857a10f23796967"
+
+[inputs.initrd]
+path = "../build/inputs/utility-5c83e02bc13c/initramfs.cpio.gz"
+sha256 = "5c83e02bc13cc4f54b75389716c6f1397a583eb9fedc21e0478e369a751660c9"
+
+[inputs.system_map]
+path = "../build/inputs/utility-5c83e02bc13c/System.map"
+sha256 = "00838015530b48e436f5371c6e57f2af6e4acee858684a42e4995881d6de74d7"

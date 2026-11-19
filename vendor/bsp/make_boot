@@ -1,0 +1,127 @@
+#!/bin/bash
+
+cmdname=`basename $0`
+dirname=`dirname $0`
+cd ${dirname}
+
+. ./ltib_common.sh
+
+u_boot=${ltib}/rpm/BUILD/u-boot-2009.08
+result=0
+
+usage()
+{
+	echo "$cmdname make MMC|NAND 1ST|2ND|3RD"
+	echo "$cmdname clean"
+	echo "$cmdname sdcopy devname"
+	echo "$cmdname envtool [clean]"
+}
+
+set_env()
+{
+	opt_target=""
+	opt_platform=""
+
+	case $1 in
+		MMC)	opt_target="-DCONFIG_FSL_ENV_IN_MMC" ;;
+		NAND)	opt_target="-DCONFIG_FSL_ENV_IN_NAND" ;;
+		*)	return 1 ;;
+	esac
+
+	case $2 in
+		1ST)	opt_platform="-DCONFIG_PDJ=1" ;;
+		2ND)	opt_platform="-DCONFIG_PDJ=2" ;;
+		3RD)	opt_platform="-DCONFIG_PDJ=3" ;;
+		*)	return 1 ;;
+	esac
+
+	export PLATFORM_CPPFLAGS="$opt_target $opt_platform"
+	echo "PLATFORM_CPPFLAGS=$PLATFORM_CPPFLAGS"
+	return 0
+}
+
+boot_clean()
+{
+	set_toolchain
+	cd ${u_boot}
+	make distclean
+	find ./ -type f -name ".depend" -exec rm -f {} +
+	find ./ -type f -name "*.o" -exec rm -f {} +
+}
+
+boot_make()
+{
+	if [ "$1" != "NAND" -a "$1" != "MMC" ]; then
+		usage
+		result=1
+		return 1
+	fi
+
+	set_env $1 $2
+	if [ $? -ne 0 ]; then
+		echo "command-line error!!"
+		result=1
+		return 1
+	fi
+
+	# clean
+	boot_clean
+
+#	cd ${ltib}
+#	./ltib -m scbuild -p u-boot
+
+	cd ${u_boot}
+	set_toolchain
+	make mx6q_sabresd_config
+	make
+
+	result=$?
+	if [ "$1" = "NAND" ]; then
+		mv -fv ${u_boot}/u-boot.bin ${u_boot}/u-boot.bin.nand
+	elif [ "$1" = "MMC" ]; then
+		mv -fv ${u_boot}/u-boot.bin ${u_boot}/u-boot.bin.mmc
+	fi
+}
+
+boot_sdcopy()
+{
+	mmc_dev="$1"
+
+	if [ "$mmc_dev" = "" ]; then
+		echo "error: device file (/dev/sd?) is not specified."
+		result=1
+		return 1
+	fi
+
+	echo "sudo dd if=${u_boot}/u-boot.bin.mmc of=${mmc_dev} bs=512 seek=2 skip=2 conv=fsync"
+
+	echo -n "execute ? [yes|no] --> "
+	read answer
+	if [ "$answer" = "yes" ]; then
+		sudo dd if=${u_boot}/u-boot.bin.mmc of=${mmc_dev} bs=512 seek=2 skip=2 conv=fsync
+		result=$?
+	fi
+}
+
+boot_envtool()
+{
+	if [ "$1" = "clean" ]; then
+		rm -fv ${u_boot}/tools/*.o
+		rm -fv ${u_boot}/tools/env/fw_printenv
+		result=0
+		return 0
+	fi
+	cd ${u_boot}
+	make ARCH=arm CROSS_COMPILE=${cross_compile} env
+	result=$?
+}
+
+case "$1" in
+	make)		boot_make $2 $3;;
+	clean)		boot_clean;;
+	sdcopy)		boot_sdcopy $2;;
+	envtool)	boot_envtool $2;;
+	*)		usage;;
+esac
+
+exit $result

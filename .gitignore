@@ -1,0 +1,8 @@
+.DS_Store
+/.tmp/
+/build/
+/unit/
+__pycache__/
+*.pyc
+/.venv/
+*.egg-info/

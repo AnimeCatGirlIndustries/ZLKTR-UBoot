@@ -1,0 +1,107 @@
+# Board port
+
+The port builds U-Boot v2026.10, pinned by [upstream.json](../reference/upstream.json).
+[source.py](../xzboot/source.py) checks the archive and inventories the allowed
+delta in [upstream-delta.json](../reference/upstream-delta.json). Vendor files
+remain immutable. [Baseline](baseline.md) records their provenance.
+
+| Area | Implementation |
+|---|---|
+| Board | xdj_xz_defconfig, TARGET_XDJ_XZ, board/pioneerdj/xdj_xz |
+| CPU/RAM | i.MX6Q; one 1 GiB bank at 0x10000000; reject unexpected MMDC geometry |
+| DDR | Embedded ROM plugin: 85 ordered vendor writes, five calibration attempts and fixed-value fallback |
+| ROM interface | Upstream i.MX6 plugin ABI, revision-specific API selection, dual IVTs, cache/MMU teardown and explicit copy-status check |
+| Console | UART1 on CSI0_DAT10/11, 115200 baud; serial remains the interactive console |
+| NAND | Upstream GPMI/MXS with XZ pads, 66 MHz ENFC clock and upstream gate erratum sequence; BCH8/512 and marker swapping |
+| Ethernet | Upstream FEC, XZ RMII pads/internal 50 MHz reference and fixed 100/full link; stock RTL8309M hub release, Ext0 forcing and host-port link wait ([below](#stock-loader-board-behavior)); physical recovery FIT delivery verified |
+| Device tree | Complete imported xzii board description plus a U-Boot companion DTSI |
+| Linux | One FIT, delivered by NAND or TFTP; target Linux DTB and bootargs come from the package specification |
+| Display | IPU1 DI0/LVDS0, 800×480 at 30 MHz; magenta RGB565 frame, PWM1 and GPIO5_IO19 pulse |
+| Environment | RAM only; CRC-checked factory MAC enables bounded DHCP/TFTP; no saved commands or automatic persistent BBT/boot counters |
+| Restart selection | Early board init clears SRC_GPR10[30] after ROM loading, so a secondary trial returns to primary on its next restart |
+
+[Delivery](delivery.md) maps stages and flags to code; [device tree](device-tree.md)
+distinguishes full description coverage from enabled drivers.
+
+## Stock loader board behavior
+
+The captured stock loader A is Pioneer's GPL U-Boot 2009.08 built with
+`CONFIG_PDJ=3`: its binary contains the LAN-hub (`CONFIG_PDJ_RMII_LANHUB`)
+strings and none of the `CONFIG_PDJ==2` USB-B hub code. The published GPL
+`config.mk` says `CONFIG_PDJ=2`, so the binary, not that file, identifies the
+XZ build. Every XZ-specific action of that build and its counterpart here:
+
+| Stock action | Source | Here |
+|---|---|---|
+| ENET pads, GPR1 ENET_CLK_SEL, ENET PLL 50 MHz, ENET clock gate | `enet_board_init` | `board_interface_eth_init` |
+| Release LAN hub reset GPIO4_IO31 at board init | `enet_board_init` | `xz_lanhub_release` from `board_init`; value before direction, avoiding stock's brief low drive |
+| Force hub Ext0 (SoC port) to RMII: MDIO 3 reg 16, MAC page 17, bits 2:0 = 3 | `rmii_lanhub_init`, every `fec_init` | `board_phy_config`, once at FEC probe, with readback |
+| Force Ext0 ability nway off, link up, 100/full, no pause: MDIO 8 reg 16, MAC page 0, low byte 0x0f | same | same |
+| Wait up to 20 s for link on `lanhub_host_port` (0), after restarting its autonegotiation | `setFecDuplexSpeed` | Bounded 20 s wait through the hub's PHY-page accessor; autonegotiation is not restarted |
+| Report port 6 abilities (`usblan_port_half=0`, no write) | `set_usblan_port_half` | Omitted: read-only report |
+| BOOTP up to 100 tries; 100 µs delay before each TFTP ACK | `CONFIG_NET_RETRY_COUNT`, `net/tftp.c` | 60 s DHCP, 2 s × 10 TFTP stall; no ACK delay |
+| Debug red LED and all twelve key LEDs on | `setup_expio` | Not driven; xzii's `gpio-leds` owns them in Linux |
+| PFUZE100 VGEN5 (VDDHIGH_IN) 2.8 → 3.0 V after I2C bus recovery | `board_late_init` | Not set; xzii DT allows 1.8–3.3 V and leaves the value |
+| SNVS LPPGDR glitch value and LPSR clear, for later power-off | `board_init` | Not set |
+| VDDSOC 1.2 V, VDDPU off, WDOG power-down disabled | generic `arch_cpu_init` | Upstream: VDDSOC 1.175 V, WDOG power-down disabled |
+| DDR calibration report | `board_late_init` | Not printed; calibration runs in the plugin |
+
+The USB-A TUSB4020 hub is configured by stock Linux and by xzii's kernel, not
+by either loader. Untested differences remain hardware candidates: the TFTP ACK
+delay, VGEN5 and the SNVS settings.
+
+The third physical secondary trial booted recovery through B with this hub
+sequence and the longer network limits. The earlier trials returned to stock.
+That verifies the combined change; it does not isolate which register sequence
+or timeout was decisive. Current identity and NAND readback are recorded in
+[arming-readiness.json](../reference/arming-readiness.json).
+
+## DDR source adaptation
+
+[ddr.py](../xzboot/ddr.py) independently preprocesses the unmodified vendor table
+with CONFIG_PDJ=3 and CONFIG_SD_PLUGINBOOT. The generated ddr-init.inc retains
+repeated mode-register writes and their order.
+
+The calibration instructions are checked against the vendor helper. The explicit
+adaptations are:
+
+- Local helper linkage and timeout constant; unused write leveling is not built.
+- Stop after requesting watchdog reset if reset is delayed.
+- Use i.MX6Q DQS pad addresses 0x020e05a8, 0x020e05b0, 0x020e0524 and 0x020e051c.
+  The vendor helper's 0x4bc/0x4c0/0x4c4/0x4c8 offsets address i.MX6DL DQS pads,
+  but display pads on Q. Preserve the XZ 0x38 drive setting and 0x7000 pull-up bits.
+- Omit vendor debug writes to MMDC 0x440; the upstream wrapper owns ROM return.
+- Propagate a failed ROM media-copy result after cache/MMU teardown rather than
+  returning success and executing a partially loaded image.
+
+The emulator executes the real plugin from NAND, but models calibration
+completion. Electrical training, drive strength, cold starts and temperature
+remain hardware acceptance items.
+
+## Image contract
+
+mkimage produces u-boot-dtb.imx with two IVTs. The first is at file offset zero;
+the NAND firmware payload requires a 0x400-byte prefix. ROM initially loads
+64 KiB into OCRAM at 0x00907000. The plugin requests the complete image in DDR
+and returns the second IVT location.
+
+[contract.py](../xzboot/contract.py) checks headers, pointers, plugin/main bytes,
+the generated ELF entry, copy span, ROM page count and OCRAM/DDR bounds.
+The initial load cannot overlap ROM page tables or stack. Image sizes and page
+counts are derived from each build, never copied from the stock FCB.
+
+The NAND fixture programs zero padding through the declared ROM extent so the
+last page receives BCH parity. The readable captured ROM reports 0xf0 for a
+successful copy and 0x33 for a failed one. The wrapper returns Boolean failure
+when that copy fails; ROM downloader entry is observed for body-read failure.
+Only header corruption has established automatic second-copy selection.
+
+The ROM entry is derived from the built ELF. The [package memory contract](packaging.md)
+defines kernel reservations, and every guest checks relocation and framebuffer
+bounds. The [NAND strategy](nand-strategy.md) defines physical placement and
+recovery requirements. The .imx file is not itself an installable NAND image.
+
+The complete board DT is the loader's control description. Linux receives its
+own tree compiled for the selected kernel. The imported Linux bootargs are
+removed from the U-Boot control tree; a package spec supplies the runtime policy.
+

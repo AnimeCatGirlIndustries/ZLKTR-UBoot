@@ -1,0 +1,120 @@
+import struct
+import re
+import unittest
+from pathlib import Path
+
+from xzboot.contract import check_ranges, elf_entry, parse_imx
+from xzboot.ddr import BOARD, VENDOR, rendered, vendor_writes
+
+
+class MemoryContract(unittest.TestCase):
+    def test_adjacent_regions_are_valid(self):
+        check_ranges([("kernel", 0x12000000, 0x1000000), ("dtb", 0x13000000, 0x10000)])
+
+    def test_overlaps_are_rejected_regardless_of_input_order(self):
+        with self.assertRaisesRegex(ValueError, "overlaps"):
+            check_ranges([("dtb", 0x13000000, 0x10000), ("kernel", 0x12000000, 0x1000001)])
+
+    def test_invalid_bounds(self):
+        for start, size in ((0x0fffffff, 1), (0x50000000, 1), (0x4fffffff, 2), (0x12000000, 0), (0x12000000, -1)):
+            with self.subTest(start=start, size=size), self.assertRaises(ValueError):
+                check_ranges([("invalid", start, size)])
+
+    def test_elf_rejects_other_formats(self):
+        for data in (b"", bytes(52), b"\x7fELF\x02\x01\x01" + bytes(45)):
+            with self.subTest(data=data[:7]), self.assertRaises(ValueError):
+                elf_entry(data)
+
+
+class VendorDDR(unittest.TestCase):
+    def test_port_preserves_complete_ordered_sequence(self):
+        self.assertEqual((BOARD / "ddr-init.inc").read_text(), rendered())
+
+    def test_xz_geometry_and_mode_commands_selected(self):
+        writes = vendor_writes()
+        self.assertIn((0x021b0000, 0x84190000), writes)
+        self.assertNotIn((0x021b0000, 0x83190000), writes)
+        self.assertEqual([v for a, v in writes if a == 0x021b001c],
+                         [0x8000, 0x02088032, 0x8033, 0x48031, 0x19408030, 0x04008040, 0])
+
+    def test_calibration_changes_are_bounded(self):
+        source = (VENDOR / "mmdc_calibration.S").read_text()
+        source = source.split("/* macro */", 1)[1].split("/* WriteLeveling  program */", 1)[0]
+        source = source.replace(".global mmdc_calibration", "").replace("CONFIG_CALIB_TIMEOUT", "XZ_DDR_CALIB_TIMEOUT")
+        # Compare all active instructions except the explicitly corrected pad
+        # accesses and the stop added after requesting a watchdog reset.
+        for name, value in (("on", "0x00007038"), ("off", "0x00000038")):
+            source = re.sub(r"/\* set DQS pull up " + name + r" \*/.*?/\* DQS3 \*/",
+                            "xz_sdqs_pull " + value, source, flags=re.S)
+        source = source.replace("strh r1 , [r0,#0] /* reset*/",
+                                "strh r1 , [r0,#0]\n1:\n b 1b")
+
+        def instructions(text):
+            text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+            return "".join(text.split())
+
+        self.assertEqual(instructions(source), instructions((BOARD / "ddr-calibration.inc").read_text()))
+
+    def test_calibration_uses_quad_pad_addresses(self):
+        header = (BOARD.parents[2] / "arch/arm/include/asm/arch-mx6/mx6q-ddr.h").read_text()
+        plugin = (BOARD / "plugin.S").read_text()
+        writes = dict(vendor_writes())
+        for index, address in enumerate((0x020e05a8, 0x020e05b0, 0x020e0524, 0x020e051c)):
+            name = f"MX6_IOM_DRAM_SDQS{index}"
+            self.assertRegex(header, rf"#define {name}\s+0x{address:08x}\b")
+            self.assertIn("DDR_WRITE " + name + ", \\value", plugin)
+            self.assertEqual(writes[address], 0x38)
+
+
+class ImageContract(unittest.TestCase):
+    def setUp(self):
+        # Small synthetic dual-IVT image; real artifacts are checked separately.
+        self.plugin = bytearray(128)
+        struct.pack_into("<I", self.plugin, 80, 0x480)
+        self.binary = b"UBOOT-PAYLOAD"
+        self.entry = 0x17800000
+        self.data = bytearray(512 + len(self.binary))
+        self.data[44:128] = self.plugin[:-44]
+        struct.pack_into("<11I", self.data, 0, 0x402000d1, 0x90742c, 0, 0,
+                         0x907420, 0x907400, 0, 0, 0x907000, 0x10000, 1)
+        start = self.entry - 512 - 0x400
+        own = start + 0x480
+        struct.pack_into("<11I", self.data, 128, 0x402000d1, self.entry, 0, 0,
+                         own + 32, own, 0, 0, start, 2048, 0)
+        self.data[512:] = self.binary
+
+    def parse(self):
+        return parse_imx(self.data, self.plugin, self.binary, self.entry)
+
+    def test_valid_image(self):
+        self.assertEqual(self.parse()["nand_pages"], 1)
+
+    def test_rejects_corrupt_headers_and_load_bounds(self):
+        for offset, value in ((0, 0), (16, 0), (36, 64), (40, 0),
+                              (128 + 4, self.entry + 4), (128 + 20, 0),
+                              (128 + 36, 0x102000), (128 + 36, 512)):
+            with self.subTest(offset=offset, value=value):
+                saved = self.data[:]
+                struct.pack_into("<I", self.data, offset, value)
+                with self.assertRaises(ValueError):
+                    self.parse()
+                self.data = saved
+
+    def test_rejects_changed_main_payload(self):
+        self.data[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, "payload differs"):
+            self.parse()
+
+    def test_rejects_wrong_plugin_return_offset(self):
+        struct.pack_into("<I", self.plugin, 80, 0x484)
+        with self.assertRaisesRegex(ValueError, "second-IVT offset"):
+            self.parse()
+
+    def test_rejects_truncation(self):
+        self.data = self.data[:150]
+        with self.assertRaises(ValueError):
+            self.parse()
+
+
+if __name__ == "__main__":
+    unittest.main()

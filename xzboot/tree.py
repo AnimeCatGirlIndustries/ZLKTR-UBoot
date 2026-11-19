@@ -1,0 +1,99 @@
+"""Import the complete xzii board description; keep boot policy in the companion DTSI."""
+import json
+import re
+import subprocess
+from pathlib import Path
+
+from .contract import ROOT, require, sha256
+
+TARGET = ROOT / "u-boot/arch/arm/dts/imx6q-xdj-xz.dts"
+PIN = ROOT / "reference/device-tree.json"
+HEADER = '''// SPDX-License-Identifier: GPL-2.0
+/* Complete xzii board description; maintained by xzboot import-tree.
+ * Provenance: reference/device-tree.json. U-Boot policy: companion -u-boot.dtsi.
+ */
+'''
+
+
+def render(source):
+    # Keep every definition/directive/pin. Drop prose about the Linux build and
+    # stock loader; those instructions do not apply to this U-Boot control tree.
+    text = re.sub(r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*',
+                  lambda m: m[0] if m[0].startswith('"') else "", source, flags=re.S)
+    text = re.sub(r"\n\s*\n(?:\s*\n)+", "\n\n", text)
+    return HEADER + text.strip() + "\n"
+
+
+def inventory(source):
+    return dict(overrides=sorted(set(re.findall(r"^&([\w]+)\s*\{", source, re.M))),
+                pin_groups=sorted(set(re.findall(r"\b(pinctrl_\w+)\s*:", source))),
+                partitions=len(re.findall(r"\bpartition@[0-9a-f]+\s*\{", source)),
+                pin_assignments=len(re.findall(r"\bMX6QDL_PAD_\w+", source)))
+
+
+def import_tree(source):
+    source = Path(source).resolve()
+    original = source.read_text(); output = render(original)
+    require(inventory(original) == inventory(output), "board description changed during import")
+    TARGET.write_text(output)
+    pin = dict(source=str(source), source_sha256=sha256(source),
+               destination=str(TARGET.relative_to(ROOT)), destination_sha256=sha256(TARGET),
+               transformation="remove comments only; all board definitions retained", inventory=inventory(output))
+    PIN.write_text(json.dumps(pin, indent=2) + "\n")
+    print(f"Imported complete board tree: {pin['inventory']}")
+
+
+def check():
+    pin = json.loads(PIN.read_text())
+    require(sha256(TARGET) == pin["destination_sha256"], "board tree changed; use import-tree and companion DTSI")
+    require(inventory(TARGET.read_text()) == pin["inventory"], "board tree coverage differs")
+    source = Path(pin["source"])
+    require(source.is_file() and sha256(source) == pin["source_sha256"], "xzii board tree changed; review and run xzboot import-tree")
+    require(TARGET.read_text() == render(source.read_text()), "board tree is not the complete imported source")
+
+
+def check_compiled(build):
+    """Check actual DTB pin cells and partitions, independently of source counts."""
+    dtb = build / "u-boot.dtb"
+    text = subprocess.check_output([str(build / "scripts/dtc/dtc"), "-q", "-I", "dtb", "-O", "dts", str(dtb)], text=True)
+    # dtc emits flat pin/partition nodes without labels. Inspect these leaf
+    # properties; the source import check above covers the complete hierarchy.
+    leaves = re.findall(r"([\w@,-]+)\s*\{([^{}]*)\};", text)
+    macros = dict(re.findall(r"^#define\s+(MX6QDL_PAD_\w+)\s+([^\n]+)",
+                           (ROOT / "u-boot/dts/upstream/src/arm/nxp/imx/imx6q-pinfunc.h").read_text(), re.M))
+    groups = re.findall(r"\b(pinctrl_\w+):\s*(\w+)\s*\{\s*fsl,pins\s*=\s*<([^>]+)>;", TARGET.read_text())
+    pin_counts = {}
+    for label, name, cells in groups:
+        expected = []
+        for macro, config in re.findall(r"(MX6QDL_PAD_\w+)\s+(0x[0-9a-fA-F]+)", cells):
+            expected.extend(int(v, 0) for v in macros[macro].split())
+            expected.append(int(config, 0))
+        matches = [body for node, body in leaves if node == name]
+        require(len(matches) == 1, f"missing or duplicate compiled pin group: {name}")
+        actual = re.search(r"fsl,pins\s*=\s*<([^>]+)>;", matches[0])
+        require(actual and [int(v, 0) for v in actual[1].split()] == expected,
+                f"compiled pin cells differ: {label}")
+        require(expected and len(expected) % 6 == 0, f"invalid six-cell pin binding: {label}")
+        pin_counts[label] = len(expected) // 6
+    coverage = inventory(TARGET.read_text())
+    require(sorted(pin_counts) == coverage["pin_groups"] and sum(pin_counts.values()) == coverage["pin_assignments"],
+            "compiled pin coverage is incomplete")
+    partitions = []
+    for name, body in leaves:
+        if name.startswith("partition@"):
+            label = re.search(r'label\s*=\s*"([^"]+)";', body)
+            reg = re.search(r"reg\s*=\s*<([^>]+)>;", body)
+            require(label and reg, f"incomplete compiled partition: {name}")
+            cells = [int(v, 0) for v in reg[1].split()]
+            require(len(cells) == 2 and int(name.split("@")[1], 16) == cells[0], f"invalid partition range: {name}")
+            partitions.append(dict(name=label[1], offset=cells[0], bytes=cells[1]))
+    hardware = json.loads((ROOT / "reference/hardware-audit.json").read_text())["nand"]["partitions"]
+    expected = [dict(name=p["name"], offset=int(p["offset"], 0), bytes=p["bytes"]) for p in hardware]
+    require(sorted(partitions, key=lambda p: p["offset"]) == expected, "compiled partitions differ from captured hardware")
+    chosen = [body for name, body in leaves if name == "chosen"]
+    uart = [body for name, body in leaves if name == "serial@2020000"]
+    require(len(chosen) == 1 and "bootargs" not in chosen[0] and "serial@2020000" in chosen[0], "compiled console/bootargs policy differs")
+    require(len(uart) == 1 and "bootph-all;" in uart[0], "UART unavailable before relocation")
+    print(f"PASS: compiled board DTB, {sum(pin_counts.values())} exact pad assignments and {len(partitions)} hardware partitions")
+    return dict(dtb_sha256=sha256(dtb), pin_groups=pin_counts, partitions=partitions,
+                hardware_audit_sha256=sha256(ROOT / "reference/hardware-audit.json"))

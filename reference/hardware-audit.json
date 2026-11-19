@@ -1,0 +1,225 @@
+{
+  "date": "2026-11-18",
+  "hardware_read_only": true,
+  "hardware_changes_performed": false,
+  "private_evidence": {
+    "directory": "unit/research/20261118-161313",
+    "manifest_sha256": "ab8a6d48e5983d1f53df57665e5ffdc13c12f7d8db1908f32c2837c1014ea06f",
+    "note": "Includes private device contents; keep under ignored unit/"
+  },
+  "live_runtime": {
+    "kernel": "7.3.4",
+    "boot_source_reported": "kexec",
+    "modern_uboot_boot_proven": false,
+    "silicon_revision": "1.5",
+    "nand_mounted": false,
+    "nand_linux_write_protected": false,
+    "display_mode": {
+      "width": 800,
+      "height": 480,
+      "pixel_clock_hz": 30000000,
+      "h_total": 928,
+      "v_total": 525,
+      "pwm_parent_hz": 66000000,
+      "brightness": 200,
+      "max_brightness": 248
+    }
+  },
+  "nand": {
+    "data_bytes": 268435456,
+    "page_bytes": 2048,
+    "oob_bytes": 64,
+    "erase_bytes": 131072,
+    "ecc": "BCH8/512",
+    "partitions": [
+      {
+        "mtd": 0,
+        "name": "boot",
+        "offset": "0x0",
+        "bytes": 3145728
+      },
+      {
+        "mtd": 1,
+        "name": "bb1",
+        "offset": "0x300000",
+        "bytes": 1048576
+      },
+      {
+        "mtd": 2,
+        "name": "env",
+        "offset": "0x400000",
+        "bytes": 1048576
+      },
+      {
+        "mtd": 3,
+        "name": "kernel_a",
+        "offset": "0x500000",
+        "bytes": 10485760
+      },
+      {
+        "mtd": 4,
+        "name": "kernel_b",
+        "offset": "0xf00000",
+        "bytes": 10485760
+      },
+      {
+        "mtd": 5,
+        "name": "rootfs",
+        "offset": "0x1900000",
+        "bytes": 31457280
+      },
+      {
+        "mtd": 6,
+        "name": "settings",
+        "offset": "0x3700000",
+        "bytes": 10485760
+      },
+      {
+        "mtd": 7,
+        "name": "pdj",
+        "offset": "0x4100000",
+        "bytes": 8388608
+      },
+      {
+        "mtd": 8,
+        "name": "bb2",
+        "offset": "0x4900000",
+        "bytes": 5242880
+      },
+      {
+        "mtd": 9,
+        "name": "core",
+        "offset": "0x4e00000",
+        "bytes": 31457280
+      },
+      {
+        "mtd": 10,
+        "name": "gui",
+        "offset": "0x6c00000",
+        "bytes": 41943040
+      },
+      {
+        "mtd": 11,
+        "name": "quickboot",
+        "offset": "0x9400000",
+        "bytes": 106954752
+      },
+      {
+        "mtd": 12,
+        "name": "bb2",
+        "offset": "0xfa00000",
+        "bytes": 5242880
+      },
+      {
+        "mtd": 13,
+        "name": "bbt",
+        "offset": "0xff00000",
+        "bytes": 1048576
+      }
+    ],
+    "bad_blocks": [
+      {
+        "global_block": 1486,
+        "offset": "0x0b9c0000",
+        "partition": "quickboot"
+      }
+    ],
+    "capture": {
+      "raw_ranges": 14,
+      "repeated_raw_partitions": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "repeated_hashes_equal": true,
+      "corrected_comparison_partitions": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "corrected_comparisons_equal": true,
+      "mainline_raw_conversion_required": true,
+      "known_bad_block_cells_captured": false,
+      "restore_qualified": false
+    },
+    "stock_control": {
+      "fcb_pages": [
+        0,
+        64,
+        128,
+        192
+      ],
+      "fcb_checksum_and_hamming_pass": true,
+      "firmware_start_pages": [
+        512,
+        1024
+      ],
+      "declared_firmware_pages": 113,
+      "occupied_firmware_pages": 114,
+      "length_discrepancy_resolved": false,
+      "dbbt_pages": [
+        256,
+        320,
+        384,
+        448
+      ],
+      "dbbt_entries": 0
+    },
+    "stock_boot_policy": {
+      "network_before_nand": true,
+      "kernel_bank": "A",
+      "bootdelay": 0,
+      "kernel_read_bytes": 7340032,
+      "environment_valid_records": 1,
+      "identity_present": true,
+      "both_stock_kernel_images_crc_valid": true,
+      "both_decoded_kernel_partitions_equal": true
+    }
+  },
+  "scope": "Dated read-only hardware and catalog observations; current loader/package sizes and emulator evidence live in build manifests and reference/validation.json.",
+  "catalog_at_capture": {
+    "running_catalog_payload": {
+      "id": "utility-a0915317e1fc",
+      "bytes": 12725336,
+      "sha256": "cf655e6ac7a2b68c046c7f516f6be72d4a93920221cc1666ae6369be15efa62a",
+      "components": {
+        "kernel": {
+          "bytes": 3949680,
+          "sha256": "1053896811807035b50263cb5d7836b85abdbaebb331c2c0bbf94aa1d6026ef2"
+        },
+        "dtb": {
+          "bytes": 45779,
+          "sha256": "6979c557bedf5d2aa819bb142081eb84d97a2405888152d5f57612527557f1fa"
+        },
+        "initrd": {
+          "bytes": 6274443,
+          "sha256": "f41a63c35e0f0e58cfba38d89941971e19ec47368a3546e6d627bd6c5efc677c"
+        }
+      },
+      "legacy_kernel_padding_bytes": 2455357,
+      "components_total_bytes": 10269902,
+      "fit_status": "not repackaged or tested; extracted components need at least 79 erase blocks before FIT overhead"
+    },
+    "selected_catalog_payload": {
+      "id": "utility-1242c137eb4d",
+      "bytes": 4969641,
+      "sha256": "b8e6e6f6885530e430dd62186dde0d936c4e90ff43b5bda5da23063ac3006185",
+      "components": {
+        "kernel": {
+          "bytes": 3367032,
+          "sha256": "f8f6cb3a4381c2c96c6eac75a7974e0161da181def5890d2c882aaaaf235f79d"
+        },
+        "dtb": {
+          "bytes": 45785,
+          "sha256": "b82a5a18cae05f6d8adbe04a43fa70cd3f8ed17e2c7569bb2e0f95b6112264d8"
+        },
+        "initrd": {
+          "bytes": 1354141,
+          "sha256": "8e1e19491f8890a2a98512eede475c623148c6615f944ed437b4a5d6fc788e32"
+        }
+      }
+    }
+  }
+}

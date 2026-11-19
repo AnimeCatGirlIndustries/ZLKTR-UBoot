@@ -1,0 +1,27 @@
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "xzboot"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "xzii-services" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "xzii-services", editable = "../xzii-services" }]
+
+[[package]]
+name = "xzii-services"
+version = "0.0.0"
+source = { editable = "../xzii-services" }
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest" },
+    { name = "ruff", specifier = ">=0.17.5" },
+]

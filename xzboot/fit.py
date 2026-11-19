@@ -1,0 +1,65 @@
+"""Board memory/build admission around the canonical xzii-services Linux packager."""
+import json
+import subprocess
+from pathlib import Path
+
+from .contract import ROOT, FDT, FIT, INITRD, KERNEL, SCRATCH, check_ranges, require, sha256, verify_build
+
+XS = ROOT.parent / 'xzii-services/.venv/bin/xs'
+UNPACK_START, UNPACK_SIZE = 0x10008000, 0x1ff8000
+
+
+def xs(*args):
+    result = subprocess.run([str(XS), *map(str, args)], capture_output=True, text=True)
+    require(result.returncode == 0, result.stderr.strip() or result.stdout.strip())
+    return json.loads(result.stdout)
+
+
+def load_spec(path):
+    inputs = xs('package', Path(path).resolve(), '--plan')
+    require(inputs['format'] == 'fit', 'modern U-Boot qualification requires a FIT')
+    return {name: Path(record['path']) for name, record in inputs['artifacts'].items()}, inputs
+
+
+def load_regions(info, artifacts):
+    return [('kernel including BSS', UNPACK_START, UNPACK_SIZE),
+            ('kernel', KERNEL, artifacts['kernel'].stat().st_size), ('DTB', FDT, 0x100000),
+            ('initrd', INITRD, artifacts['initrd'].stat().st_size), ('NAND scratch', SCRATCH, 0x40000),
+            ('U-Boot', info['entry'], info['binary_bytes'])]
+
+
+def package(spec, build, out):
+    spec, build, out = Path(spec).resolve(), Path(build).resolve(), Path(out).resolve()
+    info = verify_build(ROOT, build)
+    artifacts, inputs = load_spec(spec)
+    check_ranges(load_regions(info, artifacts))
+    for relative in ('tools/mkimage', 'scripts/dtc/dtc'):
+        require(relative in info['manifest']['artifacts'], 'build lacks packaging tools')
+    result = xs('package', spec, '--out', out, '--mkimage', build / 'tools/mkimage',
+                '--dtc', build / 'scripts/dtc/dtc', '--epoch', info['manifest']['source_date_epoch'])
+    check_ranges(load_regions(info, artifacts) + [('FIT', FIT, result['image']['bytes'])])
+    result['uboot'] = dict(build_manifest_sha256=sha256(build / 'manifest.json'),
+                          sources_sha256={str(p.relative_to(ROOT)): sha256(p) for p in (Path(__file__), ROOT / 'xzboot/contract.py')})
+    (out / 'manifest.json').write_text(json.dumps(result, indent=2) + '\n')
+    verify_package(out, build, inputs)
+    print(f"PACKAGED: {out / result['image']['file']} ({result['image']['bytes']} bytes; {inputs['target']}; reproducible)", flush=True)
+    return result
+
+
+def verify_package(directory, build, inputs):
+    manifest = json.loads((directory / 'manifest.json').read_text())
+    admitted = xs('image', 'inspect', directory)
+    require(manifest['inputs'] == inputs, 'package spec/inputs differ; repackage')
+    require(manifest['uboot']['build_manifest_sha256'] == sha256(build / 'manifest.json'), 'package build differs; repackage')
+    for name, expected in manifest['uboot']['sources_sha256'].items():
+        require(sha256(ROOT / name) == expected, f'packaging adapter changed: {name}')
+    packager = XS.parents[2] / 'src/xzii_services/image'
+    require({p.name: sha256(p) for p in packager.glob('*.py')} == manifest['packager_sha256'], 'canonical packager changed; repackage')
+    require(admitted['bootargs'] == inputs['bootargs'] and admitted['target'] == inputs['target'], 'package boot policy differs')
+    require(manifest['image']['load'] == FIT and manifest['image']['configuration'] == 'conf-xz'
+            and manifest['boot_command'] == f'bootm {FIT:x}#conf-xz', 'unexpected FIT contract')
+    for name, address in (('kernel', KERNEL), ('dtb', FDT), ('initrd', INITRD)):
+        require(admitted['components'][name]['load'] == address, f'wrong FIT load address: {name}')
+    for name in ('kernel', 'initrd'):
+        require(admitted['components'][name]['sha256'] == inputs['artifacts'][name]['sha256'], f'input {name} differs')
+    return directory / manifest['image']['file'], manifest

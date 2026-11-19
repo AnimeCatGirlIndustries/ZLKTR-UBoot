@@ -1,0 +1,61 @@
+# Toolchain and ownership
+
+The project command is `uv run xzboot`. Python 3.12+ and uv are required.
+The editable sibling `xzii-services` dependency owns shared payload and NAND contracts. The pinned uv build backend installs the
+console entrypoint; `uv.lock` records the project environment.
+
+U-Boot needs GNU make 4+, Bash 4.2+, an ARM bare-metal GNU toolchain, a native C
+compiler, pkg-config and OpenSSL development files. This checkout detects the
+Homebrew Bash/OpenSSL locations on macOS. `BUILD_BASH` and `OPENSSL_PREFIX`
+override those locations. `SOURCE_DATE_EPOCH` defaults to the pinned release
+timestamp and is recorded in the build.
+
+| Command | Flags and purpose |
+|---|---|
+| `xzboot bootstrap` | Build hash-pinned GNU make 4.4.1 under `.tmp/tools/` if needed |
+| `xzboot build` | `--build DIR` output; `--make PATH`; `--cross-compile PREFIX` (default arm-none-eabi-); `--hostcc CC` (default clang); `--jobs N` |
+| `xzboot import-tree` | `--source DTS`, default xzii's complete XZ board DTS; refresh the imported tree and provenance, then rebuild |
+| `xzboot check` | `--build DIR`; host tests, vendor/upstream comparisons, full-tree import, image contracts and local documentation links |
+| `xzboot package` | `--spec TOML` (default specs/emulator.toml); `--build DIR`; `--out DIR` (default build/packages/spec-stem) |
+| `xzboot loader-package` | `--snapshot DIR` from `xs bootloader capture`; `--out DIR`; `--target hardware/emulator`; `--xzii DIR` selects the current recovery tools; ROM/BCH admission delegates the package to services |
+| `xzboot test` | Same `--spec` and `--build`; packages first, then runs the ROM suite for the spec's explicit init program. `--case NAME` repeats to select cases |
+| Test input overrides | `--xzii DIR` selects a framework checkout with a current QEMU stamp. `--rom FILE`, `--boot-raw FILE` override private captures; missing captures or a stale emulator return blocked status 75 |
+| Test limits/output | `--seconds N` per boot (5–300, default 90); `--lease-wait N` (0–600, default 30); `--out DIR` must be a new result directory |
+
+`--build` defaults to `build/xdj-xz`. A changed board source requires a rebuild.
+A package is admitted only against its recorded U-Boot build and current spec.
+Exit status 0 means success, 1 failure, and 75 a blocked emulator/capture input.
+The canonical packager is sibling `xzii-services/.venv/bin/xs`; it owns spec/manifest validation, DTB bootargs and FIT construction.
+No xzboot command publishes a package or contacts the physical controller.
+
+| Module | Responsibility |
+|---|---|
+| [cli.py](../xzboot/cli.py) | Public commands and flags |
+| [build.py](../xzboot/build.py) | Native dependency discovery, U-Boot build and artifact manifest |
+| [contract.py](../xzboot/contract.py) | Shared memory map, dual-IVT/plugin contract and build admission |
+| [ddr.py](../xzboot/ddr.py) | Independent extraction of the 85 vendor DDR writes |
+| [source.py](../xzboot/source.py) | Pinned upstream comparison and permitted board delta |
+| [tree.py](../xzboot/tree.py) | Complete board import, coverage inventory and drift checks |
+| [fit.py](../xzboot/fit.py) | Board build/memory admission; delegates packaging and payload verification to `xs` |
+| [nand.py](../xzboot/nand.py) | Disposable physical-page fixtures and bounded slot placement; imports canonical NAND/FCB rules from services |
+| [emulator.py](../xzboot/emulator.py) | Shared xzii framework, UART/QMP lifecycle and native FEC network attachment |
+| [rehearse.py](../xzboot/rehearse.py) | ROM/NAND/TFTP cases, cold starts and unchanged-media proof |
+| [loader.py](../xzboot/loader.py) | ROM/BCH admission and snapshot-bound loader-package production |
+| [installation.py](../xzboot/installation.py) | Production Linux MTD install, warm/cold handoff and interrupted-install campaign |
+| [recovery.py](../xzboot/recovery.py) | Recovery FIT kexec and disconnected-media handoff checks |
+| [utility.py](../xzboot/utility.py) | Normal supervisor/deck/SSH startup, using xzii's device, frame and display checks |
+| [checks.py](../xzboot/checks.py) | Host validation and evidence |
+
+The xzii launcher owns machine construction and emulator leasing. The local
+adapter selects its existing on-chip FEC model for TFTP because the launcher
+otherwise exposes virtio networking. It attaches a QEMU user-network backend;
+it does not change a driver or replace a network function in the guest.
+QEMU must match that checkout's build stamp and model sources. Build it through
+`make qemu` there; the runner refuses stale or unrecorded binaries. Private captures
+default to the sibling main xzii/unit directory independently of `--xzii`.
+UART capture continues while SSH/QMP checks run, preserving the complete console.
+
+Generated outputs have one home: build/xdj-xz, build/packages, build/checks and
+build/test. Source provenance is under reference; private captures remain under
+unit or xzii/unit. Downloaded source/build dependencies stay in .tmp.
+

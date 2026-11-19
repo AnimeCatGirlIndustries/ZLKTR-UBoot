@@ -1,0 +1,40 @@
+# Working in xz-uboot
+
+Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
+
+- One interface: `uv run xzboot`. New reusable Python functionality belongs in
+  `xzboot/`, with a command in `cli.py` only when it needs a public entrypoint.
+  Do not add parallel packaging scripts or a second project build frontend.
+- One boot package: a FIT containing the kernel, Linux DTB and initramfs. Input
+  paths, hashes and bootargs belong in a TOML spec; do not infer a profile from
+  filenames or silently substitute old test artifacts for a utility build.
+- New U-Boot is FIT-only. The shared packager can explicitly wrap our recovery
+  kernel as a legacy multi-image for stock U-Boot/TFTP bootstrap. This does not
+  enable legacy image support in the new loader or require a Pioneer kernel.
+- Emulator tests start at captured ROM reset. Firmware is in NAND. Kernel data
+  must arrive through the delivery mechanism being tested. No entry trampolines,
+  debugger function replacements or guest-code patches to make a test pass.
+  Explicit fault injection tests are named and preserve their original input.
+- Keep the full board tree synchronized through `xzboot import-tree`; U-Boot
+  differences live in the companion `imx6q-xdj-xz-u-boot.dtsi`. Check the pin and
+  compiled tree, not just the file's existence. Presence is not driver support.
+- Maintain one authoritative home for each fact. Current evidence is
+  `reference/validation.json`, with source/build hashes; old ignored build output
+  is not the current design. Remove replaced local code, tests and instructions
+  in the same change. Vendor/upstream source history is immutable provenance.
+- The user authorizes loading recovery, then writing loader B and selecting it
+  for the next warm boot after emulator qualification of the writer and handoff.
+  Preserve loader A, environment, kernel slots and all other regions. The USB
+  disk is disconnected and its unsaved contents may be discarded for this load.
+  This does not authorize unrelated flash writes or power cycles. Local tests
+  must qualify the actual delivery path before physical use. NAND writes persist
+  immediately; arming must be distinguished from executing a restart.
+- Use xzii's launcher, run directories and shared emulator lease. Honor lease
+  refusals. Do not edit sibling main checkouts or duplicate their device models.
+- Use uv for Python and call the sibling `xs` executable directly for leases.
+- Run `xzboot check`; run the ROM suite for boot/image/runner changes. A targeted
+  case is useful while debugging; current full-suite evidence needs all cases.
+- Keep captured device contents under ignored `unit/`, large temporary files
+  under this volume's `.tmp/`, and outputs under `build/`. Remove disposable
+  investigation scripts after their useful behavior is integrated.
+

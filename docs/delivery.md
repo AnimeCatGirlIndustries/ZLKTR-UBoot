@@ -1,0 +1,82 @@
+# Delivery and persistence
+
+Linux packaging has one spec and manifest, described in [packaging](packaging.md).
+Loader-update packaging and controller delivery belong to
+[services](../../xzii-services/docs/packaging.md). The current qualification is
+indexed by [validation.json](../reference/validation.json); physical state and
+authority are in [arming-readiness.json](../reference/arming-readiness.json).
+
+| Mechanism | Stages | Code |
+|---|---|---|
+| ROM/NAND loader | Reset → FCB/DBBT → first IVT/plugin → DDR → ROM body copy → second IVT → U-Boot | board plugin.S/ddr-*.inc; upstream mx6_plugin.S; xzboot contract.py and nand.py |
+| Loader B installation | Repeated capture → ROM/BCH admission → bound package → B erase/program/readback → FCB 3/2/1/0 → whole-region comparison | xzboot loader.py; services image/{bootloader,nand}.py and delivery/bootloader.py; xzii recovery/mtd.zig |
+| Secondary entry | RAM arm script → RESTART2 secondary → masked GPR10[30] → internal watchdog reset → ROM/B → early selector consumption | services delivery/bootloader.py; xzii recovery/reboot.zig and recovery DTS; U-Boot xdj_xz.c |
+| Automatic TFTP | Factory environment CRC/MAC admission → DHCP server/file → FEC/TFTP at 0x18000000 → FIT hashes → Linux | board boot.c and ethernet.c; upstream networking and bootm; services TFTP server |
+| NAND kernel | Read selected bounded slot → FIT hashes → Linux | rehearsal.py diagnostic tests; upstream NAND driver/commands; production slot installer/policy remains separate work |
+| Recovery kexec | Admit Linux payload → storage preflight → hashed RAM staging → load/recheck/execute → changed boot ID/identity | services delivery/{kexec,quiesce}.py; xzboot recovery.py |
+
+## Boot policy
+
+The bootloader environment is RAM-only. The board reads the factory environment
+region only to obtain a CRC-checked, valid unicast MAC. It imports no saved boot
+commands. With valid identity, a one-second interruptible countdown starts
+DHCP/TFTP; DHCP supplies the server and filename. The loader verifies the FIT's
+kernel, DTB and initramfs and uses its complete packaged command line, adding
+`xzii.source=tftp`. A failed transfer or boot returns through reset to primary A
+when the loader was entered as B. Without valid identity it stays at the prompt.
+The development build is intended for B trials; do not install it over stock A.
+
+| Setting | Purpose |
+|---|---|
+| ENV_IS_NOWHERE | No persistent environment backend |
+| BOOTDELAY=-1 | Manual default until factory identity is validated; board policy then sets RAM bootdelay=1 |
+| FIT, FIT_VERBOSE, SHA256, SUPPORT_RAW_INITRD | One verified kernel/DTB/initramfs bundle |
+| LEGACY_IMAGE_FORMAT disabled | Modern U-Boot accepts FIT only; bootm is the FIT command too |
+| BOOTM_LINUX enabled; BOOTM_ELF/PLAN9/RTEMS/VXWORKS and CMD_ELF disabled | Only our Linux boot path is built |
+| CMD_DHCP, CMD_TFTPBOOT, FEC_MXC, PHY_FIXED | Real DHCP/TFTP over the XZ's fixed RMII host link |
+| NET_RETRY_COUNT=1, ARP_TIMEOUT=1000 | Bounded retries; the boot command sets a 60 s DHCP period and a 2 s × 10 TFTP stall limit, after the hub's bounded 20 s link wait |
+| OF_BOARD_SETUP | Add the delivery-source word after FIT verification |
+| SYSRESET, SYSRESET_WATCHDOG, IMX_WATCHDOG; WATCHDOG_AUTOSTART disabled | Standard WDOG1 internal reset for failure return; do not start its timer during normal U-Boot operation |
+| CMD_SAVEENV, ENV_IS_IN_NAND, flash BBT, BOOTCOUNT_LIMIT disabled | No automatic environment, BBT or counter writes |
+
+Explicit upstream NAND write/erase commands still exist: this is not hardware
+write protection. Boot tests independently trap writes in the model. Install
+tests allow only manifest-declared erase blocks for the installation phase,
+then restore the all-write guard against a frozen installed baseline.
+
+## Warm selection and cold return
+
+The ROM selector is SRC_GPR10[30], at 0x020d8044. It survives an internal warm
+restart and clears on power-on. It is neither an environment variable nor a
+kernel-bank selector. Modern U-Boot clears it in early board initialization,
+after ROM finishes loading and before display setup.
+
+`xs bootloader arm` prepares a script in RAM. The selector is applied only when
+`xs bootloader restart` executes the named Linux restart. A power cycle before
+that restart boots stock A. A power cycle afterwards also selects A, while B
+and its FCB metadata stay installed. A crash before modern U-Boot consumes the
+bit can keep B selected across warm restarts; this is not universal rollback.
+
+[Secondary delivery](secondary-trial.md) defines the combined installation and
+round-trip tests. Their stock endpoint is a loader prompt with a synthetic
+manual environment. The controller's actual environment tries network before
+NAND; reaching stock A does not prove stock application startup. The full raw
+NAND comparison applies to the prepared/installed baseline, with no host restore.
+
+## Local TFTP publication
+
+The local server and catalog are owned by `../xzii-services`. A published name
+identifies immutable bytes and its recorded check. `xs image add`, `xs image check`
+and `xs select` publish and select the package; the server advertises the
+selected boot file through its existing network interface. The selection and
+byte proof are recorded in [tftp-publication.json](../reference/tftp-publication.json).
+Selection alone neither loads Linux nor writes NAND.
+
+The stock loader needs a legacy multi-image. The shared packager can explicitly
+wrap our recovery kernel for this route when needed; no Pioneer Linux image is
+required. Modern B accepts FIT only. Its bootm command is retained for FIT.
+The recovery installer test uses stock legacy TFTP for its bootstrap, then
+changes its isolated server to the utility FIT for the unattended B boot.
+Hardware and emulator packages share kernel/root inputs but carry their own
+explicit DTBs and identities. Physical switch/FEC behavior remains a separate
+qualification from the model's native FEC delivery.

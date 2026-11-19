@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-2.0+
+#include "imx6qdl-u-boot.dtsi"
+
+/ {
+	reboot {
+		compatible = "wdt-reboot";
+		wdt = <&wdog1>;
+	};
+	chosen {
+		/* Linux boot arguments come from the selected package specification. */
+		/delete-property/ bootargs;
+	};
+};
+
+&uart1 {
+	bootph-all;
+};
+
+&pinctrl_uart1 {
+	bootph-all;
+};
+
+&ipu1 {
+	status = "okay";
+};
+
+&ipu2 {
+	status = "disabled";
+};

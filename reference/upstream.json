@@ -1,0 +1,12 @@
+{
+  "project": "U-Boot",
+  "tag": "v2026.10",
+  "commit": "5508406582f6f7120dce0c4b3059819a41788db2",
+  "commit_evidence": "GitHub source tarball PAX comment",
+  "url": "https://codeload.github.com/u-boot/u-boot/tar.gz/refs/tags/v2026.10",
+  "archive_sha256": "f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739",
+  "archive_bytes": 46699547,
+  "source_directory": "u-boot",
+  "imported": "2026-11-18",
+  "note": "Source archive import, not a Git checkout. Board changes are local to this tree."
+}
