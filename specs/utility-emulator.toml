@@ -3,8 +3,7 @@ format = "fit"
 profile = "utility"
 target = "emulator"
 kernel_release = "7.3.4"
-bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 dev emu rdinit=/init"
-provenance = "xz-linux kernel store key b8c59330478a (xz-linux 6cc9b2b522fb): utility zImage and imx6q-xdj-xz-emu.dtb, the emulator tree with IPU1, LDB, panel and /chosen/framebuffer on (the machine has no virtio display). Root utility-root-8b9bc8893ebe from xzii main 99ddc991 (see its provenance.json). bootargs copy the tree's own /chosen until the packager reads them from the tree. Utility startup and display handover suite."
+provenance = "xz-linux kernel store key b8c59330478a (xz-linux 6cc9b2b522fb): utility zImage and imx6q-xdj-xz-emu.dtb, the emulator tree with IPU1, LDB, panel and /chosen/framebuffer on (the machine has no virtio display). Root utility-root-8b9bc8893ebe from xzii main 99ddc991 (see its provenance.json). Utility startup and display handover suite."
 
 [inputs.kernel]
 path = "/Volumes/PMD/build/kernel/b8c59330478a072f2c0c7f34e9a0f37c5d5d12b41771e5a210cf5969b5ab1418/utility/zImage"

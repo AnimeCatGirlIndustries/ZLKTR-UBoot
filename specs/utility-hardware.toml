@@ -3,8 +3,7 @@ format = "fit"
 profile = "utility"
 target = "hardware"
 kernel_release = "7.3.4"
-bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 dev rdinit=/init"
-provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): utility zImage and imx6q-xdj-xz.dtb. Root utility-root-bcf4014f529b from xzii main (see its provenance.json). bootargs copy the tree's own /chosen until the packager reads them from the tree. Utility image for the unit; unproven there."
+provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): utility zImage and imx6q-xdj-xz.dtb. Root utility-root-bcf4014f529b from xzii main (see its provenance.json). Utility image for the unit; unproven there."
 
 [inputs.kernel]
 path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/zImage"

@@ -3,8 +3,7 @@ format = "fit"
 profile = "diagnostic"
 target = "hardware"
 kernel_release = "7.3.4"
-bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 dev rdinit=/bin/sh"
-provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): utility zImage and imx6q-xdj-xz-diagnostic.dtb. Root recovery-root-a5dee9c27312 from xzii main (see its provenance.json): the shell needs no deck program, and the small root keeps a bad-block reserve in a 10 MiB kernel slot. bootargs copy the tree's own /chosen until the packager reads them from the tree. Diagnostic shell on the unit."
+provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): utility zImage and imx6q-xdj-xz-diagnostic.dtb. Root recovery-root-a5dee9c27312 from xzii main (see its provenance.json): the shell needs no deck program, and the small root keeps a bad-block reserve in a 10 MiB kernel slot. Diagnostic shell on the unit."
 
 [inputs.kernel]
 path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/zImage"

@@ -271,33 +271,15 @@ def fault_campaign(framework, args, info, recovery, out):
     return result
 
 
-HANG_INIT = '/bin/sh'  # the packager's diagnostic init; nobody types, so it never services WDOG1
+HANG_INIT = '/bin/sh'  # the recovery diagnostic tree's init; nobody types, so it never services WDOG1
 
 
 def hang_package(args, package, directory):
-    """Named fault input: the suite's own kernel, tree and root, with an idle
-    console shell as init. Nothing services the watchdog."""
-    import tomllib
+    """Named fault input: the recovery kernel and root with the kernel project's
+    recovery diagnostic tree, whose own line runs an idle console shell as init.
+    Nothing services the watchdog."""
     from .fit import package as build_package
-    source = Path(package[1]['inputs']['spec'])
-    spec = tomllib.loads(source.read_text())
-    words = spec['bootargs'].split()
-    require('rdinit=/init' in words, 'fault spec needs rdinit=/init')
-    # The packager admits that init only for the diagnostic profile: dev, no
-    # recovery flag. Kernel, tree and root bytes are unchanged. rdinit= comes last:
-    # the kernel hands any bare word after it to init as an argument (/bin/sh dev
-    # would run /dev as a script and exit).
-    spec['profile'] = 'diagnostic'
-    words = [w for w in words if w not in ('recovery', 'rdinit=/init', 'dev')]
-    spec['bootargs'] = ' '.join(words + ['dev', f'rdinit={HANG_INIT}'])
-    text = ''.join(f'{key} = {json.dumps(spec[key])}\n' for key in ('schema', 'format', 'profile', 'target', 'kernel_release', 'bootargs'))
-    text += f'provenance = {json.dumps("auto-linux-hang fault: " + spec["provenance"])}\n'
-    for name, record in spec['inputs'].items():
-        path = (source.parent / record['path']).resolve()
-        text += f'\n[inputs.{name}]\npath = {json.dumps(str(path))}\nsha256 = "{record["sha256"]}"\n'
-    faulty = directory / 'auto-linux-hang.toml'
-    faulty.write_text(text)
-    result = build_package(faulty, args.build, directory / 'auto-linux-hang')
+    result = build_package(ROOT / 'specs/recovery-hang-emulator.toml', args.build, directory / 'auto-linux-hang')
     return directory / 'auto-linux-hang' / result['image']['file']
 
 

@@ -25,8 +25,8 @@ uv run xzboot test
 Each spec pins standalone zImage, target DTB, initramfs and matching System.map by
 SHA-256. Kernel and tree come from the kernel project's store by key (the key xzii's
 kernel.lock names); roots are xzii builds copied under ignored build/inputs. Relative
-paths are relative to the spec. Each spec's bootargs copy its tree's /chosen line
-until the shared packager takes the line from the tree. The full xzii board description is retained;
+paths are relative to the spec. Specs carry no command line: the shared packager
+takes it from the tree's /chosen and adds only the image identity. The full xzii board description is retained;
 recovery applies its device-enable policy in a separate DTS include. Packaging
 refuses a wrong board/target, changed input bytes, ambiguous flags or unsafe
 memory layout. Hardware and emulator payloads have different identities.

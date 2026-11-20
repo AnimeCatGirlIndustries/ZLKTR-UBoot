@@ -3,8 +3,7 @@ format = "legacy"
 profile = "recovery"
 target = "emulator"
 kernel_release = "7.3.4"
-bootargs = "console=ttymxc0,115200 earlycon loglevel=7 recovery emu rdinit=/init"
-provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): recovery-stock zImage and imx6q-xdj-xz-emu.dtb. Root recovery-root-a5dee9c27312 from xzii main (see its provenance.json). bootargs copy the tree's own /chosen until the packager reads them from the tree. Stock loader A's legacy route in the emulator tests (the installer's bootstrap)."
+provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): recovery-stock zImage and imx6q-xdj-xz-emu.dtb. Root recovery-root-a5dee9c27312 from xzii main (see its provenance.json). Stock loader A's legacy route in the emulator tests (the installer's bootstrap)."
 
 [inputs.kernel]
 path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/recovery-stock/zImage"

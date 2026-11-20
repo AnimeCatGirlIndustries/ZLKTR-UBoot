@@ -3,8 +3,7 @@ format = "fit"
 profile = "diagnostic"
 target = "emulator"
 kernel_release = "7.3.4"
-bootargs = "console=ttymxc0,115200 earlycon loglevel=7 dev emu rdinit=/bin/sh"
-provenance = "auto-linux-hang fault input. xz-linux kernel store key 4b5f27ca29da (xz-linux 25e0c5fd9a62; zImages identical to af718bc9's): recovery zImage and imx6q-xdj-xz-emu-recovery-diagnostic.dtb (an idle console shell as init, nothing services WDOG1). Root recovery-root-a5dee9c27312 from xzii main (see its provenance.json). bootargs copy the tree's own /chosen until the packager reads them from the tree."
+provenance = "auto-linux-hang fault input. xz-linux kernel store key 4b5f27ca29da (xz-linux 25e0c5fd9a62; zImages identical to af718bc9's): recovery zImage and imx6q-xdj-xz-emu-recovery-diagnostic.dtb (an idle console shell as init, nothing services WDOG1). Root recovery-root-a5dee9c27312 from xzii main (see its provenance.json)."
 
 [inputs.kernel]
 path = "/Volumes/PMD/build/kernel/4b5f27ca29da85b1b55f258241df8f1891aea8f8281a27aa273aaa83a2be8a3b/recovery/zImage"
