@@ -170,14 +170,9 @@
 		};
 	};
 
-	dsp_deck1: codec-dsp-deck1 {
-		compatible = "linux,spdif-dit";
-		#sound-dai-cells = <0>;
-	};
-
-	dsp_deck2: codec-dsp-deck2 {
-		compatible = "linux,spdif-dit";
-		#sound-dai-cells = <0>;
+	dsp: audio-codec {
+		compatible = "pioneerdj,d810";
+		#sound-dai-cells = <1>;
 	};
 
 	sound {
@@ -198,7 +193,7 @@
 			};
 
 			deck1_codec: codec {
-				sound-dai = <&dsp_deck1>;
+				sound-dai = <&dsp 0>;
 			};
 		};
 
@@ -213,7 +208,7 @@
 			};
 
 			deck2_codec: codec {
-				sound-dai = <&dsp_deck2>;
+				sound-dai = <&dsp 1>;
 			};
 		};
 	};

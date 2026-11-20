@@ -70,13 +70,14 @@
   "qualification": {
     "index": "reference/validation.json",
     "current_full_suites_complete": true,
-    "build_manifest_sha256": "f3ef683c22bd0827474f54989a10373fd6ee8838a2a3a1e4afef5015ea9b4686",
+    "build_manifest_sha256": "6466dfd8abfb06fd1467aefbed2eb816388084f4fec397f319348709798089c6",
     "suites": {
-      "recovery": "build/test/20261120-063331/result.json",
-      "utility": "build/test/20261120-070257/result.json",
-      "diagnostic": "build/test/20261120-070528/result.json"
+      "recovery": "build/test/20261120-114503/result.json",
+      "utility": "build/test/20261120-121139/result.json",
+      "diagnostic": "build/test/20261120-113833/result.json"
     },
-    "note": "The recovery suite includes loader-install and the nine loader-cut interruption cases; validation.json holds the case lists and source hashes."
+    "note": "The recovery suite includes loader-install and the nine loader-cut interruption cases; validation.json holds the case lists and source hashes.",
+    "emulator": "xz-emu 7ce377d (IPU1 register model): lit display path required"
   },
   "publication": "xs serve two selections (xs list); reference/tftp-publication.json predates them",
   "remaining_software_work": [
@@ -158,7 +159,8 @@
     "xzii_services": "00a8cd9",
     "xzii_worktree": "4513602",
     "xzii_runtime_tools": "e62f536",
-    "xz_uboot_build_manifest": "f3ef683c22bd0827474f54989a10373fd6ee8838a2a3a1e4afef5015ea9b4686"
+    "xz_uboot_build_manifest": "f3ef683c22bd0827474f54989a10373fd6ee8838a2a3a1e4afef5015ea9b4686",
+    "xz_uboot_build_manifest_qualified": "6466dfd8abfb06fd1467aefbed2eb816388084f4fec397f319348709798089c6"
   },
   "physical_trial": {
     "record": "unit/research/20261120-handover-sitting-3/trial.json",

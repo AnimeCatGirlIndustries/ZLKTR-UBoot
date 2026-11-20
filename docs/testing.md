@@ -50,8 +50,11 @@ with that prepared fixture, not the untouched factory chip. Stock returns to a
 manual prompt with a synthetic valid environment, not to the stock application.
 
 Every modern U-Boot prompt checks geometry, 1 GiB RAM, framebuffer/relocation bounds,
-display clock values and the dark missing-IPU failure path. Linux boots verify
-three hashes, all four CPUs and bounded IPU shutdown. Diagnostic boots execute a
+display clock values and the display path the machine supports: with xz-emu's IPU
+model, a lit panel scanning channel 23 (IPU1 state recorded); without it, the
+dark fail-closed path. Linux boots verify three hashes, all four CPUs, that no
+IPU shutdown ran, and that the simple-framebuffer handover matches the package
+tree (today's emulator trees have no framebuffer node, so B reports none). Diagnostic boots execute a
 shell marker; utility boots run the supervisor and application acceptance above.
 The utility display check uses xzii's Linux display model. It does not qualify
 U-Boot's physical LVDS scanout.

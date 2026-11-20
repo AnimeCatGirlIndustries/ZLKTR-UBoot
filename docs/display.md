@@ -106,12 +106,16 @@ requests. Isolated functions from the actual driver sources are
 also compiled to check live-clock PWM arithmetic, the scanout buffer address and
 software-reset timeout. These are host tests, not a panel emulator.
 
-xzii's QEMU model has CCM and GPIO but no IOMUXC/LVDS routing, IPU scanout or PWM1
-model. Its display is a virtio stand-in and its emulator DT disables the real
-panel/backlight. Every modern U-Boot prompt therefore requires the display attempt to fail
-closed, verifies the CCM values and low GPIO5_IO19, and checks framebuffer/RAM
-bounds. NAND and TFTP FIT handoffs must still reach a working four-CPU shell.
-The evidence records `display_scanout_tested: false`.
+xz-emu (7ce377d and later) models IPU1's registers, IOMUXC GPR2/GPR3 and the
+IPU and memory resets, and reports scan-out over QMP (/machine/ipu1). It has no
+picture or PWM1 model yet. The rehearsal lets the machine decide. With the IPU
+model, every B prompt must log the lit line, drive GPIO5_IO19 high, and leave
+IPU1 scanning channel 23 (conf 0x660, cha-en bit 23); each case records the IPU
+state as `display.ipu`, with `scanout_tested` true and `picture_tested` false.
+Without the model, B must fail closed with GPIO5_IO19 low. The CCM values and
+framebuffer/RAM bounds are checked either way. NAND and TFTP FIT handoffs must
+still reach a working four-CPU shell. The emulator kernel trees have no
+/chosen/framebuffer node, so B reports no simple-framebuffer handover there.
 
 Read-only research on 2026-11-18 found the running Linux DRM mode and clock tree
 consistent with 800×480, totals 928×525 and 30 MHz. The captured PWM1 parent was

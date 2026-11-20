@@ -28,8 +28,9 @@ NAND or TFTP. The full xzii board description is imported. Packaging is reproduc
 and driven by explicit specs. The display implementation prepares an 800×480
 magenta frame and hands it to Linux as a simple-framebuffer with IPU, LDB and
 backlight still running ([display](display.md)). On the unit the frame and
-backlight hold from B through imx-drm's takeover into the deck view. Emulator
-coverage establishes only the dark missing-device path.
+backlight hold from B through imx-drm's takeover into the deck view. On xz-emu's
+IPU model (7ce377d and later) every B prompt must come up lit and scanning
+channel 23; the picture itself and PWM1 are not modelled yet.
 The mixed-loader case selects modern B through the real ROM register, boots
 TFTP Linux, and returns to stock A through Linux reboot and a separate cold start.
 It proves the stock loader prompt, not the stock application. Preparing the
@@ -46,7 +47,7 @@ Both its running guest and a fresh cold start preserve the prepared NAND exactly
 | NAND kernel persistence | Production slot-end enforcement, bad-block reserve, restore-qualified raw/OOB capture, durable A/B success/retry state and kernel-slot interruption tests |
 | Physical network | B-attributable recovery FIT startup verified after hub initialization and timeout changes. Hub transaction results, link-wait duration and electrical margins remain unmeasured; the emulator has no MDIO hub peer |
 | Physical entry/DDR | Accessible recovery, exact entry state, cold-start calibration, temperature and sustained memory tests; resolve U-Boot's rev1.3 banner against the captured rev1.5 identity |
-| Display | Handover verified on the unit (frame held, takeover reset 9.1 ms, backlight steady at 159 once the supervisor stopped writing it). Remaining: an emulator IPU model for the lit path and optical timing |
+| Display | Handover verified on the unit (frame held, takeover reset 9.1 ms, backlight steady at 159 once the supervisor stopped writing it). Emulator: lit path and IPU state required on xz-emu's IPU model. Remaining: emulated picture and PWM1, optical timing |
 | Startup time | Independent stage markers and matched cold-boot/optical baseline; emulator wall time is not hardware boot latency |
 
 No image-size saving or startup improvement is inferred from feature switches.

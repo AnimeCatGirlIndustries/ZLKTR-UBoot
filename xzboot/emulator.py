@@ -207,12 +207,27 @@ def display_registers(qmp):
     return values
 
 
+HUB_PROPERTIES = ("ext0-mode", "ext0-ability", "select", "released", "count-resets", "count-writes", "count-reads",
+                  "count-no-page", "count-other-address", "count-status-writes")
+
+
+def hub_state(qmp):
+    """The modelled RTL8309M's registers and access counters, recorded for xz-emu; not a pass criterion."""
+    state = {}
+    for name in HUB_PROPERTIES:
+        try:
+            state[name] = qmp.cmd("qom-get", path="/machine/rtl8309", property=name)
+        except Exception as exc:  # an older model without the property
+            state[name] = f"unavailable: {exc}"
+    return state
+
+
 COUNTERS = ("bch-stat-pages-decoded", "bch-stat-pages-encoded", "bch-stat-blocks-corrected",
             "bch-stat-blocks-uncorrectable", "fault-fired-fail")
 
 
 @contextmanager
-def guest(framework, args, nand, directory, tftp=None, utility_port=None):
+def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True):
     """A new CPU/RAM instance from the ROM reset vector, started by xz-emu; never restore VM state."""
     directory.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="xzb.", dir="/tmp"))  # Unix socket paths are short
@@ -247,8 +262,9 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None):
         uart.connect(str(run / "uart"))
         console = Console(uart, process, directory / "console.log")
         qmp = qmp_connect(framework, run / "qmp")
-        # The LINK cable is in, as on the unit, so B's hub link wait ends at once.
-        qmp.cmd("qom-set", path="/machine/rtl8309", property="link-0", value=True)
+        # The LINK cable is in, as on the unit, so the loaders' hub link waits end at
+        # once; hub-no-link leaves it out to run both 20 s waits.
+        qmp.cmd("qom-set", path="/machine/rtl8309", property="link-0", value=link)
         qmp.cmd("cont")
         yield console, qmp, run / "void.log"
     finally:

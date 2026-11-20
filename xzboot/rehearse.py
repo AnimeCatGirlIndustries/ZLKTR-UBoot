@@ -10,7 +10,7 @@ import zlib
 
 from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
 from .emulator import (COUNTERS, EMU, PROMPT, SHELL_PROMPTS, display_registers, emulator_build, free_port,
-                       guest, load_framework, tftp_put)
+                       guest, hub_state, load_framework, tftp_put)
 from .fit import XS, load_spec, load_regions, verify_package
 from .nand import SLOTS, make_fixture
 from pathlib import Path
@@ -18,7 +18,7 @@ from pathlib import Path
 DIAGNOSTIC_CASES = ("slot-a", "slot-b", "slot-bad-block", "slot-ecc-correctable", "slot-ecc-uncorrectable",
          "slot-hash-invalid", "fit-components", "slot-fallback", "environment", "loader-header-fallback",
          "fcb-fallback", "fcb-missing", "loader-headers-missing", "loader-body-fault",
-         "tftp-cycle", "tftp-missing", "tftp-corrupt", "secondary-cycle")
+         "tftp-cycle", "tftp-missing", "tftp-corrupt", "secondary-cycle", "hub-no-link")
 UTILITY_CASES = ("utility-tftp", "utility-recovery")
 RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-tftp-missing", "auto-fit-corrupt", "auto-linux-hang",
                   "loader-install", "loader-faults")
@@ -80,11 +80,33 @@ def rom_start(console, void_log, seconds, expect_downloader=False):
     raise TimeoutError("ROM did not reach the expected prompt/downloader")
 
 
+LIT = "Display: XDJ-XZ 800x480 magenta RGB565, LVDS0 30 MHz, backlight on"
+DARK = "Display: initialization failed (-19); backlight off"
+
+
+def ipu_model(qmp):
+    """xz-emu's IPU1 state, or None for a machine without the IPU model (B must then fail closed)."""
+    try:
+        return {name: qmp.cmd("qom-get", path="/machine/ipu1", property=name)
+                for name in ("scanning", "conf", "cha-en", "count-resets", "count-mem-resets", "count-frames",
+                             "count-no-register")}
+    except Exception:
+        return None
+
+
 def inspect_board(console, qmp):
     boot = console.data.decode(errors="replace")
     require("U-Boot 2026.10-xdj-xz-dev" in boot and "Board: Pioneer DJ XDJ-XZ" in boot, "modern board banner missing")
     require("PERSISTENT_ENV_USED" not in boot, "saved environment was executed")
-    require("Display: initialization failed (-19); backlight off" in boot, "missing IPU did not fail safely")
+    # The machine decides the display path: with xz-emu's IPU model B must light the
+    # panel and scan out; without it, B's read-back gate must refuse and stay dark.
+    ipu = ipu_model(qmp)
+    lit = ipu is not None
+    if lit:
+        require(LIT in boot and DARK not in boot, "modelled IPU did not come up lit")
+        require(ipu["scanning"] and ipu["cha-en"] & (1 << 23), f"IPU1 is not scanning channel 23: {ipu}")
+    else:
+        require(DARK in boot, "missing IPU did not fail safely")
     # B's stock hub set-up reached the modelled RTL8309M: Ext0 forced to RMII 100/full, link up.
     mode = qmp.cmd("qom-get", path="/machine/rtl8309", property="ext0-mode")
     ability = qmp.cmd("qom-get", path="/machine/rtl8309", property="ext0-ability")
@@ -93,7 +115,8 @@ def inspect_board(console, qmp):
     delay = '1' if 'Boot: factory identity verified' in boot else '-1'
     require(f"bootdelay={delay}" in console.command("printenv bootdelay"), "identity-gated network policy differs")
     regs = display_registers(qmp)
-    require(not (regs["gpio5_dr"] & (1 << 19)) and regs["gpio5_gdir"] & (1 << 19), "backlight is not an output driven low")
+    require(bool(regs["gpio5_dr"] & (1 << 19)) == lit and regs["gpio5_gdir"] & (1 << 19),
+            "backlight enable does not match the display path")
     require(regs["pll_video"] & 0x801b307f == 0x80002023 and regs["cscmr2"] & (1 << 10) and
             not (regs["cs2cdr"] & (7 << 9)) and regs["chsccdr"] & 7 == 3, "display CCM clock mismatch")
     memory = console.command("bdinfo")
@@ -110,7 +133,8 @@ def inspect_board(console, qmp):
     for name, value, unit in (("Page size", 2048, "b"), ("OOB size", 64, "b"), ("Erase size", 131072, "b"),
                               ("ecc strength", 8, "bits"), ("ecc step size", 512, "b")):
         require(re.search(name + r"\s+" + str(value) + " " + unit, geometry), f"wrong NAND {name}")
-    return dict(registers=regs, framebuffer=int(fb[1], 16), relocation=int(reloc[1], 16), scanout_tested=False)
+    return dict(registers=regs, framebuffer=int(fb[1], 16), relocation=int(reloc[1], 16), lit=lit, ipu=ipu,
+                scanout_tested=lit, picture_tested=False)
 
 
 def check_crc(console, size, expected):
@@ -126,7 +150,7 @@ def nand_read(console, slot, size):
     return console.command(f"nand read {FIT:x} {start:x} {size:x}", 60)
 
 
-def boot_linux(console, package, seconds, fallback=False, utility=False, recovery=False):
+def boot_linux(console, package, seconds, fallback=False, utility=False, recovery=False, lit=False):
     console.command("setenv verify yes")
     console.command("setenv bootargs " + package[1]["bootargs"])
     command = package[1]["boot_command"]
@@ -140,10 +164,18 @@ def boot_linux(console, package, seconds, fallback=False, utility=False, recover
     require(b"Starting kernel" in linux and expected_version in linux, "expected Linux banner missing")
     require(b"smp: Brought up 1 node, 4 CPUs" in linux, "four CPUs did not start")
     require(linux.count(b"sha256+ OK") == 3, "FIT hashes did not all pass")
-    # VIDEO_IPUV3_HANDOFF: B leaves the IPU to Linux. With no IPU modelled, display init
-    # failed closed, so no shutdown runs and no simple-framebuffer node is enabled.
-    require(b"IPU frame-end timeout" not in linux and b"frame handed over" not in linux and
-            b"no simple-framebuffer handover" not in linux, "display handover ran without an active display")
+    # VIDEO_IPUV3_HANDOFF: B never runs the IPU shutdown. A lit panel is handed over,
+    # and the simple-framebuffer node is filled only if the package's tree has one;
+    # after a display fault nothing is handed over.
+    require(b"IPU frame-end timeout" not in linux, "IPU shutdown ran despite the handover")
+    if lit:
+        has_node = b"simple-framebuffer" in Path(package[1]["inputs"]["artifacts"]["dtb"]["path"]).read_bytes()
+        require(b"frame handed over" in linux, "lit display was not handed over")
+        require((b"no simple-framebuffer handover" in linux) != has_node,
+                "simple-framebuffer handover does not match the package tree")
+    else:
+        require(b"frame handed over" not in linux and b"no simple-framebuffer handover" not in linux,
+                "display handover ran without an active display")
     if fallback:
         require(b"Bad Data Hash" in linux and re.search(rb"[\r\n]XZ_SLOT_FALLBACK_B\r?\n", linux), "A was not rejected before B")
     if utility:
@@ -178,7 +210,63 @@ def readback(qmp, nand, baseline):
     return dict(counters=counts, nand_sha256=sha256(nand), raw_byte_compare=True)
 
 
+def hub_no_link(framework, args, info, package, out, case):
+    """LINK cable out: stock A's and B's 20 s port-0 waits expire and B still tries DHCP/TFTP.
+
+    The hub's registers after each loader are recorded for xz-emu, not asserted.
+    """
+    directory = out / case; directory.mkdir()
+    run = framework["rundir"].RunDir(root=ROOT)
+    nand, baseline = run.path / "nand.img", run.path / "baseline.img"
+    result = dict(case=case, status="failed", checks=[], hub={})
+    try:
+        result["fixture"] = make_fixture(framework, nand, args.boot_raw, args.build, info, package, case)
+        shutil.copyfile(nand, baseline)
+        result["nand_before_sha256"] = sha256(nand)
+        tftp = run.path / "tftp"; tftp.mkdir(); tftp_put(tftp, "boot.itb", package[0])
+        with guest(framework, args, nand, directory / "boot-1", tftp, link=False) as (console, qmp, void):
+            began = time.monotonic()
+            stock_prompt(console, args.seconds)
+            result["stock_prompt_seconds"] = round(time.monotonic() - began, 1)
+            result["hub"]["after_stock_A"] = hub_state(qmp)
+            before = secondary_register(console)
+            console.command(f"mw.l 20d8044 {before | SECONDARY_BIT:x} 1")
+            start = len(console.data)
+            console.send("reset")
+            console.prompt = PROMPT
+            require(rom_start(console, void, args.seconds) == "prompt", "secondary B did not reach its prompt")
+            boot = console.data[start:].decode(errors="replace")
+            require("LAN hub: Ext0 RMII 100/full forced" in boot, "B did not force the hub's Ext0")
+            wait = re.search(r"LAN hub: port 0 no link after (\d+) ms", boot)
+            require(wait is not None, "B's link wait did not expire")
+            result["b_link_wait_ms"] = int(wait[1])
+            result["hub"]["after_B"] = hub_state(qmp)
+            for command in ("setenv ethaddr 02:00:00:00:00:01", "setenv netretry no"):
+                console.command(command)
+            delivered = console.command(f"dhcp {FIT:x} boot.itb", args.seconds)
+            require("BOOTP broadcast" in delivered, "B did not go on to DHCP")
+            result["dhcp_bound"] = "DHCP client bound" in delivered
+            result["transfer_completed"] = f"Bytes transferred = {package[0].stat().st_size}" in delivered
+            result["checks"].append("stock A and B link waits expire with the LINK cable out; B goes on to DHCP")
+            result["cold_boots"] = [readback(qmp, nand, baseline)]
+        result["nand_after_sha256"] = sha256(nand)
+        require(result["nand_before_sha256"] == result["nand_after_sha256"], "NAND changed after guest exit")
+        result["status"] = "passed"
+    except BlockingIOError as exc:
+        result.update(status="blocked", error=str(exc))
+    except Exception as exc:
+        result["error"] = f"{type(exc).__name__}: {exc}"
+        result["traceback"] = traceback.format_exc()
+    finally:
+        run.close(True)
+        (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+        print(f"{result['status'].upper()}: {case}" + (f": {result['error']}" if "error" in result else ""), flush=True)
+    return result
+
+
 def run_case(framework, args, info, package, out, case):
+    if case == 'hub-no-link':
+        return hub_no_link(framework, args, info, package, out, case)
     if case.startswith('auto-'):
         from .installation import network_failure
         return network_failure(framework, args, info, package, out, case)
@@ -212,6 +300,7 @@ def run_case(framework, args, info, package, out, case):
         with guest(framework, args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
             if secondary:
                 stock_prompt(console, args.seconds)
+                result["hub_after_stock_A"] = hub_state(qmp)  # for xz-emu; not asserted
                 before = secondary_register(console)
                 require(not before & SECONDARY_BIT, "cold start selected secondary")
                 console.command(f"mw.l 20d8044 {before | SECONDARY_BIT:x} 1")
@@ -226,6 +315,7 @@ def run_case(framework, args, info, package, out, case):
                 result["checks"].append("ROM downloader setup; USB recovery transport remains unmodeled")
             else:
                 result["display"] = inspect_board(console, qmp)
+                result["hub_after_B"] = hub_state(qmp)  # for xz-emu; not asserted
                 if secondary:
                     require(not secondary_register(console) & SECONDARY_BIT, "modern loader did not consume secondary selection")
                 size = package[0].stat().st_size
@@ -242,7 +332,8 @@ def run_case(framework, args, info, package, out, case):
                         if case == "tftp-corrupt":
                             reject_fit(console, package)
                         else:
-                            result["boot_command"] = boot_linux(console, package, args.seconds, utility=utility, recovery=recovery)
+                            result["boot_command"] = boot_linux(console, package, args.seconds, utility=utility, recovery=recovery,
+                                                                 lit=result["display"]["lit"])
                             if utility:
                                 from .utility import verify
                                 result["utility"] = verify(framework, void.parent, directory / "boot-1", port, package, args.seconds, console, qmp)
@@ -272,8 +363,12 @@ def run_case(framework, args, info, package, out, case):
                                 result["checks"].append(f"corrupt {name} rejected")
                             check_crc(console, size, zlib.crc32(image))
                         else:
-                            result["boot_command"] = boot_linux(console, package, args.seconds, case == "slot-fallback")
-                require(not display_registers(qmp)["gpio5_dr"] & (1 << 19), "backlight enabled at handoff")
+                            result["boot_command"] = boot_linux(console, package, args.seconds, case == "slot-fallback",
+                                                                 lit=result["display"]["lit"])
+                if result["display"]["lit"]:
+                    result["display"]["ipu_after_linux"] = ipu_model(qmp)  # Linux owns it now; recorded
+                else:
+                    require(not display_registers(qmp)["gpio5_dr"] & (1 << 19), "backlight enabled at handoff")
             result["cold_boots"].append(readback(qmp, nand, baseline))
             if secondary:
                 qmp.cmd("cont")

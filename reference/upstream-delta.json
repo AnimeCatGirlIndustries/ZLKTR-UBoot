@@ -66,7 +66,7 @@
     },
     {
       "path": "arch/arm/dts/imx6q-xdj-xz.dts",
-      "sha256": "1589be199c04070ddf39493ffcaece5ee3a7c0f1c2aba7b0a10c6116a62f8668"
+      "sha256": "093a3843067b7ec6f0391041a7811c4bd9cf9905f07bc2eaf4a1f4bc0298eb56"
     },
     {
       "path": "board/pioneerdj/xdj_xz/Kconfig",

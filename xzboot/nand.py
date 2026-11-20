@@ -88,7 +88,7 @@ def make_fixture(framework, path, boot_raw, build, info, package, case):
     require(len(source) == 3 * 1024 * 1024 // PAGE * RAW_PAGE,
             "boot template must be the complete 3 MiB physical-page capture")
     metadata = bytearray(source[:COPY_STARTS[0] // PAGE * RAW_PAGE])
-    mixed = case == "secondary-cycle"
+    mixed = case in ("secondary-cycle", "hub-no-link")
     original_counts = []
     for p in FCB_PAGES:
         at = p * RAW_PAGE
