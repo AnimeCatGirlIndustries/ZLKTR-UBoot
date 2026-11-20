@@ -20,8 +20,8 @@ touchscreen, USB hubs/controllers, UART and USDHC.
 
 The [companion DTSI](../u-boot/arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi) is the home for
 U-Boot differences: UART/pins available before relocation, IPU selection and
-removal of Linux bootargs from the control tree. Package specs supply the complete
-Linux command line. Hardware pin descriptions are not maintained in a second
+removal of Linux bootargs from the control tree. The kernel project's tree for the
+package supplies the complete Linux command line. Hardware pin descriptions are not maintained in a second
 handwritten minimal tree.
 
 The SoC base includes come from the pinned U-Boot tree. Import admission checks

@@ -6,7 +6,8 @@ Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
   `xzboot/`, with a command in `cli.py` only when it needs a public entrypoint.
   Do not add parallel packaging scripts or a second project build frontend.
 - One boot package: a FIT containing the kernel, Linux DTB and initramfs. Input
-  paths, hashes and bootargs belong in a TOML spec; do not infer a profile from
+  paths and hashes belong in a TOML spec, and the command line in the kernel
+  project's tree (/chosen/bootargs); do not infer a profile from
   filenames or silently substitute old test artifacts for a utility build.
 - New U-Boot is FIT-only. The shared packager can explicitly wrap our recovery
   kernel as a legacy multi-image for stock U-Boot/TFTP bootstrap. This does not

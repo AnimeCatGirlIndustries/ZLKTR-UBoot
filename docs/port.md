@@ -15,7 +15,7 @@ remain immutable. [Baseline](baseline.md) records their provenance.
 | NAND | Upstream GPMI/MXS with XZ pads, 66 MHz ENFC clock and upstream gate erratum sequence; BCH8/512 and marker swapping |
 | Ethernet | Upstream FEC, XZ RMII pads/internal 50 MHz reference and fixed 100/full link; stock RTL8309M hub release, Ext0 forcing and host-port link wait ([below](#stock-loader-board-behavior)); physical recovery FIT delivery verified |
 | Device tree | Complete imported xzii board description plus a U-Boot companion DTSI |
-| Linux | One FIT, delivered by NAND or TFTP; target Linux DTB and bootargs come from the package specification |
+| Linux | One FIT, delivered by NAND or TFTP; target Linux DTB from the package specification, bootargs from that DTB |
 | Display | IPU1 DI0/LVDS0, 800×480 at 30 MHz; magenta RGB565 frame, PWM1 and GPIO5_IO19 pulse |
 | Environment | RAM only; CRC-checked factory MAC enables bounded DHCP/TFTP; no saved commands or automatic persistent BBT/boot counters |
 | Restart selection | Early board init clears SRC_GPR10[30] after ROM loading, so a secondary trial returns to primary on its next restart |
@@ -103,5 +103,5 @@ recovery requirements. The .imx file is not itself an installable NAND image.
 
 The complete board DT is the loader's control description. Linux receives its
 own tree compiled for the selected kernel. The imported Linux bootargs are
-removed from the U-Boot control tree; a package spec supplies the runtime policy.
+removed from the U-Boot control tree; the package's own kernel tree supplies the command line.
 
