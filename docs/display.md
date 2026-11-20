@@ -73,24 +73,25 @@ framebuffer inside the 1 GiB bank. Addresses depend on the current build.
 
 ## Linux takeover and evidence limits
 
-During Linux preparation, `board_prep_linux()` turns PWM and the backlight off.
-Upstream `arch_preboot_os()` then stops IPUv3. The later
-`board_quiesce_devices()` call repeats the off operation harmlessly; that late
-hook alone would run after IPUv3 shutdown. Linux owns the next modeset and
-backlight enable. This deliberately allows a dark interval; a continuous splash
-needs coordinated clock, framebuffer and backlight ownership in both projects.
-The blank transition occurs before the kernel jump, so it cannot establish
-Linux entry or distinguish a loader cleanup failure from a kernel failure.
-xzii's current `pwm-backlight` does not reproduce the stock enable pulse, so its
-behavior after this off/on handoff needs physical validation or a kernel change.
+B hands the lit frame to Linux. `CONFIG_VIDEO_IPUV3_HANDOFF` (a local upstream
+change in `arch/arm/mach-imx/cpu.c`) skips upstream's IPUv3 shutdown in
+`arch_preboot_os()`, and neither Linux hook turns PWM1 or the backlight enable
+off. At the jump IPU1 scans DI0 through IDMAC 23 / DC 5, PLL5 gives 210 MHz
+(LDB /7 = 30 MHz), CS2CDR selects PLL5, CHSCCDR selects ldb_di0, IOMUXC GPR2 is
+0x201 and GPIO5_IO19 is high. After a display fault the panel was already off.
 
-At the jump IPU1's channels and DI0 are off and its clock is gated. The LDB_DI0
-and PWM1 clock gates stay on, PLL5 keeps its 30 MHz configuration, IOMUXC GPR2/GPR3
-keep the LVDS0 routing, and GPIO5_IO19 is low. imx-drm performs a full modeset.
+`ft_board_setup` calls upstream's `fdt_simplefb_enable_and_mem_rsv()`, active
+only while B's video is: it completes the kernel tree's disabled
+`/chosen/framebuffer` node (reg, 800×480, stride 1600, `r5g6b5`, status okay)
+and adds a no-map `framebuffer` reservation over U-Boot's video memory. The
+node's clocks (IPU1, IPU1_DI0, LDB_DI0, PWM1) are the kernel project's; its
+simpledrm holds them until imx-drm binds, and its clock init, IPU probe and LDB
+probe keep a running display (xz-linux 439d162 onward). The physical handover,
+including any blink at the program's first mode set, is unverified.
 
 [stage.c](../u-boot/board/pioneerdj/xdj_xz/stage.c) hands the loader's timeline
-to Linux as `/bootstage`. Four records (`magenta visible`, `backlight off`,
-`ipu stopped`, `kernel jump`) each carry U-Boot's microsecond timer and the raw
+to Linux as `/bootstage`. Four records (`magenta visible`, `handover`,
+`ipu running`, `kernel jump`) each carry U-Boot's microsecond timer and the raw
 SNVS LP SRTC count. That 32 kHz counter keeps running across the jump, so xzii can
 place the records on its own clock, including zImage decompression. `board_init`
 starts the counter when it is stopped (one volatile LPCR write); `snvs-lpcr` and
@@ -98,8 +99,8 @@ starts the counter when it is stopped (one volatile LPCR write); `snvs-lpcr` and
 Linux; with no panel there, `magenta visible` stays empty.
 
 `uv run xzboot check` compiles the actual board hook with hardware API doubles. It checks
-frame preparation before illumination, the 2/50 ms pulse requests, dark takeover,
-and 16 injected failures. The actual video-uclass fill function is also compiled
+frame preparation before illumination, the 2/50 ms pulse requests, a panel left
+lit through the jump after success and dark after each of 16 injected failures. The actual video-uclass fill function is also compiled
 to check all 384,000 magenta pixels, untouched boundary sentinels and sync/damage
 requests. Isolated functions from the actual driver sources are
 also compiled to check live-clock PWM arithmetic, the scanout buffer address and

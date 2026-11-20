@@ -183,33 +183,35 @@ failed:
 	return 0; /* A display fault must not prevent console or Linux recovery. */
 }
 
-static void xz_display_dark(void)
+/* Linux takes the running frame over: IPU1, DI0, LDB, PWM1 and the backlight
+ * enable stay on through the jump (VIDEO_IPUV3_HANDOFF skips upstream's IPU
+ * shutdown), and ft_board_setup completes the tree's simple-framebuffer node.
+ * After a display fault the panel was already left off.
+ */
+
+/* bootm_final, after arch_preboot_os: the last board hook before cache cleanup
+ * and the kernel jump.
+ */
+/* True only after the frame is drawn and the backlight is on; a probed video
+ * device alone is not a working panel.
+ */
+bool xz_display_active(void)
 {
-	if (display_ready)
-		puts("Display: backlight off for Linux takeover\n");
-	xz_backlight_off();
+	return display_ready;
 }
 
-/* bootm_final, after arch_preboot_os stopped IPUv3: the last board hook before
- * cache cleanup and the kernel jump. Turning the panel off again is harmless.
- */
 void board_quiesce_devices(void)
 {
-	xz_stage_mark(XZ_STAGE_IPU_STOPPED);
-	xz_display_dark();
+	xz_stage_mark(XZ_STAGE_IPU_RUNNING);
 	xz_stage_mark(XZ_STAGE_KERNEL_JUMP);
 }
 
 void board_prep_linux(struct bootm_headers *images)
 {
-	/* OS_PREP runs before arch_preboot_os stops IPUv3; board_quiesce_devices
-	 * runs later, in bootm_final. Keep the panel dark during that
-	 * stop and until Linux DRM has valid scanout; retained-frame takeover is
-	 * separate work.
-	 */
 	(void)images;
-	xz_display_dark();
-	xz_stage_mark(XZ_STAGE_BACKLIGHT_OFF);
+	if (display_ready)
+		puts("Display: frame handed over to Linux, backlight on\n");
+	xz_stage_mark(XZ_STAGE_HANDOVER);
 	/* Last before the jump: a kernel that hangs returns through WDOG1 to A. */
 	xz_linux_watchdog_start();
 }

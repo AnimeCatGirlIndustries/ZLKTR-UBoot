@@ -26,7 +26,10 @@ source/build hashes must match before reusing a result. The separate
 The modern loader runs through captured ROM and NAND, and boots a FIT through
 NAND or TFTP. The full xzii board description is imported. Packaging is reproducible
 and driven by explicit specs. The display implementation prepares an 800×480
-magenta frame; emulator coverage establishes only the dark missing-device path.
+magenta frame and hands it to Linux as a simple-framebuffer with IPU, LDB and
+backlight still running ([display](display.md)). On the unit the frame and
+backlight hold from B through imx-drm's takeover into the deck view. Emulator
+coverage establishes only the dark missing-device path.
 The mixed-loader case selects modern B through the real ROM register, boots
 TFTP Linux, and returns to stock A through Linux reboot and a separate cold start.
 It proves the stock loader prompt, not the stock application. Preparing the
@@ -37,13 +40,13 @@ Both its running guest and a fresh cold start preserve the prepared NAND exactly
 
 | Work | Evidence needed |
 |---|---|
-| Physical FIT startup | Recovery FIT booted through B after the LAN-hub change (third trial). Utility FIT through B; which hub/timeout change was decisive needs console or equivalent evidence |
+| Physical FIT startup | Recovery and utility FITs boot through B by its own name, `xdj/boot.itb`. Which hub/timeout change was decisive needs console or equivalent evidence |
 | Loader recovery | Header fallback works; body-copy failure enters ROM downloader. Automatic secondary body-copy recovery, broader DBBT/media faults and physical USB transport remain open |
 | Physical secondary entry | B recovery FIT identity, consumed selector and post-boot boot/environment equality verified; a physical cold return remains separate |
 | NAND kernel persistence | Production slot-end enforcement, bad-block reserve, restore-qualified raw/OOB capture, durable A/B success/retry state and kernel-slot interruption tests |
 | Physical network | B-attributable recovery FIT startup verified after hub initialization and timeout changes. Hub transaction results, link-wait duration and electrical margins remain unmeasured; the emulator has no MDIO hub peer |
 | Physical entry/DDR | Accessible recovery, exact entry state, cold-start calibration, temperature and sustained memory tests; resolve U-Boot's rev1.3 banner against the captured rev1.5 identity |
-| Display | Visible colors/geometry/pulse, bounded early CCM waits, safe native Linux takeover and measured dark interval |
+| Display | Handover verified on the unit (frame held, takeover reset 9.1 ms, backlight steady at 159 once the supervisor stopped writing it). Remaining: an emulator IPU model for the lit path and optical timing |
 | Startup time | Independent stage markers and matched cold-boot/optical baseline; emulator wall time is not hardware boot latency |
 
 No image-size saving or startup improvement is inferred from feature switches.
@@ -53,9 +56,10 @@ probes until after the timing capture window.
 
 ## Kernel integration candidates
 
-Prioritize normal startup with explicit DT/bootargs, then display handoff.
-simpledrm would require a reserved framebuffer and clock ownership contract;
-it is not enabled. The kernel project's recovery and recovery-stock kernels enable
+Prioritize normal startup with explicit DT/bootargs. The display handoff is
+in place: B fills the kernel tree's disabled `/chosen/framebuffer` node and
+reserves the frame; the kernel keeps PLL5, IPU and LDB running and simpledrm
+serves until imx-drm binds. The kernel project's recovery and recovery-stock kernels enable
 pstore/ramoops at 0x4d000000 (1 MiB); B reserves the same range in its control
 tree and its emulator check keeps U-Boot below it. Whether RAM survives the
 watchdog/warm reset and DDR re-initialization on the unit is still unmeasured; the

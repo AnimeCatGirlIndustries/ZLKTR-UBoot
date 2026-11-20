@@ -7,6 +7,7 @@ import signal
 import struct
 import subprocess
 import time
+import traceback
 import tomllib
 from pathlib import Path
 import zlib
@@ -232,6 +233,7 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                       nand_after_sha256=sha256(nand), protected_regions_unchanged=True)
     except Exception as exc:
         result['error'] = f'{type(exc).__name__}: {exc}'
+        result['traceback'] = traceback.format_exc()
     finally:
         run.close(True)
         (directory / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
@@ -331,6 +333,7 @@ def network_failure(framework, args, info, package, out, case):
             initial = secondary_register(console)
             console.command(f'mw.l 20d8044 {initial | SECONDARY_BIT:x} 1')
             start = len(console.data)
+            resets_before = qmp.cmd('qom-get', path='/machine', property='resets')
             reset_at = time.monotonic()
             console.send('reset')
             stock_prompt(console, args.seconds, start)
@@ -348,6 +351,9 @@ def network_failure(framework, args, info, package, out, case):
                 require('U-Boot 2026.10-xdj-xz-dev' in text and 'XZ_NETWORK_BOOT_FAILED' in text,
                         'unattended network failure did not return through stock A')
                 require('Starting kernel' not in text, 'failed network payload entered Linux')
+            # Stock A's reset into B, then B's failure reset or WDOG1's, back into A.
+            result['machine_resets'] = qmp.cmd('qom-get', path='/machine', property='resets') - resets_before
+            require(result['machine_resets'] == 2, f"expected 2 machine resets, saw {result['machine_resets']}")
             if case == 'auto-fit-corrupt':
                 require('Bad Data Hash' in text, 'corrupt FIT was not rejected by its hash')
             require(not secondary_register(console) & SECONDARY_BIT, 'secondary selection was not consumed')
@@ -358,6 +364,7 @@ def network_failure(framework, args, info, package, out, case):
         result['status'] = 'passed'
     except Exception as exc:
         result['error'] = f'{type(exc).__name__}: {exc}'
+        result['traceback'] = traceback.format_exc()
     finally:
         run.close(True)
         (directory / 'result.json').write_text(json.dumps(result, indent=2) + '\n')

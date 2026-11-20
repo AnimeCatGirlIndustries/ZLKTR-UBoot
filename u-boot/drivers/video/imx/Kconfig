@@ -7,6 +7,15 @@ config VIDEO_IPUV3
 	  This enables framebuffer driver for i.MX processors working
 	  on the IPUv3(Image Processing Unit) internal graphic processor.
 
+config VIDEO_IPUV3_HANDOFF
+	bool "Keep IPUv3 scanning out when booting the OS"
+	depends on VIDEO_IPUV3 && FDT_SIMPLEFB
+	help
+	  Leave the IPUv3 display running at the OS jump instead of shutting
+	  it down, so the OS can take over the frame through a
+	  simple-framebuffer node and its reserved memory without a dark
+	  interval. The OS display driver must accept a running controller.
+
 config IMX_VIDEO_SKIP
 	bool "Enable calling board_video_skip function"
 	depends on VIDEO_IPUV3

@@ -12,7 +12,7 @@ enum fault {
 	FILL, SYNC, PWM_ENABLE, PULSE_HIGH1, PULSE_LOW,
 	PULSE_HIGH2, FAULT_COUNT
 };
-enum event { GPIO_HIGH = 1, GPIO_LOW, DELAY2, DELAY50, FLUSH, PWM_ON, PWM_OFF, WATCHDOG, STAGE_MAGENTA, STAGE_BACKLIGHT_OFF, STAGE_IPU, STAGE_JUMP };
+enum event { GPIO_HIGH = 1, GPIO_LOW, DELAY2, DELAY50, FLUSH, PWM_ON, PWM_OFF, WATCHDOG, STAGE_MAGENTA, STAGE_HANDOVER, STAGE_IPU, STAGE_JUMP };
 static enum fault fault;
 static int events[64], event_count, gpio_level, pwm_on, pulse_calls;
 static bool flushed, rendered, probed;
@@ -157,18 +157,26 @@ void mdelay(unsigned milliseconds)
 	event(milliseconds == 2 ? DELAY2 : DELAY50);
 }
 
+/* A working display stays lit from the magenta frame through the kernel jump;
+ * after a fault it stays dark. Nothing may change the panel after init.
+ */
+static void assert_panel(void)
+{
+	if (fault == NONE)
+		assert(display_ready && gpio_level && pwm_on);
+	else
+		assert(!display_ready && !gpio_level && !pwm_on);
+}
+
 void xz_stage_mark(enum xz_stage stage)
 {
-	if (stage == XZ_STAGE_MAGENTA)
-		assert(display_ready && gpio_level && pwm_on); /* Visible frame. */
-	else
-		assert(!display_ready && !gpio_level && !pwm_on); /* Dark. */
+	assert_panel();
 	event(STAGE_MAGENTA + stage);
 }
 
 void xz_linux_watchdog_start(void)
 {
-	assert(!display_ready && !gpio_level && !pwm_on); /* Display is dark first. */
+	assert_panel();
 	event(WATCHDOG);
 }
 
@@ -186,6 +194,7 @@ int main(void)
 		event_count = gpio_level = pwm_on = pulse_calls = 0;
 		xz_display_early_init();
 		assert(xz_display_init() == 0); /* Every failure preserves boot. */
+		assert(xz_display_active() == (fault == NONE)); /* Gates the simple-framebuffer handover. */
 		if (fault == NONE) {
 			const int tail[] = { FLUSH, PWM_ON, GPIO_HIGH, DELAY2, GPIO_LOW, DELAY50, GPIO_HIGH, STAGE_MAGENTA };
 			assert(display_ready && gpio_level && pwm_on);
@@ -195,14 +204,15 @@ int main(void)
 			assert(!display_ready && !gpio_level && !pwm_on);
 			if (fault < PULSE_HIGH1) assert(pulse_calls == 0);
 		}
-		board_prep_linux(NULL);
-		assert(!display_ready && !gpio_level && !pwm_on);
-		assert(events[event_count - 2] == STAGE_BACKLIGHT_OFF && events[event_count - 1] == WATCHDOG);
 		int before = event_count;
-		board_quiesce_devices(); /* bootm_final: turning off again is harmless. */
-		assert(!display_ready && !gpio_level && !pwm_on);
-		assert(events[before] == STAGE_IPU && events[event_count - 1] == STAGE_JUMP);
+		board_prep_linux(NULL);
+		assert_panel();
+		assert(event_count == before + 2 && events[before] == STAGE_HANDOVER && events[before + 1] == WATCHDOG);
+		before = event_count;
+		board_quiesce_devices(); /* bootm_final: the frame is still Linux's to take. */
+		assert_panel();
+		assert(event_count == before + 2 && events[before] == STAGE_IPU && events[before + 1] == STAGE_JUMP);
 	}
-	printf("PASS: display policy; success and %d injected failures; dark Linux takeover\n", FAULT_COUNT - 1);
+	printf("PASS: display policy; success and %d injected failures; lit Linux handover\n", FAULT_COUNT - 1);
 	return 0;
 }

@@ -247,6 +247,8 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None):
         uart.connect(str(run / "uart"))
         console = Console(uart, process, directory / "console.log")
         qmp = qmp_connect(framework, run / "qmp")
+        # The LINK cable is in, as on the unit, so B's hub link wait ends at once.
+        qmp.cmd("qom-set", path="/machine/rtl8309", property="link-0", value=True)
         qmp.cmd("cont")
         yield console, qmp, run / "void.log"
     finally:

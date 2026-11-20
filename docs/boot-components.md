@@ -19,7 +19,7 @@ second image-header location so ROM can enter U-Boot proper. It has no separate
 partition because it is part of each bootloader image.
 
 xzii describes the exact headers, offsets, register sequence and return contract
-in [boot-rom.md, sections 6.2–6.3](../../xzii/docs/components/emulator/reference/boot-rom.md#62-it-is-a-plugin-image-with-no-dcd).
+in [boot-rom.md, sections 6.2–6.3](../../xz-emu/docs/reference/boot-rom.md#62-it-is-a-plugin-image-with-no-dcd).
 The fresh capture here includes both copies. The first 16 KiB of copy one hashes
 to `05a5db87b70333479ab2b3c38978888297799e58c087c5029afac2d1c6205723`, matching
 xzii's documented capture.
@@ -40,7 +40,7 @@ in the adjacent `registers.json`. The other 23 pages were read twice. This is no
 a claim to possess every ROM byte. The readable ROM supplies the NAND boot path
 used by xzii's earlier stock tests and the new modern-loader tests.
 
-Notes are in [boot-rom.md, section 9](../../xzii/docs/components/emulator/reference/boot-rom.md#9-the-units-rom-image).
+Notes are in [boot-rom.md, section 9](../../xz-emu/docs/reference/boot-rom.md#9-the-units-rom-image).
 `xz-emu boot` (the emulator project, `../xz-emu`) loads this ROM
 at address zero and starts from reset. Firmware remains solely in the emulated
 NAND image; no DDR helper, U-Boot binary, kernel, DTB or initramfs is preloaded.

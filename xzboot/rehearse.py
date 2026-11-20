@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import time
+import traceback
 import zlib
 
 from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
@@ -84,6 +85,11 @@ def inspect_board(console, qmp):
     require("U-Boot 2026.10-xdj-xz-dev" in boot and "Board: Pioneer DJ XDJ-XZ" in boot, "modern board banner missing")
     require("PERSISTENT_ENV_USED" not in boot, "saved environment was executed")
     require("Display: initialization failed (-19); backlight off" in boot, "missing IPU did not fail safely")
+    # B's stock hub set-up reached the modelled RTL8309M: Ext0 forced to RMII 100/full, link up.
+    mode = qmp.cmd("qom-get", path="/machine/rtl8309", property="ext0-mode")
+    ability = qmp.cmd("qom-get", path="/machine/rtl8309", property="ext0-ability")
+    require(mode & 7 == 3 and ability & 0xff == 0x0f, f"LAN hub Ext0 not forced: mode {mode:#x} ability {ability:#x}")
+    require("LAN hub: Ext0 RMII 100/full forced" in boot and "LAN hub: port 0 link up" in boot, "LAN hub set-up not reported")
     delay = '1' if 'Boot: factory identity verified' in boot else '-1'
     require(f"bootdelay={delay}" in console.command("printenv bootdelay"), "identity-gated network policy differs")
     regs = display_registers(qmp)
@@ -134,7 +140,10 @@ def boot_linux(console, package, seconds, fallback=False, utility=False, recover
     require(b"Starting kernel" in linux and expected_version in linux, "expected Linux banner missing")
     require(b"smp: Brought up 1 node, 4 CPUs" in linux, "four CPUs did not start")
     require(linux.count(b"sha256+ OK") == 3, "FIT hashes did not all pass")
-    require(b"IPU frame-end timeout; forcing display off" in linux, "IPU shutdown bound not exercised")
+    # VIDEO_IPUV3_HANDOFF: B leaves the IPU to Linux. With no IPU modelled, display init
+    # failed closed, so no shutdown runs and no simple-framebuffer node is enabled.
+    require(b"IPU frame-end timeout" not in linux and b"frame handed over" not in linux and
+            b"no simple-framebuffer handover" not in linux, "display handover ran without an active display")
     if fallback:
         require(b"Bad Data Hash" in linux and re.search(rb"[\r\n]XZ_SLOT_FALLBACK_B\r?\n", linux), "A was not rejected before B")
     if utility:
@@ -299,6 +308,7 @@ def run_case(framework, args, info, package, out, case):
         result.update(status="blocked", error=str(exc))
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"
+        result["traceback"] = traceback.format_exc()
     finally:
         run.close(True)
         (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n")

@@ -9,7 +9,7 @@ from .contract import ROOT, require, sha256
 TARGET = ROOT / "u-boot/arch/arm/dts/imx6q-xdj-xz.dts"
 PIN = ROOT / "reference/device-tree.json"
 HEADER = '''// SPDX-License-Identifier: GPL-2.0
-/* Complete xzii board description; maintained by xzboot import-tree.
+/* Complete board description from the kernel project (xz-linux); maintained by xzboot import-tree.
  * Provenance: reference/device-tree.json. U-Boot policy: companion -u-boot.dtsi.
  */
 '''
@@ -90,7 +90,9 @@ def check_compiled(build):
     hardware = json.loads((ROOT / "reference/hardware-audit.json").read_text())["nand"]["partitions"]
     expected = [dict(name=p["name"], offset=int(p["offset"], 0), bytes=p["bytes"]) for p in hardware]
     require(sorted(partitions, key=lambda p: p["offset"]) == expected, "compiled partitions differ from captured hardware")
-    chosen = [body for name, body in leaves if name == "chosen"]
+    # /chosen's own properties, before any child node (the kernel tree's disabled
+    # simple-framebuffer node lives under it).
+    chosen = re.findall(r"\n\tchosen\s*\{([^{}]*)", text)
     uart = [body for name, body in leaves if name == "serial@2020000"]
     require(len(chosen) == 1 and "bootargs" not in chosen[0] and "serial@2020000" in chosen[0], "compiled console/bootargs policy differs")
     require(len(uart) == 1 and "bootph-all;" in uart[0], "UART unavailable before relocation")

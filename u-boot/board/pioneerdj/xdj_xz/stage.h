@@ -4,8 +4,8 @@
 
 enum xz_stage {
 	XZ_STAGE_MAGENTA,	/* frame drawn and backlight enable pulse finished */
-	XZ_STAGE_BACKLIGHT_OFF,	/* bootm OS_PREP, after PWM1 and enable are off */
-	XZ_STAGE_IPU_STOPPED,	/* bootm_final, after arch_preboot_os stopped IPUv3 */
+	XZ_STAGE_HANDOVER,	/* bootm OS_PREP: the lit frame is handed to Linux */
+	XZ_STAGE_IPU_RUNNING,	/* bootm_final, after arch_preboot_os, IPUv3 still scanning */
 	XZ_STAGE_KERNEL_JUMP,	/* last board hook before cache cleanup and the jump */
 	XZ_STAGE_COUNT
 };

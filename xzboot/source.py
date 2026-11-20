@@ -38,6 +38,7 @@ def check():
                 raise ValueError(f"unexpected archive entry type: {relative}")
     allowed = {"arch/arm/mach-imx/mx6/Kconfig", "arch/arm/dts/Makefile",
                "arch/arm/include/asm/arch-mx6/mx6_plugin.S",
+               "arch/arm/mach-imx/cpu.c", "drivers/video/imx/Kconfig",
                "drivers/pwm/pwm-imx.c", "drivers/video/imx/ipu_common.c",
                "drivers/video/imx/mxc_ipuv3_fb.c", "drivers/video/imx/ipu_disp.c"}
     require({entry["path"] for entry in changed} == allowed, "unexpected upstream modifications")

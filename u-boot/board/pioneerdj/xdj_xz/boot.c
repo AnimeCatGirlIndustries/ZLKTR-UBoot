@@ -14,7 +14,10 @@
 #include <asm/unaligned.h>
 #include <linux/ctype.h>
 #include <u-boot/crc.h>
+#include <fdt_simplefb.h>
 #include "stage.h"
+
+bool xz_display_active(void);
 
 #define XZ_ENV_START 0x400000
 #define XZ_ENV_SIZE  0x100000
@@ -103,6 +106,15 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 	ret = xz_stage_fdt(blob);
 	if (ret)
 		printf("Bootstage: records not added (%d)\n", ret);
+	/* Upstream helper: completes the kernel tree's disabled simple-framebuffer
+	 * node and reserves the frame. Only for a lit panel: video_is_active() is
+	 * also true for a probed device whose scanout B refused to light.
+	 */
+	if (xz_display_active()) {
+		ret = fdt_simplefb_enable_and_mem_rsv(blob);
+		if (ret)
+			printf("Display: no simple-framebuffer handover (%d)\n", ret);
+	}
 	if (!source || strcmp(source, "tftp"))
 		return 0;
 	chosen = fdt_path_offset(blob, "/chosen");

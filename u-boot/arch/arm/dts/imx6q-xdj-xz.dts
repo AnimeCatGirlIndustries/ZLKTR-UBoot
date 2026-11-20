@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
-/* Complete xzii board description; maintained by xzboot import-tree.
+/* Complete board description from the kernel project (xz-linux); maintained by xzboot import-tree.
  * Provenance: reference/device-tree.json. U-Boot policy: companion -u-boot.dtsi.
  */
 /dts-v1/;
@@ -15,6 +15,10 @@
 	compatible = "pioneerdj,xdj-xz", "fsl,imx6q";
 
 	chosen {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
 		stdout-path = &uart1;	
 		
 #ifdef XZ_UTILITY
@@ -23,6 +27,13 @@
 #else
 		bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 rdinit=/init";
 #endif
+
+		framebuffer {
+			compatible = "simple-framebuffer";
+			clocks = <&clks IMX6QDL_CLK_IPU1>, <&clks IMX6QDL_CLK_IPU1_DI0>,
+				 <&clks IMX6QDL_CLK_LDB_DI0>, <&clks IMX6QDL_CLK_PWM1>;
+			status = "disabled";
+		};
 	};
 
 	memory@10000000 {
@@ -58,6 +69,8 @@
 			vback-porch = <29>;
 			vfront-porch = <13>;
 			vsync-len = <3>;
+			
+			vsync-active = <0>;
 		};
 
 		port {

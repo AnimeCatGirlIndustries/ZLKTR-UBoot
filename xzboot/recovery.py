@@ -95,7 +95,7 @@ def verify(framework, run, directory, port, package, seconds, console):
 
 
 
-STAGES = ('magenta visible', 'backlight off', 'ipu stopped', 'kernel jump')
+STAGES = ('magenta visible', 'handover', 'ipu running', 'kernel jump')
 
 
 def bootstage(machine, directory):

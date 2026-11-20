@@ -252,7 +252,7 @@ void arch_preboot_os(void)
 #endif
 	}
 #endif
-#if defined(CONFIG_VIDEO_IPUV3)
+#if defined(CONFIG_VIDEO_IPUV3) && !defined(CONFIG_VIDEO_IPUV3_HANDOFF)
 	/* disable video before launching O/S */
 	rc = uclass_find_first_device(UCLASS_VIDEO, &dev);
 	while (!rc && dev) {
