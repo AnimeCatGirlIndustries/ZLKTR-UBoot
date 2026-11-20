@@ -19,7 +19,7 @@ timestamp and is recorded in the build.
 | `xzboot package` | `--spec TOML` (default specs/emulator.toml); `--build DIR`; `--out DIR` (default build/packages/spec-stem) |
 | `xzboot loader-package` | `--snapshot DIR` from `xs bootloader capture`; `--out DIR`; `--target hardware/emulator`; `--xzii DIR` selects the current recovery tools; ROM/BCH admission delegates the package to services |
 | `xzboot test` | Same `--spec` and `--build`; packages first, then runs the ROM suite for the spec's explicit init program. `--case NAME` repeats to select cases |
-| Test input overrides | `--xzii DIR` selects a framework checkout with a current QEMU stamp. `--rom FILE`, `--boot-raw FILE` override private captures; missing captures or a stale emulator return blocked status 75 |
+| Test input overrides | `--xzii DIR` selects the checkout supplying the NAND codec, recovery tools and deck cases; `XZ_EMU` selects the emulator project. `--rom FILE`, `--boot-raw FILE` override private captures; missing captures or a stale emulator return blocked status 75 |
 | Test limits/output | `--seconds N` per boot (5–300, default 90); `--lease-wait N` (0–600, default 30); `--out DIR` must be a new result directory |
 
 `--build` defaults to `build/xdj-xz`. A changed board source requires a rebuild.
@@ -38,7 +38,7 @@ No xzboot command publishes a package or contacts the physical controller.
 | [tree.py](../xzboot/tree.py) | Complete board import, coverage inventory and drift checks |
 | [fit.py](../xzboot/fit.py) | Board build/memory admission; delegates packaging and payload verification to `xs` |
 | [nand.py](../xzboot/nand.py) | Disposable physical-page fixtures and bounded slot placement; imports canonical NAND/FCB rules from services |
-| [emulator.py](../xzboot/emulator.py) | Shared xzii framework, UART/QMP lifecycle and native FEC network attachment |
+| [emulator.py](../xzboot/emulator.py) | xz-emu start (`xz-emu boot`), TFTP trees and their manifests, UART/QMP lifecycle; xzii framework pieces not yet moved |
 | [rehearse.py](../xzboot/rehearse.py) | ROM/NAND/TFTP cases, cold starts and unchanged-media proof |
 | [loader.py](../xzboot/loader.py) | ROM/BCH admission and snapshot-bound loader-package production |
 | [installation.py](../xzboot/installation.py) | Production Linux MTD install, warm/cold handoff and interrupted-install campaign |
@@ -46,13 +46,13 @@ No xzboot command publishes a package or contacts the physical controller.
 | [utility.py](../xzboot/utility.py) | Normal supervisor/deck/SSH startup, using xzii's device, frame and display checks |
 | [checks.py](../xzboot/checks.py) | Host validation and evidence |
 
-The xzii launcher owns machine construction and emulator leasing. The local
-adapter selects its existing on-chip FEC model for TFTP because the launcher
-otherwise exposes virtio networking. It attaches a QEMU user-network backend;
-it does not change a driver or replace a network function in the guest.
-QEMU must match that checkout's build stamp and model sources. Build it through
-`make qemu` there; the runner refuses stale or unrecorded binaries. Private captures
-default to the sibling main xzii/unit directory independently of `--xzii`.
+The emulator project owns machine construction and leasing: every start is
+`xz-emu boot --uart --halted` with the ROM, the NAND image, the write guard and,
+for network cases, an isolated user-network TFTP tree on the board's own FEC
+(`--tftp`, DHCP naming xdj/boot.img) and `--deck` for the deck stand-ins. The
+process it starts becomes QEMU and holds the lease. Its QEMU must match
+build/qemu/build.json there; the runner refuses a modified or mismatched build.
+Private captures default to the sibling main xzii/unit directory.
 UART capture continues while SSH/QMP checks run, preserving the complete console.
 
 Generated outputs have one home: build/xdj-xz, build/packages, build/checks and

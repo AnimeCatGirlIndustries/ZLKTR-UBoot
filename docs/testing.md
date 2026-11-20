@@ -70,8 +70,9 @@ Detailed manifests, UART, QMP registers, exact argv and result files live in the
 referenced build/test directory. The index holds separate diagnostic, utility and recovery
 suites; each is updated only after all its cases pass.
 Partial runs remain useful diagnostics but do not replace full-suite evidence.
-The QEMU build stamp must match its checkout before testing, and the binary,
-stamp and framework sources must remain unchanged through the suite. A build
+xz-emu's QEMU must match its build record (build/qemu/build.json, unmodified
+sources), and that record, the launcher sources and the framework sources must
+remain unchanged through the suite. A build
 from another source revision is refused even if it can boot a diagnostic shell.
 See [status](status.md) for remaining physical qualification.
 
@@ -105,6 +106,9 @@ the intended installation and survive another cold boot to A unchanged.
 `auto-dhcp-missing`, `auto-tftp-missing` and `auto-fit-corrupt` select B from
 stock A and send no commands to modern U-Boot. Each must fail boundedly, restart
 to A without entering Linux, and preserve the complete NAND on a fresh cold start.
+`auto-linux-hang` is a named fault package of the same kernel, tree and root
+with an idle diagnostic shell as init. B must start WDOG1, enter Linux, and
+return to A through the watchdog no sooner than its 60 s period.
 `utility-recovery` tests the production disconnected-media quiescence path.
 The reports fingerprint the services sources as well as the runner and QEMU.
 These are emulator claims; physical ROM/reset, DDR and display remain distinct.

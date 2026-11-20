@@ -14,7 +14,7 @@ import zlib
 from xzii_services.image.nand import BOOT_SIZE, PAGE, RAW_PAGE
 
 from .contract import ROOT, require, sha256
-from .emulator import guest
+from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, free_port, guest, tftp_put
 from .fit import XS, load_spec, verify_package
 from .loader import prepare
 from .nand import put_payload
@@ -115,10 +115,10 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
         put_payload(framework['nandpack'], nand, 0x400000, 0x100000, struct.pack('<I', zlib.crc32(env)) + env)
         shutil.copyfile(nand, before)
         legacy = legacy_bootstrap(recovery, directory)
-        port = framework['launch'].free_port()
+        port = free_port()
         tftp = run.path / 'tftp'
-        tftp.mkdir()
-        shutil.copyfile(legacy / 'boot.img', tftp / 'boot.itb')
+        (tftp / 'xdj').mkdir(parents=True)
+        tftp_put(tftp, DHCP_BOOT_FILE, legacy / 'boot.img')
         _, utility_inputs = load_spec(ROOT / 'specs/utility-emulator.toml')
         utility = verify_package(ROOT / 'build/packages/utility-emulator', args.build, utility_inputs)
         with guest(framework, args, nand, directory / 'boot-1', tftp, port) as (console, qmp, void):
@@ -180,12 +180,13 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                 result['installed_nand_sha256'] = sha256(nand)
                 qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value='clear;fail program 0-131071 times=always;fail erase 0-131071 times=always')
                 qmp.cmd('cont')
-                shutil.copyfile(utility[0], tftp / 'boot.itb')
+                tftp_put(tftp, B_BOOT_FILE, utility[0])  # A's legacy name stays served
                 start = len(console.data)
                 result['restart_secondary'] = delivery(port, 'restart', update, directory / 'restart-secondary.json')
                 console.until(b'deck: ready', args.seconds, start)
                 boot = console.data[start:].decode(errors='replace')
                 require('U-Boot 2026.10-xdj-xz-dev' in boot and 'DHCP client bound' in boot and boot.count('sha256+ OK') == 3, 'unattended B/DHCP/FIT path failed')
+                require(f"Filename '{B_BOOT_FILE}'" in boot, 'B did not request its own boot file')
                 result['utility'] = verify_utility(framework, void.parent, directory / 'boot-1', port, utility, args.seconds, console, qmp)
                 machine = wait_ssh(framework, void.parent, port, args.seconds)
                 rc, line = machine.ssh('cat /proc/cmdline')
@@ -272,8 +273,35 @@ def fault_campaign(framework, args, info, recovery, out):
     return result
 
 
+HANG_INIT = '/bin/sh'  # the packager's diagnostic init; nobody types, so it never services WDOG1
+
+
+def hang_package(args, package, directory):
+    """Named fault input: the suite's own kernel, tree and root, with an idle
+    console shell as init. Nothing services the watchdog."""
+    import tomllib
+    from .fit import package as build_package
+    source = Path(package[1]['inputs']['spec'])
+    spec = tomllib.loads(source.read_text())
+    require('rdinit=/init' in spec['bootargs'].split(), 'fault spec needs rdinit=/init')
+    spec['bootargs'] = spec['bootargs'].replace('rdinit=/init', f'rdinit={HANG_INIT}')
+    # The packager admits that init only for the diagnostic profile: dev, no
+    # recovery flag. Kernel, tree and root bytes are unchanged.
+    spec['profile'] = 'diagnostic'
+    spec['bootargs'] = ' '.join(w for w in spec['bootargs'].split() if w != 'recovery') + ' dev'
+    text = ''.join(f'{key} = {json.dumps(spec[key])}\n' for key in ('schema', 'format', 'profile', 'target', 'kernel_release', 'bootargs'))
+    text += f'provenance = {json.dumps("auto-linux-hang fault: " + spec["provenance"])}\n'
+    for name, record in spec['inputs'].items():
+        path = (source.parent / record['path']).resolve()
+        text += f'\n[inputs.{name}]\npath = {json.dumps(str(path))}\nsha256 = "{record["sha256"]}"\n'
+    faulty = directory / 'auto-linux-hang.toml'
+    faulty.write_text(text)
+    result = build_package(faulty, args.build, directory / 'auto-linux-hang')
+    return directory / 'auto-linux-hang' / result['image']['file']
+
+
 def network_failure(framework, args, info, package, out, case):
-    """Unattended B returns to A on absent DHCP/file or a corrupt FIT."""
+    """Unattended B returns to A on absent DHCP/file, a corrupt FIT or a hung kernel."""
     from .nand import make_fixture
     from .rehearse import SECONDARY_BIT, readback, secondary_register, stock_prompt
     directory = out / case
@@ -287,23 +315,39 @@ def network_failure(framework, args, info, package, out, case):
         tftp = None
         if case != 'auto-dhcp-missing':
             tftp = run.path / 'tftp'
-            tftp.mkdir()
+            (tftp / 'xdj').mkdir(parents=True)
+            if case == 'auto-tftp-missing':
+                # A bootable FIT only under A's DHCP name: B must not fall back to it.
+                tftp_put(tftp, DHCP_BOOT_FILE, package[0])
             if case == 'auto-fit-corrupt':
                 payload = bytearray(package[0].read_bytes())
                 part = package[1]['image']['components']['kernel']
                 payload[part['offset'] + part['bytes'] // 2] ^= 1
-                (tftp / 'boot.itb').write_bytes(payload)
+                tftp_put(tftp, B_BOOT_FILE, bytes(payload))
+            if case == 'auto-linux-hang':
+                tftp_put(tftp, B_BOOT_FILE, hang_package(args, package, run.path))
         with guest(framework, args, nand, directory / 'boot-1', tftp) as (console, qmp, void):
             stock_prompt(console, args.seconds)
             initial = secondary_register(console)
             console.command(f'mw.l 20d8044 {initial | SECONDARY_BIT:x} 1')
             start = len(console.data)
+            reset_at = time.monotonic()
             console.send('reset')
             stock_prompt(console, args.seconds, start)
             text = console.data[start:].decode(errors='replace')
-            require('U-Boot 2026.10-xdj-xz-dev' in text and 'XZ_NETWORK_BOOT_FAILED' in text,
-                    'unattended network failure did not return through stock A')
-            require('Starting kernel' not in text, 'failed network payload entered Linux')
+            if case == 'auto-linux-hang':
+                require('Watchdog: WDOG1 started' in text and 'Starting kernel' in text,
+                        'B did not start WDOG1 and enter Linux')
+                require(f'rdinit={HANG_INIT}' in text and 'XZ_NETWORK_BOOT_FAILED' not in text,
+                        'the hung kernel did not run the fault init')
+                require(text.count('U-Boot 2026.10-xdj-xz-dev') == 1 and text.rfind('U-Boot 2009.08') > text.find(f'rdinit={HANG_INIT}'),
+                        'hung Linux did not return through WDOG1 to stock A')
+                result['seconds_to_stock_prompt'] = round(time.monotonic() - reset_at, 1)
+                require(result['seconds_to_stock_prompt'] >= 55, 'stock A returned before the watchdog period')
+            else:
+                require('U-Boot 2026.10-xdj-xz-dev' in text and 'XZ_NETWORK_BOOT_FAILED' in text,
+                        'unattended network failure did not return through stock A')
+                require('Starting kernel' not in text, 'failed network payload entered Linux')
             if case == 'auto-fit-corrupt':
                 require('Bad Data Hash' in text, 'corrupt FIT was not rejected by its hash')
             require(not secondary_register(console) & SECONDARY_BIT, 'secondary selection was not consumed')

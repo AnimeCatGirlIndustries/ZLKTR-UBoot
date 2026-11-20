@@ -8,7 +8,8 @@ import time
 import zlib
 
 from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
-from .emulator import COUNTERS, PROMPT, SHELL_PROMPTS, display_registers, guest, load_framework
+from .emulator import (COUNTERS, EMU, PROMPT, SHELL_PROMPTS, display_registers, emulator_build, free_port,
+                       guest, load_framework, tftp_put)
 from .fit import XS, load_spec, load_regions, verify_package
 from .nand import SLOTS, make_fixture
 from pathlib import Path
@@ -18,8 +19,10 @@ DIAGNOSTIC_CASES = ("slot-a", "slot-b", "slot-bad-block", "slot-ecc-correctable"
          "fcb-fallback", "fcb-missing", "loader-headers-missing", "loader-body-fault",
          "tftp-cycle", "tftp-missing", "tftp-corrupt", "secondary-cycle")
 UTILITY_CASES = ("utility-tftp", "utility-recovery")
-RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-tftp-missing", "auto-fit-corrupt", "loader-install", "loader-faults")
+RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-tftp-missing", "auto-fit-corrupt", "auto-linux-hang",
+                  "loader-install", "loader-faults")
 CASES = DIAGNOSTIC_CASES + UTILITY_CASES + RECOVERY_CASES
+RAMOOPS_END = 0x4d100000  # xzii recovery pstore: 0x4d000000, 1 MiB
 
 STOCK_PROMPT = b"U-Boot(NAND) > "
 SECONDARY_BIT = 1 << 30
@@ -93,6 +96,10 @@ def inspect_board(console, qmp):
     reloc = re.search(r"relocaddr\s*=\s*0x([0-9a-fA-F]+)", memory)
     require(fb and reloc and "800x480x16" in memory, "missing RGB565 reservation")
     require(0x20000000 <= int(reloc[1], 16) < int(fb[1], 16) and int(fb[1], 16) + 768000 <= 0x50000000, "display/U-Boot overlaps Linux")
+    # xzii's recovery ramoops region (reserved in the control tree) must lie below
+    # all of U-Boot, its stack included, with 1 MiB of stack margin.
+    stack = re.search(r"sp start\s*=\s*0x([0-9a-fA-F]+)", memory)
+    require(stack and int(stack[1], 16) - 0x100000 >= RAMOOPS_END, "U-Boot reaches the ramoops region")
     geometry = console.command("nand info")
     for name, value, unit in (("Page size", 2048, "b"), ("OOB size", 64, "b"), ("Erase size", 131072, "b"),
                               ("ecc strength", 8, "bits"), ("ecc step size", 512, "b")):
@@ -184,15 +191,15 @@ def run_case(framework, args, info, package, out, case):
         utility = case in UTILITY_CASES
         recovery = case == "recovery-tftp"
         network = case.startswith("tftp-") or secondary or utility or recovery
-        port = framework["launch"].free_port() if utility or recovery else None
+        port = free_port() if utility or recovery else None
         tftp = run.path / "tftp" if network else None
         if network:
-            tftp.mkdir(); shutil.copyfile(package[0], tftp / "boot.itb")
+            tftp.mkdir(); tftp_put(tftp, "boot.itb", package[0])
             if case == "tftp-corrupt":
                 image = bytearray((tftp / "boot.itb").read_bytes())
                 part = package[1]["image"]["components"]["kernel"]
                 image[part["offset"] + part["bytes"] // 2] ^= 1
-                (tftp / "boot.itb").write_bytes(image)
+                tftp_put(tftp, "boot.itb", bytes(image))
         with guest(framework, args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
             if secondary:
                 stock_prompt(console, args.seconds)
@@ -329,14 +336,15 @@ def run(args):
         framework = load_framework(args.xzii)
         shutil.copyfile(args.build / "manifest.json", out / "build-manifest.json")
         shutil.copyfile(args.package / "manifest.json", out / "package-manifest.json")
-        qemu_stamp = args.xzii / "build/stamps/qemu.json"
-        shutil.copyfile(qemu_stamp, out / "qemu-build-stamp.json")
+        emulator = emulator_build()
+        shutil.copyfile(EMU / "build/qemu/build.json", out / "qemu-build.json")
         report.update(build_manifest_sha256=sha256(args.build / "manifest.json"),
                       package_manifest_sha256=sha256(args.package / "manifest.json"), inputs=inputs,
                       rom=dict(path=str(args.rom), sha256=sha256(args.rom), capture_limit="last 4 KiB unreadable/zero-filled in known capture"),
                       boot_template=dict(path=str(args.boot_raw), sha256=sha256(args.boot_raw)),
-                      qemu_sha256=sha256(framework["launch"].QEMU),
-                      qemu_stamp_sha256=sha256(qemu_stamp),
+                      qemu_sha256=emulator["qemu_sha256"],
+                      emulator=dict(checkout=str(EMU), commit=emulator["commit"], build_record_sha256=emulator["record_sha256"],
+                                    launcher_sha256={str(p.relative_to(EMU)): sha256(p) for p in sorted((EMU / "src/xz_emu").glob("*.py"))}),
                       xzii_checkout=str(args.xzii),
                       xzii_commit=subprocess.check_output(["git", "-C", str(args.xzii), "rev-parse", "HEAD"], text=True).strip(),
                       framework_sha256={str(Path(m.__file__).relative_to(args.xzii)): sha256(m.__file__) for m in framework.values()},
@@ -356,8 +364,8 @@ def run(args):
             require(sha256(args.xzii / name) == digest, f"framework changed during suite: {name}")
         for name, digest in report['services_sha256'].items():
             require(sha256(services / name) == digest, f"services changed during suite: {name}")
-        require(sha256(framework["launch"].QEMU) == report["qemu_sha256"] and
-                sha256(qemu_stamp) == report["qemu_stamp_sha256"], "QEMU build changed during suite")
+        require(emulator_build()["record_sha256"] == report["emulator"]["build_record_sha256"] and
+                all(sha256(EMU / n) == d for n, d in report["emulator"]["launcher_sha256"].items()), "emulator changed during suite")
         require(sha256(args.build / "manifest.json") == report["build_manifest_sha256"] and
                 sha256(args.package / "manifest.json") == report["package_manifest_sha256"], "build/package changed during suite")
         report["status"] = ("blocked" if any(c["status"] == "blocked" for c in report["cases"]) else

@@ -1,4 +1,4 @@
-"""Import the complete xzii board description; keep boot policy in the companion DTSI."""
+"""Import the complete board description from the kernel project (xz-linux); keep boot policy in the companion DTSI."""
 import json
 import re
 import subprocess
@@ -48,7 +48,7 @@ def check():
     require(sha256(TARGET) == pin["destination_sha256"], "board tree changed; use import-tree and companion DTSI")
     require(inventory(TARGET.read_text()) == pin["inventory"], "board tree coverage differs")
     source = Path(pin["source"])
-    require(source.is_file() and sha256(source) == pin["source_sha256"], "xzii board tree changed; review and run xzboot import-tree")
+    require(source.is_file() and sha256(source) == pin["source_sha256"], "kernel project board tree changed; review and run xzboot import-tree")
     require(TARGET.read_text() == render(source.read_text()), "board tree is not the complete imported source")
 
 

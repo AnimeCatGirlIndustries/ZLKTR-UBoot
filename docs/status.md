@@ -55,11 +55,14 @@ probes until after the timing capture window.
 
 Prioritize normal startup with explicit DT/bootargs, then display handoff.
 simpledrm would require a reserved framebuffer and clock ownership contract;
-pstore/ramoops needs RAM proven to survive the reset/DDR path. Both are disabled
-in the diagnostic kernel. Signed FIT configurations require a key policy and
+it is not enabled. The kernel project's recovery and recovery-stock kernels enable
+pstore/ramoops at 0x4d000000 (1 MiB); B reserves the same range in its control
+tree and its emulator check keeps U-Boot below it. Whether RAM survives the
+watchdog/warm reset and DDR re-initialization on the unit is still unmeasured; the
+first pstore read after a reset is that measurement. Signed FIT configurations require a key policy and
 U-Boot enforcement; current hashes only detect corruption. A/B success reporting
-belongs to the boot policy and xzii supervisor. These are proposed integrations,
-not enabled features. Four CPUs, native i.MX display and Etnaviv are already
+belongs to the boot policy and xzii supervisor. These, except pstore, are proposed
+integrations, not enabled features. Four CPUs, native i.MX display and Etnaviv are already
 enabled in xzii's kernel configuration.
 
 Compression comparisons are independent of replacing U-Boot. Measure storage

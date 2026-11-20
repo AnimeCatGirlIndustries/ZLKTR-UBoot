@@ -22,6 +22,10 @@
 #include "ipu_regs.h"
 #endif
 
+#include "stage.h"
+
+void xz_linux_watchdog_start(void);
+
 #define XZ_BACKLIGHT_GPIO IMX_GPIO_NR(5, 19)
 #define XZ_PWM_PERIOD_NS 20000
 #define XZ_PWM_DUTY_NS (XZ_PWM_PERIOD_NS * 159 / 248)
@@ -169,6 +173,7 @@ int xz_display_init(void)
 	if (ret)
 		goto failed;
 	display_ready = true;
+	xz_stage_mark(XZ_STAGE_MAGENTA);
 	puts("Display: XDJ-XZ 800x480 magenta RGB565, LVDS0 30 MHz, backlight on\n");
 	return 0;
 
@@ -178,20 +183,33 @@ failed:
 	return 0; /* A display fault must not prevent console or Linux recovery. */
 }
 
-void board_quiesce_devices(void)
+static void xz_display_dark(void)
 {
 	if (display_ready)
 		puts("Display: backlight off for Linux takeover\n");
 	xz_backlight_off();
 }
 
+/* bootm_final, after arch_preboot_os stopped IPUv3: the last board hook before
+ * cache cleanup and the kernel jump. Turning the panel off again is harmless.
+ */
+void board_quiesce_devices(void)
+{
+	xz_stage_mark(XZ_STAGE_IPU_STOPPED);
+	xz_display_dark();
+	xz_stage_mark(XZ_STAGE_KERNEL_JUMP);
+}
+
 void board_prep_linux(struct bootm_headers *images)
 {
-	/* OS_PREP runs before arch_preboot_os stops IPUv3. board_quiesce_devices
-	 * alone runs too late, in bootm_final. Keep the panel dark during that
+	/* OS_PREP runs before arch_preboot_os stops IPUv3; board_quiesce_devices
+	 * runs later, in bootm_final. Keep the panel dark during that
 	 * stop and until Linux DRM has valid scanout; retained-frame takeover is
 	 * separate work.
 	 */
 	(void)images;
-	board_quiesce_devices();
+	xz_display_dark();
+	xz_stage_mark(XZ_STAGE_BACKLIGHT_OFF);
+	/* Last before the jump: a kernel that hangs returns through WDOG1 to A. */
+	xz_linux_watchdog_start();
 }

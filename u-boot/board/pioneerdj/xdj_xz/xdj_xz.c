@@ -18,6 +18,7 @@ void xz_display_early_init(void);
 int xz_display_init(void);
 void xz_boot_policy_init(void);
 void xz_lanhub_release(void);
+void xz_stage_init(void);
 
 int board_late_init(void)
 {
@@ -76,6 +77,7 @@ int board_init(void)
 	struct mxc_ccm_reg *ccm = (struct mxc_ccm_reg *)CCM_BASE_ADDR;
 
 	gd->bd->bi_boot_params = CFG_SYS_SDRAM_BASE + 0x100;
+	xz_stage_init();
 	/* Stock releases the LAN hub here, well before its first network use. */
 	xz_lanhub_release();
 	imx_iomux_v3_setup_multiple_pads(nand_pads, ARRAY_SIZE(nand_pads));

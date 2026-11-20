@@ -20,7 +20,10 @@ authority are in [arming-readiness.json](../reference/arming-readiness.json).
 The bootloader environment is RAM-only. The board reads the factory environment
 region only to obtain a CRC-checked, valid unicast MAC. It imports no saved boot
 commands. With valid identity, a one-second interruptible countdown starts
-DHCP/TFTP; DHCP supplies the server and filename. The loader verifies the FIT's
+DHCP/TFTP. DHCP supplies the address and server; B asks for its own file,
+`xdj/boot.itb`, while the router's answer keeps naming stock A's legacy
+`xdj/boot.img`. Services serves each name from its own selection, so a FIT never
+reaches A and the TFTP log names the requesting loader. The loader verifies the FIT's
 kernel, DTB and initramfs and uses its complete packaged command line, adding
 `xzii.source=tftp`. A failed transfer or boot returns through reset to primary A
 when the loader was entered as B. Without valid identity it stays at the prompt.
@@ -36,7 +39,8 @@ The development build is intended for B trials; do not install it over stock A.
 | CMD_DHCP, CMD_TFTPBOOT, FEC_MXC, PHY_FIXED | Real DHCP/TFTP over the XZ's fixed RMII host link |
 | NET_RETRY_COUNT=1, ARP_TIMEOUT=1000 | Bounded retries; the boot command sets a 60 s DHCP period and a 2 s × 10 TFTP stall limit, after the hub's bounded 20 s link wait |
 | OF_BOARD_SETUP | Add the delivery-source word after FIT verification |
-| SYSRESET, SYSRESET_WATCHDOG, IMX_WATCHDOG; WATCHDOG_AUTOSTART disabled | Standard WDOG1 internal reset for failure return; do not start its timer during normal U-Boot operation |
+| SYSRESET, SYSRESET_WATCHDOG, IMX_WATCHDOG; WATCHDOG_AUTOSTART disabled | Standard WDOG1 internal reset for failure return; the timer is idle during U-Boot operation |
+| WDOG1 started at Linux preparation (60 s) | A hang after kernel entry resets to A. Once started it cannot be stopped: the kernel or supervisor must service it, and kexec targets inherit it |
 | CMD_SAVEENV, ENV_IS_IN_NAND, flash BBT, BOOTCOUNT_LIMIT disabled | No automatic environment, BBT or counter writes |
 
 Explicit upstream NAND write/erase commands still exist: this is not hardware
@@ -75,8 +79,9 @@ Selection alone neither loads Linux nor writes NAND.
 The stock loader needs a legacy multi-image. The shared packager can explicitly
 wrap our recovery kernel for this route when needed; no Pioneer Linux image is
 required. Modern B accepts FIT only. Its bootm command is retained for FIT.
-The recovery installer test uses stock legacy TFTP for its bootstrap, then
-changes its isolated server to the utility FIT for the unattended B boot.
+The recovery installer test serves both names: stock A bootstraps from the legacy
+`xdj/boot.img` named by DHCP, and the unattended B boot must request
+`xdj/boot.itb`. `auto-tftp-missing` offers a bootable FIT only under A's name.
 Hardware and emulator packages share kernel/root inputs but carry their own
 explicit DTBs and identities. Physical switch/FEC behavior remains a separate
 qualification from the model's native FEC delivery.

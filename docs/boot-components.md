@@ -41,7 +41,7 @@ a claim to possess every ROM byte. The readable ROM supplies the NAND boot path
 used by xzii's earlier stock tests and the new modern-loader tests.
 
 Notes are in [boot-rom.md, section 9](../../xzii/docs/components/emulator/reference/boot-rom.md#9-the-units-rom-image).
-The framework's [boot_rom launcher](../../xzii/emulator/launch.py) loads this ROM
+`xz-emu boot` (the emulator project, `../xz-emu`) loads this ROM
 at address zero and starts from reset. Firmware remains solely in the emulated
 NAND image; no DDR helper, U-Boot binary, kernel, DTB or initramfs is preloaded.
 

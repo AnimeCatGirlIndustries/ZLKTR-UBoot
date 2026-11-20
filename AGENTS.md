@@ -29,8 +29,10 @@ Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
   This does not authorize unrelated flash writes or power cycles. Local tests
   must qualify the actual delivery path before physical use. NAND writes persist
   immediately; arming must be distinguished from executing a restart.
-- Use xzii's launcher, run directories and shared emulator lease. Honor lease
-  refusals. Do not edit sibling main checkouts or duplicate their device models.
+- Start machines only through the emulator project's command (`xz-emu boot`, in
+  ../xz-emu), which takes the shared emulator lease; honor lease refusals. Do not
+  edit sibling checkouts or duplicate their device models. The board tree's source
+  is the kernel project (../xz-linux).
 - Use uv for Python and call the sibling `xs` executable directly for leases.
 - Run `xzboot check`; run the ROM suite for boot/image/runner changes. A targeted
   case is useful while debugging; current full-suite evidence needs all cases.

@@ -75,6 +75,7 @@ def verify(framework, run, directory, port, package, seconds, console):
     require(rc == 0, 'recovery contents/device checks failed')
     require(state.splitlines()[0] == package[1]['inputs']['kernel_release'] and '/sbin/supervisor' in state, 'wrong recovery kernel/init')
     require('0-3' in state.splitlines() and all(w in state.split() for w in package[1]['bootargs'].split()), 'recovery CPUs/identity differ')
+    stages = bootstage(machine, directory)
     result_path = directory / 'kexec-result.json'
     start = len(console.data)
     result = subprocess.run([str(XS.parent / 'python'), str(XS.parents[2] / 'tests/emulator/load.py'),
@@ -88,5 +89,33 @@ def verify(framework, run, directory, port, package, seconds, console):
     log = console.data.decode(errors='replace')
     require(not re.search(r'Kernel panic|Oops:|BUG:|nobody cared|Disabling IRQ|deck: ready', log), 'recovery fault or unexpected deck startup')
     require(log.count('Linux version ') == 2, 'expected initial recovery plus FIT kexec boot')
-    return json.loads(result_path.read_text())
+    result = json.loads(result_path.read_text())
+    result['bootstage'] = stages
+    return result
 
+
+
+STAGES = ('magenta visible', 'backlight off', 'ipu stopped', 'kernel jump')
+
+
+def bootstage(machine, directory):
+    """B's /bootstage records as Linux sees them. The emulator has no panel, so
+    the magenta record stays empty; the three handoff records must be ordered."""
+    rc, text = machine.ssh('cd /proc/device-tree/bootstage && od -An -tx1 -v snvs-lpcr && '
+                           'for n in 0 1 2 3; do echo; cat stage@$n/name; echo; '
+                           'od -An -tx1 -v stage@$n/mark stage@$n/snvs-lp-srtc; done')
+    (directory / 'bootstage.log').write_text(text)
+    require(rc == 0, 'B /bootstage records missing in Linux')
+    blocks = text.split('\n\n')
+    lpcr = int(''.join(blocks[0].split()), 16)
+    records = []
+    for block, name in zip(blocks[1:], STAGES):
+        lines = block.strip().splitlines()
+        require(lines[0].rstrip('\0') == name, f'bootstage record differs: {lines[0]!r}')
+        raw = ''.join(''.join(lines[1:]).split())
+        require(len(raw) == 24, f'bootstage {name} has wrong value sizes')
+        records.append(dict(name=name, mark_us=int(raw[:8], 16), snvs_lp_srtc=int(raw[8:16], 16) << 32 | int(raw[16:], 16)))
+    require(len(records) == 4, 'bootstage needs four records')
+    marks = [r['mark_us'] for r in records[1:]]
+    require(all(marks) and marks == sorted(marks), 'B handoff records are missing or out of order')
+    return dict(snvs_lpcr=lpcr, records=records)

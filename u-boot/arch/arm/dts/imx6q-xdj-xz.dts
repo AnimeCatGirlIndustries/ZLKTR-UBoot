@@ -19,9 +19,9 @@
 		
 #ifdef XZ_UTILITY
 		
-		bootargs = "isolcpus=3 nohz_full=3 irqaffinity=0-1 dev";
+		bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 dev rdinit=/init";
 #else
-		bootargs = "isolcpus=3 nohz_full=3 irqaffinity=0-1";
+		bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 rdinit=/init";
 #endif
 	};
 

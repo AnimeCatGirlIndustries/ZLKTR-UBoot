@@ -52,11 +52,11 @@
   "added": [
     {
       "path": "arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi",
-      "sha256": "6779847656ecb06ea31ef4607315f97cdfdaee5de30bd8ebe2c50c9ae2d42f81"
+      "sha256": "d64ecb2a99beb8db6ceea867d2da898180d9f469e848a93d7c1f272f6bbd812a"
     },
     {
       "path": "arch/arm/dts/imx6q-xdj-xz.dts",
-      "sha256": "ca4607e1fe4be2351f8c752ff2ed3caa422983b69f5f82c299c27bbf27c3c132"
+      "sha256": "75f7ae704ca47bdd6c81f1dd25ea7de40aaf51323dee114fc982115ef341ff99"
     },
     {
       "path": "board/pioneerdj/xdj_xz/Kconfig",
@@ -64,11 +64,11 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/Makefile",
-      "sha256": "6645361c807258b7dc98c3a46e783953e580d9a2aa79fdc9aeebb43210cf6223"
+      "sha256": "f7474b3b8771e4cc1b92ac62384bd1f7ec20754876fc63e171ffd285551ecac0"
     },
     {
       "path": "board/pioneerdj/xdj_xz/boot.c",
-      "sha256": "605e4d80b8daf7fe7cfbf74702c9a234898773dd5d25782fd997b1418e2a7bec"
+      "sha256": "feafa20d279c0bc3e650bd31afb53376cb32c73c8528d3f9835d24ff7ae1b2a4"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ddr-calibration.inc",
@@ -80,7 +80,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/display.c",
-      "sha256": "519f9963585805aa78f2f242a36ca649e9771a12759e0f8590322256a11c2ea8"
+      "sha256": "e72243ec2b38b0e0275fa03dbf487720f927e9c7cc52d65dedfbbdb342dea040"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ethernet.c",
@@ -95,8 +95,16 @@
       "sha256": "952c9bd572e6f44b1d0405d0fc592aa690145e0c60dfd903c6d8c834ddc60f46"
     },
     {
+      "path": "board/pioneerdj/xdj_xz/stage.c",
+      "sha256": "f6bc8309c7c6501cede4d6607acac02f135d62f77d52b5ca6b534806848f3152"
+    },
+    {
+      "path": "board/pioneerdj/xdj_xz/stage.h",
+      "sha256": "0350419377109e0e4d66b75e5deaf78e305c591f34b6fffd00071a880cdf2cc1"
+    },
+    {
       "path": "board/pioneerdj/xdj_xz/xdj_xz.c",
-      "sha256": "0f12b6c077db9224a5a1df30800c93d7a51c80f8739898a4ab3d836f98b96ccb"
+      "sha256": "973f49d61792177ed0dd5487343d6848b2234d0829fce45764932c78dcadfb5a"
     },
     {
       "path": "configs/xdj_xz_defconfig",

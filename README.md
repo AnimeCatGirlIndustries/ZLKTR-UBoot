@@ -19,9 +19,11 @@ uv run xzboot test
 `xzboot` is the only project command. uv installs its console entrypoint and
 the editable sibling `xzii-services` dependency, which owns packaging contracts. Use `uv run xzboot --help`.
 GNU make is an internal U-Boot dependency, not another project workflow.
-Tests require a current stamped QEMU build in xzii. For an isolated build, pass
-`--xzii PATH_TO_CHECKOUT`; the validation report records the exact checkout and
-emulator stamp used. Capture defaults stay in the sibling xzii/unit directory.
+Tests start every machine through the emulator project's `xz-emu boot` (sibling
+`xz-emu`, or `XZ_EMU`), which must have a QEMU build; the validation report records
+its commit and build record. `--xzii PATH` still supplies the NAND codec, the
+recovery tools and the deck acceptance cases until those move. Capture defaults
+stay in the sibling xzii/unit directory.
 
 | Home | Purpose |
 |---|---|

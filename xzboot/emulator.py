@@ -1,4 +1,5 @@
 """Host transport and xzii framework integration for ROM-started guests."""
+import hashlib
 import importlib
 import json
 import os
@@ -7,14 +8,87 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
 from contextlib import contextmanager
-from .contract import ROOT, require
+from .contract import ROOT, require, sha256
 
 PROMPT = b"XDJ-XZ=> "
 SHELL_PROMPTS = (b"\n/ # ", b"\n~ # ")
+
+
+# The router's DHCP answer names stock A's legacy file; B asks for B_BOOT_FILE.
+DHCP_BOOT_FILE = 'xdj/boot.img'
+B_BOOT_FILE = 'xdj/boot.itb'
+
+
+# The emulator project: machines are started only by its command, never imported.
+EMU = Path(os.environ.get("XZ_EMU", ROOT.parent / "xz-emu"))
+WRITE_GUARD = "fail program 0-131071 times=always;fail erase 0-131071 times=always"
+
+
+def emu_command():
+    command = EMU / ".venv/bin/xz-emu"
+    require(command.is_file(), f"xz-emu is not installed at {command}; run uv sync there")
+    return command
+
+
+def emulator_build():
+    """xz-emu's published build record: its commit, QEMU's SHA-256 and every model source's."""
+    path = EMU / "build/qemu/build.json"
+    require(path.is_file(), f"no QEMU build at {EMU}; run xz-emu build there")
+    build = json.loads(path.read_text())
+    require(not build["modified"], "xz-emu QEMU was built from modified sources")
+    require(sha256(EMU / "build/qemu/qemu-system-arm") == build["qemu_sha256"], "xz-emu QEMU differs from its build record")
+    return dict(build, record_sha256=sha256(path))
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def image_format(data):
+    if data[:4] == b"\xd0\x0d\xfe\xed":
+        return "fit"
+    if data[:4] == b"\x27\x05\x19\x56":
+        return "legacy"
+    return "other"
+
+
+def tftp_put(tftp, name, data):
+    """Write one boot file and refresh the tree's manifest, in xs export-tftp's form."""
+    target = Path(tftp) / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data if isinstance(data, bytes) else Path(data).read_bytes())
+    write_tftp_manifest(tftp)
+
+
+def write_tftp_manifest(tftp):
+    tftp = Path(tftp)
+    names = {}
+    for path in sorted(p for p in tftp.rglob("*") if p.is_file() and p.name != "manifest.json"):
+        data = path.read_bytes()
+        names[str(path.relative_to(tftp))] = dict(image=f"xzboot test file {path.name}", loader=None, format=image_format(data),
+                                                  image_id=None, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+    (tftp / "manifest.json").write_text(json.dumps(dict(schema=1, kind="tftp-tree", names=names, catalog_sha256=None),
+                                                   indent=2, sort_keys=True) + "\n")
+
+
+def check_tftp_tree(tftp):
+    """Every file is listed with matching bytes and every listed name exists; fewer names, or none, is valid."""
+    tftp = Path(tftp)
+    manifest = json.loads((tftp / "manifest.json").read_text())
+    require(manifest.get("kind") == "tftp-tree", "not a TFTP tree manifest")
+    files = {str(p.relative_to(tftp)) for p in tftp.rglob("*") if p.is_file() and p.name != "manifest.json"}
+    require(files == set(manifest["names"]), "TFTP tree files differ from its manifest")
+    for name, entry in manifest["names"].items():
+        data = (tftp / name).read_bytes()
+        require(len(data) == entry["bytes"] and hashlib.sha256(data).hexdigest() == entry["sha256"], f"TFTP file differs from manifest: {name}")
+    return manifest
 
 
 def load_framework(xzii):
@@ -22,15 +96,11 @@ def load_framework(xzii):
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(xzii))
     modules = {key: importlib.import_module(name) for key, name in (
-        ("launch", "emulator.launch"), ("rundir", "emulator.rundir"),
+        ("rundir", "emulator.rundir"),
         ("nandpack", "images.nand.nandpack"),
         ("stamps", "tools.build.stamps"), ("steps", "tools.build.steps"),
         ("monitor", "tests.e2e.emulator.lib"),
         *[(name, f"tests.e2e.emulator.cases.{name}") for name in ("devices", "frames", "display")])}
-    stamps = modules["stamps"]
-    wrong = stamps.unfit(stamps.status(xzii, xzii / "build"), ["qemu"])
-    if wrong:
-        raise BlockingIOError(f"QEMU {wrong[0]['state']}: {wrong[0]['why']}; run make qemu in {xzii}")
     # nandpack exposes its build destination as TOOL. Set it explicitly to this
     # workspace so the shared source/codec API is reused without writing xzii's
     # checkout. Compile the unchanged framework sources with a native C compiler.
@@ -42,7 +112,6 @@ def load_framework(xzii):
                     "-o", str(codec)], check=True)
     modules["nandpack"].TOOL = str(codec)
     print(f"xzii NAND codec build destination: {codec}", flush=True)
-    require(modules["launch"].QEMU.is_file(), "xzii's QEMU build is missing")
     return modules
 
 
@@ -144,57 +213,42 @@ COUNTERS = ("bch-stat-pages-decoded", "bch-stat-pages-encoded", "bch-stat-blocks
 
 @contextmanager
 def guest(framework, args, nand, directory, tftp=None, utility_port=None):
-    """A new CPU/RAM instance from the ROM reset vector; never restore VM state."""
+    """A new CPU/RAM instance from the ROM reset vector, started by xz-emu; never restore VM state."""
     directory.mkdir(parents=True, exist_ok=True)
-    run = framework["rundir"].RunDir(root=ROOT)
+    run = Path(tempfile.mkdtemp(prefix="xzb.", dir="/tmp"))  # Unix socket paths are short
     process = uart = console = qmp = None
     error = (directory / "qemu.stderr").open("wb")
     try:
-        machine = framework["launch"].boot_rom(run.path, args.rom, nand, halted=True)
-        machine.smp = 4
-        machine.serial = "chardev:uart"
-        machine.chardevs = [f"socket,path={run.path / 'uart'},server=on,wait=off,id=uart"]
-        machine.lease_wait = args.lease_wait
-        if utility_port is not None:
-            require(tftp is not None, "utility acceptance needs its TFTP backend")
-            machine.deck_devices = True
-            machine.mcu_dir = run.path
-        machine.nand_fault = "fail program 0-131071 times=always;fail erase 0-131071 times=always"
-        require(machine.loads == [(args.rom, 0)] and machine.entry is None and
-                machine.kernel is None and machine.initrd is None and machine.dtb is None,
-                "test would bypass ROM media loading")
-        argv = machine.argv()
+        argv = [str(emu_command()), "boot", "--run", str(run), "--rom", str(args.rom), "--nand", str(nand),
+                "--uart", "--halted", "--wait", str(args.lease_wait), "--fault", WRITE_GUARD]
         if tftp:
-            # The shared launcher currently exposes virtio networking only. Keep
-            # its machine/lease setup and attach QEMU's existing on-chip FEC to
-            # an isolated user-network TFTP backend. No guest code is replaced.
-            index = argv.index("-net")
-            require(argv[index + 1] == "none", "unexpected shared network setup")
-            del argv[index:index + 2]
             require("," not in str(tftp), "TFTP directory cannot contain a comma")
-            backend = f"user,model=imx.enet,restrict=on,tftp={tftp},bootfile=boot.itb"
+            write_tftp_manifest(tftp)
+            argv += ["--tftp", str(tftp), "--bootfile", DHCP_BOOT_FILE]
             if utility_port is not None:
-                backend += f",hostfwd=tcp:127.0.0.1:{utility_port}-:22"
-            argv += ["-nic", backend]
+                argv += ["--ssh-port", str(utility_port), "--deck"]
+        else:
+            require(utility_port is None, "utility acceptance needs its TFTP backend")
         (directory / "argv.json").write_text(json.dumps(argv, indent=2) + "\n")
+        # xz-emu takes the lease and becomes QEMU with this process id.
         process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=error,
                                    env=dict(os.environ, XZII_HOLDER=os.environ.get("XZII_HOLDER", "xz-uboot")))
         deadline = time.monotonic() + args.lease_wait + 10
-        while not (run.path / "qmp").exists() or not (run.path / "uart").exists():
+        while not (run / "qmp").exists() or not (run / "uart").exists():
             if process.poll() is not None:
                 if process.returncode == 75:
                     raise BlockingIOError("shared emulator lease unavailable; see qemu.stderr")
-                raise RuntimeError(f"launcher exited {process.returncode}; see qemu.stderr")
-            require(time.monotonic() < deadline, "launcher socket timeout")
+                raise RuntimeError(f"xz-emu exited {process.returncode}; see qemu.stderr")
+            require(time.monotonic() < deadline, "emulator socket timeout")
             time.sleep(.05)
+        record = json.loads((run / "machine.json").read_text())
+        require(record["pid"] == process.pid, "xz-emu did not become the machine process")
         uart = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        uart.connect(str(run.path / "uart"))
+        uart.connect(str(run / "uart"))
         console = Console(uart, process, directory / "console.log")
-        if utility_port is not None:
-            (run.path / "console.log").symlink_to((directory / "console.log").resolve())
-        qmp = qmp_connect(framework, run.path / "qmp")
+        qmp = qmp_connect(framework, run / "qmp")
         qmp.cmd("cont")
-        yield console, qmp, run.path / "void.log"
+        yield console, qmp, run / "void.log"
     finally:
         if qmp:
             try:
@@ -214,9 +268,8 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None):
                 process.wait(5)
             except subprocess.TimeoutExpired:
                 process.kill(); process.wait(5)
-        if (run.path / "void.log").exists():
-            shutil.copyfile(run.path / "void.log", directory / "void.log")
+        for name in ("void.log", "machine.json"):
+            if (run / name).exists():
+                shutil.copyfile(run / name, directory / name)
         error.close()
-        run.close(True)
-
-
+        shutil.rmtree(run, ignore_errors=True)

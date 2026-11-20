@@ -74,9 +74,9 @@ board measurements:
 
 Source: [ldb.c](../vendor/linux-display-reference/drivers/video/mxc/ldb.c),
 [board code](../vendor/linux-display-reference/arch/arm/mach-mx6/board-mx6q_sabresd.c),
-and [xzii board measurements](../../xzii/docs/components/kernel/notes/board-values.md).
+and [kernel project board measurements](../../xz-linux/xz/docs/kernel/notes/board-values.md).
 
-The current [xzii DTS](../../xzii/kernel/dts/imx6q-xdj-xz.dts) carries those timings,
+The current [kernel project DTS](../../xz-linux/arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz.dts) carries those timings,
 assigns LDB DI0 to the video PLL, and specifies the PWM and enable GPIO. Its panel
 uses `jeida-18` while its LDB node uses `spwg` with width 18: check the effective
 18-bit mapping through the drivers and with a color pattern when porting.

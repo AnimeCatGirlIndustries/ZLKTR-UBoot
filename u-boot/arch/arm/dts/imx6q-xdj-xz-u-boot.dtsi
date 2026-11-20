@@ -10,6 +10,19 @@
 		/* Linux boot arguments come from the selected package specification. */
 		/delete-property/ bootargs;
 	};
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* xzii recovery and recovery-stock ramoops (pstore). Kept out of
+		 * U-Boot's allocations so a crash log survives a pass through B.
+		 */
+		ramoops@4d000000 {
+			reg = <0x4d000000 0x100000>;
+			no-map;
+		};
+	};
 };
 
 &uart1 {

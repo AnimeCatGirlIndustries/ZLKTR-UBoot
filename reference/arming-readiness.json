@@ -1,8 +1,8 @@
 {
   "schema": 2,
-  "at": "2026-11-19T07:20:45.743403+00:00",
-  "status": "B-booted-recovery-FIT",
-  "scope": "Modern loader B boots the recovery FIT after stock LAN-hub initialization and longer network limits. Current SSH identity, cleared selector and exact boot/environment readback are independently verified.",
+  "at": "2026-11-19T23:45:00+00:00",
+  "status": "boot.itb-B-booted-recovery-FIT",
+  "scope": "Loader B requests its own xdj/boot.itb and booted the recovery FIT; A's xdj/boot.img keeps legacy recovery.",
   "authorization": {
     "recovery_kexec": true,
     "loader_B_and_required_FCB_writes": "after emulator qualification",
@@ -26,8 +26,8 @@
     "ssh_available": true,
     "armed": false,
     "current_kernel_identity_verified": true,
-    "loader": "modern B",
-    "observation_record": "unit/research/20261119-secondary-trial-03/trial.json",
+    "loader": "modern B (cf465fa2ec9008fc, boot.itb)",
+    "observation_record": "unit/research/20261119-secondary-trial-05/trial.json",
     "bootconf": "conf-xz",
     "pid1": "/sbin/supervisor",
     "secondary_selector_readback": false,
@@ -45,9 +45,9 @@
     "environment_bytes": 1081344
   },
   "prepared_loader": {
-    "manifest": "unit/loader-update-lanhub/manifest.json",
-    "manifest_sha256": "d3813a806f2f50369044e706cf7a02937473453ed758752af78dece06428c057",
-    "firmware_pages": 206,
+    "manifest": "unit/loader-update-bootitb/manifest.json",
+    "manifest_sha256": "faf5e6fd1f96bf3138b673f862f6c8dcca735374d3e1f2ec70b701e24f7faae1",
+    "firmware_pages": 208,
     "changed_erase_blocks": 4,
     "installed": true
   },
@@ -106,11 +106,10 @@
       "resume_trials": 2
     }
   },
-  "publication": "reference/tftp-publication.json",
+  "publication": "xs serve two selections (xs list); reference/tftp-publication.json predates them",
   "remaining_software_work": [
-    "Complete one uninterrupted recovery suite for the next selected build; this refresh stopped when concurrent watchdog changes appeared. Diagnostic and utility full suites passed for the installed LAN-hub build.",
-    "B-specific boot file so a failed B lands in legacy recovery",
-    "Utility FIT through B"
+    "Utility FIT through B; xzii main 0e269d1 kernels as next inputs",
+    "loader-faults: resume with a changed environment (services request)"
   ],
   "physical_unknowns": [
     "DDR calibration margins and sustained memory",
@@ -135,11 +134,20 @@
     "raw_variation_audit": "unit/research/20261119-loader-nand-before/gui-read-audit.json"
   },
   "physical_install": {
-    "result": "/Volumes/PMD/Projects/xzii-services/store/bootloader/20261119-020759/result.json",
-    "boot_after_sha256": "27757ed67ab9d51e4206dbaf10e445fc6ef5a747a36db743283ddc01b91f832f",
+    "result": "/Volumes/PMD/Projects/xzii-services/store/bootloader/20261119-183828/result.json",
+    "boot_after_sha256": "f74e91528274d33d571dd77a1c8e536994bc6af12c28b9aa83379c747c46d054",
+    "pre_install_capture": "unit/research/20261119-loader-bootitb-snapshot",
     "previous": {
-      "result": "/Volumes/PMD/Projects/xzii-services/store/bootloader/20261119-003039/result.json",
-      "boot_after_sha256": "4d60be1f5e6b1f555e0d4dd1ecc95ed7f808b4c9afaf93ed28be6fead05b856d"
+      "result": "/Volumes/PMD/Projects/xzii-services/store/bootloader/20261119-084744/result.json",
+      "boot_after_sha256": "97ab23ec65161b5cdb17c8fedb5d76b41a109f49ac715ee001c9bc27df60d86f",
+      "previous": {
+        "result": "/Volumes/PMD/Projects/xzii-services/store/bootloader/20261119-020759/result.json",
+        "boot_after_sha256": "27757ed67ab9d51e4206dbaf10e445fc6ef5a747a36db743283ddc01b91f832f",
+        "previous": {
+          "result": "/Volumes/PMD/Projects/xzii-services/store/bootloader/20261119-003039/result.json",
+          "boot_after_sha256": "4d60be1f5e6b1f555e0d4dd1ecc95ed7f808b4c9afaf93ed28be6fead05b856d"
+        }
+      }
     }
   },
   "physical_arm": {
@@ -172,25 +180,17 @@
     "scope": "Initial B/FCB installation; latest read-only verification rereads only boot and environment."
   },
   "implementation_revisions": {
-    "xzii_services": "0f99b9c",
+    "xzii_services": "00a8cd9",
     "xzii_worktree": "4513602",
     "xzii_runtime_tools": "e62f536",
     "xz_uboot_build_manifest": "131bb32583acce028cf2f41de081370d4f82ef6baf8ac2345bc8d55d9670ec58"
   },
   "physical_trial": {
-    "record": "unit/research/20261119-secondary-trial-03/trial.json",
-    "sha256": "8ee62a37dbf38fb2b52d8e449e771c6e5a211d17bb996e8a755ddc1f6f7d979c",
-    "status": "B-booted-recovery-FIT",
-    "expected_FIT_recovery_returned": true,
-    "complete_TFTP_transfer_seen": true,
-    "transfer_loader": "modern B",
-    "linux_entry_verified": true,
-    "post_restart_nand_readback": {
-      "record": "unit/research/20261119-commit-verification/verification.json",
-      "sha256": "a9ad21fbc0dee87f7a8623eb12e3e11dd10d8f9b17173f5f0393a0f03e7d8560",
-      "boot_and_environment_exact": true,
-      "whole_chip_read": false
-    }
+    "record": "unit/research/20261119-secondary-trial-05/trial.json",
+    "sha256": "3da706fb429093b7df09f47f9ccc712252b6876e6a082e88ff2bb5983d05789b",
+    "status": "boot.itb-B-booted-recovery-FIT",
+    "transfer_loader": "modern B (by name)",
+    "linux_entry_verified": true
   },
   "last_verified_recovery": {
     "profile": "recovery",
@@ -209,10 +209,10 @@
     "read_only_verification": "unit/research/20261119-commit-verification/verification.json"
   },
   "last_operation": {
-    "command": "xs bootloader restart unit/loader-update-lanhub",
-    "effect": "Secondary restart; B booted the recovery FIT. Selection then restored to the legacy recovery image.",
+    "command": "xs bootloader restart unit/loader-update-bootitb",
     "executed": true,
-    "record": "unit/research/20261119-secondary-trial-03/trial.json"
+    "effect": "Secondary restart; B fetched xdj/boot.itb and booted the recovery FIT.",
+    "record": "unit/research/20261119-secondary-trial-05/trial.json"
   },
   "recovery_pair": {
     "fit": {
@@ -266,6 +266,31 @@
       "stock_ui_reported": true,
       "linux_entry_verified": false,
       "post_restart_nand_readback": false
+    },
+    {
+      "record": "unit/research/20261119-secondary-trial-03/trial.json",
+      "sha256": "8ee62a37dbf38fb2b52d8e449e771c6e5a211d17bb996e8a755ddc1f6f7d979c",
+      "status": "B-booted-recovery-FIT",
+      "expected_FIT_recovery_returned": true,
+      "complete_TFTP_transfer_seen": true,
+      "transfer_loader": "modern B",
+      "linux_entry_verified": true,
+      "post_restart_nand_readback": {
+        "record": "unit/research/20261119-commit-verification/verification.json",
+        "sha256": "a9ad21fbc0dee87f7a8623eb12e3e11dd10d8f9b17173f5f0393a0f03e7d8560",
+        "boot_and_environment_exact": true,
+        "whole_chip_read": false
+      }
+    },
+    {
+      "record": "unit/research/20261119-secondary-trial-04/trial.json",
+      "sha256": "f5a6e40091ae283adf57cd8a1209196da4dd8b460a1b0045114353316a92ce46",
+      "status": "B-booted-recovery-FIT-watchdog-and-bootstage-verified",
+      "expected_FIT_recovery_returned": true,
+      "transfer_loader": "modern B",
+      "linux_entry_verified": true,
+      "watchdog_handoff_verified": true,
+      "bootstage_verified": true
     }
   ],
   "boot_environment_after_first_trial": {

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0+
 /* Network trial policy. Factory NAND supplies only the CRC-checked MAC;
- * DHCP supplies addresses/server/file. No saved commands are imported.
+ * DHCP supplies addresses and the server; B asks for its own file name.
+ * No saved commands are imported.
  */
+#include <dm.h>
 #include <env.h>
+#include <wdt.h>
+#include <asm/arch/imx-regs.h>
 #include <malloc.h>
 #include <nand.h>
 #include <net-common.h>
@@ -10,10 +14,16 @@
 #include <asm/unaligned.h>
 #include <linux/ctype.h>
 #include <u-boot/crc.h>
+#include "stage.h"
 
 #define XZ_ENV_START 0x400000
 #define XZ_ENV_SIZE  0x100000
 #define XZ_ENV_BLOCK 0x20000
+/* B's own FIT name. The router's DHCP answer names stock loader A's legacy
+ * file (xdj/boot.img); an explicit name makes U-Boot ignore the answer's file
+ * while still taking the address and TFTP server from it.
+ */
+#define XZ_BOOT_FILE "xdj/boot.itb"
 
 static int xz_identity_mac(const u8 *data, u8 *mac)
 {
@@ -74,7 +84,7 @@ void xz_boot_policy_init(void)
 			"setenv bootpretryperiod 60000; "
 			"setenv tftptimeout 2000; setenv tftptimeoutcountmax 10; "
 			"setenv bootargs; setenv xz_source tftp; "
-			"if dhcp 18000000; then bootm 18000000#conf-xz; fi; "
+			"if dhcp 18000000 " XZ_BOOT_FILE "; then bootm 18000000#conf-xz; fi; "
 			"echo XZ_NETWORK_BOOT_FAILED; reset");
 		puts("Boot: factory identity verified; DHCP/TFTP trial; failure restarts primary\n");
 		free(block);
@@ -88,8 +98,11 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 {
 	const char *source = env_get("xz_source"), *args;
 	char line[2048];
-	int chosen, len;
+	int chosen, len, ret;
 
+	ret = xz_stage_fdt(blob);
+	if (ret)
+		printf("Bootstage: records not added (%d)\n", ret);
 	if (!source || strcmp(source, "tftp"))
 		return 0;
 	chosen = fdt_path_offset(blob, "/chosen");
@@ -99,4 +112,29 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 		return -EINVAL;
 	snprintf(line, sizeof(line), "%s xzii.source=tftp", args);
 	return fdt_setprop_string(blob, chosen, "bootargs", line);
+}
+
+/* Linux's imx2_wdt keeps a running watchdog alive only from its probe; nothing
+ * arms one during kernel start. Start WDOG1 just before the jump so a kernel or
+ * early userspace hang resets the SoC. Selection was consumed early, so the
+ * reset boots loader A. i.MX WDE cannot be cleared once set.
+ */
+#define XZ_LINUX_WATCHDOG_MS 60000
+
+void xz_linux_watchdog_start(void)
+{
+	struct udevice *dev;
+	int ret = -ENODEV;
+
+	for (uclass_first_device(UCLASS_WDT, &dev); dev; uclass_next_device(&dev)) {
+		if (dev_read_addr(dev) != WDOG1_BASE_ADDR)
+			continue;
+		ret = wdt_start(dev, XZ_LINUX_WATCHDOG_MS, 0);
+		break;
+	}
+	if (ret)
+		printf("Watchdog: WDOG1 not started for Linux (%d)\n", ret);
+	else
+		printf("Watchdog: WDOG1 started; Linux must service it within %d s\n",
+		       XZ_LINUX_WATCHDOG_MS / 1000);
 }

@@ -15,8 +15,8 @@ Jog displays use separate controllers and are outside this change.
 ## Source and sequence
 
 The sources are xzii's
-[board-values.md](../../xzii/docs/components/kernel/notes/board-values.md),
-[XZ device tree](../../xzii/kernel/dts/imx6q-xdj-xz.dts), and the imported
+[board-values.md](../../xz-linux/xz/docs/kernel/notes/board-values.md),
+[XZ device tree](../../xz-linux/arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz.dts), and the imported
 [vendor board file](../vendor/linux-display-reference/arch/arm/mach-mx6/board-mx6q_sabresd.c).
 [display-source-map.json](../reference/display-source-map.json) records their
 hashes. The board values distinguish captures from stock-source findings and
@@ -83,6 +83,19 @@ The blank transition occurs before the kernel jump, so it cannot establish
 Linux entry or distinguish a loader cleanup failure from a kernel failure.
 xzii's current `pwm-backlight` does not reproduce the stock enable pulse, so its
 behavior after this off/on handoff needs physical validation or a kernel change.
+
+At the jump IPU1's channels and DI0 are off and its clock is gated. The LDB_DI0
+and PWM1 clock gates stay on, PLL5 keeps its 30 MHz configuration, IOMUXC GPR2/GPR3
+keep the LVDS0 routing, and GPIO5_IO19 is low. imx-drm performs a full modeset.
+
+[stage.c](../u-boot/board/pioneerdj/xdj_xz/stage.c) hands the loader's timeline
+to Linux as `/bootstage`. Four records (`magenta visible`, `backlight off`,
+`ipu stopped`, `kernel jump`) each carry U-Boot's microsecond timer and the raw
+SNVS LP SRTC count. That 32 kHz counter keeps running across the jump, so xzii can
+place the records on its own clock, including zImage decompression. `board_init`
+starts the counter when it is stopped (one volatile LPCR write); `snvs-lpcr` and
+`snvs-srtc-enabled-by-loader` record its state. The emulator check reads them from
+Linux; with no panel there, `magenta visible` stays empty.
 
 `uv run xzboot check` compiles the actual board hook with hardware API doubles. It checks
 frame preparation before illumination, the 2/50 ms pulse requests, dark takeover,
