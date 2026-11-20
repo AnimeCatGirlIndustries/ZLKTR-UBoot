@@ -27,8 +27,13 @@ def prepare(framework, build, snapshot, out, target, xzii):
     for name in ('boot', 'env'):
         require(sha256(snapshot / f'{name}.raw') == record[f'{name}_sha256'], 'snapshot hash differs')
     sources = dict(boot_raw=snapshot / 'boot.raw', env_raw=snapshot / 'env.raw', firmware_raw=encoded)
-    stamps = framework['stamps']
-    require(not stamps.unfit(stamps.status(xzii, xzii / 'build'), ['app']), 'recovery tools need a current app build')
+    app = xzii / '.xzii-app.json'
+    if app.is_file():  # a suite's snapshot: tools copied from a build checked current at copy time
+        record = json.loads(app.read_text())
+        require(all(sha256(xzii / 'build' / name) == digest for name, digest in record['tools'].items()), 'snapshot recovery tools changed')
+    else:
+        stamps = framework['stamps']
+        require(not stamps.unfit(stamps.status(xzii, xzii / 'build'), ['app']), 'recovery tools need a current app build')
     sources.update(writer=xzii / 'build/app/sbin/mtd-block-write', reboot=xzii / 'build/app/sbin/recovery-reboot')
     text = f'schema = 2\nformat = "nand-loader"\ntarget = {json.dumps(target)}\nprovenance = {json.dumps("ROM image admitted against U-Boot build " + sha256(build / "manifest.json"))}\n'
     for name, source in sources.items():

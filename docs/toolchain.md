@@ -19,7 +19,7 @@ timestamp and is recorded in the build.
 | `xzboot package` | `--spec TOML` (default specs/emulator.toml); `--build DIR`; `--out DIR` (default build/packages/spec-stem) |
 | `xzboot loader-package` | `--snapshot DIR` from `xs bootloader capture`; `--out DIR`; `--target hardware/emulator`; `--xzii DIR` selects the current recovery tools; ROM/BCH admission delegates the package to services |
 | `xzboot test` | Same `--spec` and `--build`; packages first, then runs the ROM suite for the spec's explicit init program. `--case NAME` repeats to select cases |
-| Test input overrides | `--xzii DIR` selects the checkout supplying the NAND codec, recovery tools and deck cases; `XZ_EMU` selects the emulator project. `--rom FILE`, `--boot-raw FILE` override private captures; missing captures or a stale emulator return blocked status 75 |
+| Test input overrides | `--xzii DIR` selects the xzii checkout or pinned snapshot supplying the NAND packer, recovery tools and deck cases (the BCH codec is xz-emu's machine/bch.c); `XZ_EMU` selects the emulator project. `--rom FILE`, `--boot-raw FILE` override private captures; missing captures or a stale emulator return blocked status 75 |
 | Test limits/output | `--seconds N` per boot (5–300, default 90); `--lease-wait N` (0–600, default 30); `--out DIR` must be a new result directory |
 
 `--build` defaults to `build/xdj-xz`. A changed board source requires a rebuild.

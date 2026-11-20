@@ -3,7 +3,6 @@ import contextlib
 import io
 import re
 import shutil
-import socket
 import time
 
 from .contract import require, sha256
@@ -30,15 +29,16 @@ def verify(framework, run, directory, port, package, seconds, console, qmp):
             "utility spec lacks development startup or identity")
     check_log = io.StringIO()
     try:
-        # The ROM runner already owns QEMU's single monitor connection. Borrow
-        # it while using the shared MCU protocol and acceptance cases.
-        machine.qmp = qmp
-        for label in framework["monitor"].LABELS:
-            sock = socket.socket(socket.AF_UNIX)
-            machine.socks[label] = sock
-            sock.settimeout(2)
-            sock.connect(machine.path(label))
-        machine.rest()
+        # The ROM runner already owns QEMU's single monitor connection. Let xzii's own
+        # connect() (MCU sockets, listener, first replies) borrow it instead of opening
+        # a second one.
+        monitor = framework["monitor"]
+        opener = monitor.Qmp
+        monitor.Qmp = lambda path: qmp
+        try:
+            machine.connect()
+        finally:
+            monitor.Qmp = opener
         with contextlib.redirect_stdout(check_log):
             for name in ("devices", "frames", "display"):
                 machine.drain()

@@ -8,14 +8,13 @@ import struct
 import subprocess
 import time
 import traceback
-import tomllib
 from pathlib import Path
 import zlib
 
 from xzii_services.image.nand import BOOT_SIZE, PAGE, RAW_PAGE
 
 from .contract import ROOT, require, sha256
-from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, free_port, guest, tftp_put
+from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, RunDir, free_port, guest, tftp_put
 from .fit import XS, load_spec, verify_package
 from .loader import prepare
 from .nand import put_payload
@@ -26,16 +25,13 @@ def legacy_bootstrap(package, directory):
 
     The physical controller is already in recovery through kexec. This envelope
     lets a fresh all-stock emulator reach that starting state without loading a
-    Pioneer kernel or bypassing ROM. The shared packager still owns its encoding.
+    Pioneer kernel or bypassing ROM. Stock A passes ATAGs, so the bootstrap is the
+    kernel project's recovery-stock variant, named by its own spec; the shared
+    packager owns its encoding.
     """
-    spec = Path(package[1]['inputs']['spec'])
-    bootstrap_spec = directory / 'stock-bootstrap.toml'
-    text = spec.read_text().replace('format = "fit"', 'format = "legacy"')
-    for record in tomllib.loads(spec.read_text())['inputs'].values():
-        text = text.replace(json.dumps(record['path']), json.dumps(str((spec.parent / record['path']).resolve())))
-    bootstrap_spec.write_text(text)
+    spec = ROOT / 'specs/recovery-legacy-emulator.toml'
     output = directory / 'stock-bootstrap'
-    packed = subprocess.run([str(XS), 'package', str(bootstrap_spec), '--out', str(output)], capture_output=True, text=True)
+    packed = subprocess.run([str(XS), 'package', str(spec), '--out', str(output)], capture_output=True, text=True)
     (directory / 'stock-bootstrap-package.log').write_text(packed.stdout + packed.stderr)
     require(packed.returncode == 0, 'stock test bootstrap packaging failed')
     return output
@@ -100,7 +96,7 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
     from .utility import verify as verify_utility
     directory = out / case
     directory.mkdir()
-    run = framework['rundir'].RunDir(root=ROOT)
+    run = RunDir()
     nand, before, installed = (run.path / name for name in ('nand.img', 'before.img', 'installed.img'))
     result = dict(case=case, status='failed', checks=[], kernel_delivery='stock legacy TFTP -> Linux MTD -> secondary ROM -> automatic FIT TFTP')
     try:
@@ -285,12 +281,15 @@ def hang_package(args, package, directory):
     from .fit import package as build_package
     source = Path(package[1]['inputs']['spec'])
     spec = tomllib.loads(source.read_text())
-    require('rdinit=/init' in spec['bootargs'].split(), 'fault spec needs rdinit=/init')
-    spec['bootargs'] = spec['bootargs'].replace('rdinit=/init', f'rdinit={HANG_INIT}')
+    words = spec['bootargs'].split()
+    require('rdinit=/init' in words, 'fault spec needs rdinit=/init')
     # The packager admits that init only for the diagnostic profile: dev, no
-    # recovery flag. Kernel, tree and root bytes are unchanged.
+    # recovery flag. Kernel, tree and root bytes are unchanged. rdinit= comes last:
+    # the kernel hands any bare word after it to init as an argument (/bin/sh dev
+    # would run /dev as a script and exit).
     spec['profile'] = 'diagnostic'
-    spec['bootargs'] = ' '.join(w for w in spec['bootargs'].split() if w != 'recovery') + ' dev'
+    words = [w for w in words if w not in ('recovery', 'rdinit=/init', 'dev')]
+    spec['bootargs'] = ' '.join(words + ['dev', f'rdinit={HANG_INIT}'])
     text = ''.join(f'{key} = {json.dumps(spec[key])}\n' for key in ('schema', 'format', 'profile', 'target', 'kernel_release', 'bootargs'))
     text += f'provenance = {json.dumps("auto-linux-hang fault: " + spec["provenance"])}\n'
     for name, record in spec['inputs'].items():
@@ -308,7 +307,7 @@ def network_failure(framework, args, info, package, out, case):
     from .rehearse import SECONDARY_BIT, readback, secondary_register, stock_prompt
     directory = out / case
     directory.mkdir()
-    run = framework['rundir'].RunDir(root=ROOT)
+    run = RunDir()
     nand, baseline = run.path / 'nand.img', run.path / 'baseline.img'
     result = dict(case=case, status='failed')
     try:

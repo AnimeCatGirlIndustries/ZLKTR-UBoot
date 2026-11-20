@@ -91,28 +91,104 @@ def check_tftp_tree(tftp):
     return manifest
 
 
+def xzii_commit(xzii):
+    """The xzii commit a framework tree came from: a checkout's HEAD, or a snapshot's record."""
+    record = Path(xzii) / ".xzii-commit"
+    if record.is_file():
+        return record.read_text().strip()
+    return subprocess.check_output(["git", "-C", str(xzii), "rev-parse", "HEAD"], text=True).strip()
+
+
+RECOVERY_TOOLS = ("app/sbin/mtd-block-write", "app/sbin/recovery-reboot")
+
+
+def xzii_snapshot(xzii):
+    """A suite's pinned copy of an xzii checkout: its tracked tree at HEAD plus the recovery
+    tools of its current app build, under this checkout's .tmp. A moving checkout cannot then
+    change a running suite. The checkout must be clean and its app build current."""
+    xzii = Path(xzii)
+    if (xzii / ".xzii-commit").is_file():
+        return xzii  # already a snapshot
+    commit = xzii_commit(xzii)
+    require(not subprocess.check_output(["git", "-C", str(xzii), "status", "--porcelain", "--untracked-files=no"], text=True).strip(),
+            "xzii checkout has tracked changes; snapshot needs a clean tree")
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(xzii))
+    stamps = importlib.import_module("tools.build.stamps")
+    sys.path.remove(str(xzii))
+    unfit = stamps.unfit(stamps.status(xzii, xzii / "build"), ["app"])
+    require(not unfit, f"xzii app build is not current: {unfit[0]['why'] if unfit else ''}")
+    target = ROOT / ".tmp" / f"xzii-{commit[:12]}"
+    if not (target / ".xzii-commit").is_file():
+        stage = Path(tempfile.mkdtemp(prefix="xzii-stage.", dir=ROOT / ".tmp"))
+        archive = subprocess.run(["git", "-C", str(xzii), "archive", commit], check=True, capture_output=True).stdout
+        subprocess.run(["tar", "-x", "-C", str(stage)], input=archive, check=True)
+        tools = {}
+        for name in RECOVERY_TOOLS:
+            (stage / "build" / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(xzii / "build" / name, stage / "build" / name)
+            os.chmod(stage / "build" / name, 0o755)
+            tools[name] = sha256(stage / "build" / name)
+        (stage / ".xzii-app.json").write_text(json.dumps(dict(commit=commit, tools=tools), indent=2) + "\n")
+        (stage / ".xzii-commit").write_text(commit + "\n")
+        shutil.rmtree(target, ignore_errors=True)
+        stage.rename(target)
+    return target
+
+
+def display_tree(dtb):
+    """True for a tree that keeps the display path on (IPU1 enabled), such as the kernel
+    project's emulator display tree. Other trees carry a disabled /chosen/framebuffer too."""
+    status = subprocess.run(["fdtget", str(dtb), "/soc/ipu@2400000", "status"], capture_output=True, text=True)
+    require(status.returncode == 0, f"cannot read IPU1 status from {dtb}: {status.stderr.strip()}")
+    return status.stdout.strip() == "okay"
+
+
 def load_framework(xzii):
-    # Read the sibling tree without creating caches or changing its build products.
+    """xzii's monitor library, MCU cases and NAND packer, read from `xzii` (a checkout or a
+    pinned snapshot) without creating caches or build products there."""
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(xzii))
     modules = {key: importlib.import_module(name) for key, name in (
-        ("rundir", "emulator.rundir"),
         ("nandpack", "images.nand.nandpack"),
         ("stamps", "tools.build.stamps"), ("steps", "tools.build.steps"),
         ("monitor", "tests.e2e.emulator.lib"),
         *[(name, f"tests.e2e.emulator.cases.{name}") for name in ("devices", "frames", "display")])}
-    # nandpack exposes its build destination as TOOL. Set it explicitly to this
-    # workspace so the shared source/codec API is reused without writing xzii's
-    # checkout. Compile the unchanged framework sources with a native C compiler.
+    # nandpack exposes its build destination as TOOL. Build it here from xzii's packer and
+    # xz-emu's BCH codec (the machine's own), so xzii's checkout gains no build products.
     codec = ROOT / "build/host/nandpack"
-    sources = [xzii / "images/nand/nandpack.c"] + [xzii / "emulator/machine" / name for name in ("bch.c", "bch.h", "apbh.h")]
+    machine = EMU / "machine"
     codec.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([os.environ.get("HOSTCC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
-                    "-DXZ_HOST_TEST", "-I", str(xzii / "emulator/machine"), str(sources[1]), str(sources[0]),
+                    "-DXZ_HOST_TEST", "-I", str(machine), str(machine / "bch.c"), str(Path(xzii) / "images/nand/nandpack.c"),
                     "-o", str(codec)], check=True)
     modules["nandpack"].TOOL = str(codec)
     print(f"xzii NAND codec build destination: {codec}", flush=True)
     return modules
+
+
+class RunDir:
+    """One guest run's large files, under this checkout's .tmp/runs (never the system's
+    temporary directory), reached through a short /tmp link because Unix socket paths are
+    short. close(True) removes it; close(False) keeps its logs, not its images."""
+
+    def __init__(self, root=ROOT):
+        runs = Path(root) / ".tmp/runs"
+        runs.mkdir(parents=True, exist_ok=True)
+        self.real = Path(tempfile.mkdtemp(prefix="xdj-xz.", dir=runs))
+        self.path = Path(tempfile.mkdtemp(prefix="xz.", dir="/tmp"))
+        self.path.rmdir()
+        os.symlink(self.real, self.path)
+
+    def close(self, ok):
+        if ok:
+            shutil.rmtree(self.real, ignore_errors=True)
+        else:
+            for entry in self.real.rglob("*"):
+                if entry.is_file() and not entry.is_symlink() and entry.stat().st_size >= 1 << 20:
+                    entry.unlink()
+        if os.path.islink(self.path):
+            os.unlink(self.path)
 
 
 class Console:
@@ -227,7 +303,7 @@ COUNTERS = ("bch-stat-pages-decoded", "bch-stat-pages-encoded", "bch-stat-blocks
 
 
 @contextmanager
-def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True):
+def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True, virtio_display=True):
     """A new CPU/RAM instance from the ROM reset vector, started by xz-emu; never restore VM state."""
     directory.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="xzb.", dir="/tmp"))  # Unix socket paths are short
@@ -242,6 +318,8 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
             argv += ["--tftp", str(tftp), "--bootfile", DHCP_BOOT_FILE]
             if utility_port is not None:
                 argv += ["--ssh-port", str(utility_port), "--deck"]
+                if not virtio_display:  # the guest's one KMS card is imx-drm's
+                    argv += ["--no-virtio-display"]
         else:
             require(utility_port is None, "utility acceptance needs its TFTP backend")
         (directory / "argv.json").write_text(json.dumps(argv, indent=2) + "\n")

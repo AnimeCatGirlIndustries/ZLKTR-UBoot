@@ -8,7 +8,17 @@ or the real TFTP client and modeled FEC.
 
 The spec chooses the suite explicitly: `rdinit=/bin/sh` runs the diagnostic cases
 below; the utility profile with `rdinit=/init` runs `utility-tftp` and
-`utility-recovery`. The recovery profile runs its delivery and installer cases.
+`utility-recovery`, or, when the package's tree enables IPU1 (the kernel
+project's emulator display tree), the display suite's `utility-display`. The
+recovery profile runs its delivery and installer cases.
+
+`utility-display` starts the machine without the virtio display, so imx-drm's card
+is the guest's only display and the program's first mode set is the takeover. In
+order it requires: B lit and the frame handed over; the framebuffer reserved and
+the clock kept; simpledrm on B's framebuffer; the IPU kept at probe; "taken
+over" at the mode set with exactly one more IPU reset and memory reset than B
+left; frames advancing; imx-drm's the only display card (etnaviv's render card is
+allowed); ldb_di0 and ipu1_di0 enabled; and one program start.
 Utility acceptance requires its actual
 utility kernel/root, `dev` and image identity arguments, and the emulator DTB.
 It starts the normal supervisor and deck application. No suite substitutes

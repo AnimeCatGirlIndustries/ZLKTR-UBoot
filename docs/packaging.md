@@ -18,12 +18,16 @@ uv run xzboot test
 | Specs | Purpose |
 |---|---|
 | `recovery-hardware.toml`, `recovery-emulator.toml` | Minimal Linux 7.3.4 recovery kernel/root: supervisor, DHCP, key-only SSH, raw MTD, kexec and debugging; no deck, graphics/audio, USB storage or UBI |
-| `recovery-legacy-hardware.toml` | The same recovery kernel/root in the explicit stock-U-Boot multi-image envelope |
+| `recovery-legacy-hardware.toml`, `recovery-legacy-emulator.toml` | The kernel project's recovery-stock variant (ATAGs, appended tree) with the recovery root, in the explicit stock-U-Boot multi-image envelope; the emulator one is the installer test's stock-A bootstrap |
 | `utility-hardware.toml`, `utility-emulator.toml` | Full deck application and supervisor, with development tools |
-| `hardware.toml`, `emulator.toml` | Utility kernel/root with explicit `/bin/sh` for ROM/NAND fault tests |
+| `hardware.toml`, `emulator.toml` | Utility kernel with the kernel project's diagnostic trees (`rdinit=/bin/sh`) for ROM/NAND fault tests |
+| `display-emulator.toml` | Utility kernel with the emulator display tree (IPU1, LDB, panel, /chosen/framebuffer) for the display handover suite |
 
-Each spec pins standalone zImage, target DTB, initramfs and matching System.map.
-Paths are relative to the spec. The full xzii board description is retained;
+Each spec pins standalone zImage, target DTB, initramfs and matching System.map by
+SHA-256. Kernel and tree come from the kernel project's store by key (the key xzii's
+kernel.lock names); roots are xzii builds copied under ignored build/inputs. Relative
+paths are relative to the spec. Each spec's bootargs copy its tree's /chosen line
+until the shared packager takes the line from the tree. The full xzii board description is retained;
 recovery applies its device-enable policy in a separate DTS include. Packaging
 refuses a wrong board/target, changed input bytes, ambiguous flags or unsafe
 memory layout. Hardware and emulator payloads have different identities.

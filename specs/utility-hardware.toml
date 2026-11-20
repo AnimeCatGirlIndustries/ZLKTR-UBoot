@@ -4,20 +4,20 @@ profile = "utility"
 target = "hardware"
 kernel_release = "7.3.4"
 bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 dev rdinit=/init"
-provenance = "xzii recovery-kernel commit e62f536: full utility kernel/root with shared supervisor; Linux 7.3.4 and tracked board patches. Current input stamps and producer manifest retained beside the snapshot. utility startup."
+provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): utility zImage and imx6q-xdj-xz.dtb. Root utility-root-bcf4014f529b from xzii main (see its provenance.json). bootargs copy the tree's own /chosen until the packager reads them from the tree. Utility image for the unit; unproven there."
 
 [inputs.kernel]
-path = "../build/inputs/utility-5c83e02bc13c/zImage"
-sha256 = "1053896811807035b50263cb5d7836b85abdbaebb331c2c0bbf94aa1d6026ef2"
+path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/zImage"
+sha256 = "351e74632a618313543aef753661f5da46ffa9602f2b30b46fc9a809d2614903"
 
 [inputs.dtb]
-path = "../build/inputs/utility-5c83e02bc13c/imx6q-xdj-xz.dtb"
-sha256 = "4936c375dae8314b3f51a93ed51948434c2cd469a0c4dfdce857a10f23796967"
+path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/imx6q-xdj-xz.dtb"
+sha256 = "2db2bc059db6554d0458d644367adc217948360713997f7a5162bdfab12f7b45"
 
 [inputs.initrd]
-path = "../build/inputs/utility-5c83e02bc13c/initramfs.cpio.gz"
-sha256 = "5c83e02bc13cc4f54b75389716c6f1397a583eb9fedc21e0478e369a751660c9"
+path = "../build/inputs/utility-root-bcf4014f529b/initramfs.cpio.gz"
+sha256 = "bcf4014f529b627992277e64a59604a5d52aa0f2d7d84daa6148764677a7e9c1"
 
 [inputs.system_map]
-path = "../build/inputs/utility-5c83e02bc13c/System.map"
-sha256 = "00838015530b48e436f5371c6e57f2af6e4acee858684a42e4995881d6de74d7"
+path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/System.map"
+sha256 = "1b78274767adbbafa3b8b847e8be507480d15ec8513050482d1fdb8a426ebe13"

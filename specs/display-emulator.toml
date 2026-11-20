@@ -1,0 +1,23 @@
+schema = 2
+format = "fit"
+profile = "utility"
+target = "emulator"
+kernel_release = "7.3.4"
+bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 dev emu rdinit=/init"
+provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): utility zImage and imx6q-xdj-xz-emu-display.dtb. Root utility-root-bcf4014f529b from xzii main (see its provenance.json). bootargs copy the tree's own /chosen until the packager reads them from the tree. Display handover suite: IPU1, LDB, panel and /chosen/framebuffer on."
+
+[inputs.kernel]
+path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/zImage"
+sha256 = "351e74632a618313543aef753661f5da46ffa9602f2b30b46fc9a809d2614903"
+
+[inputs.dtb]
+path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/imx6q-xdj-xz-emu-display.dtb"
+sha256 = "15ef3b3bd6a1ca22c2ecdb2282491b637cbd4462c1e7e187f147066cde9aeb97"
+
+[inputs.initrd]
+path = "../build/inputs/utility-root-bcf4014f529b/initramfs.cpio.gz"
+sha256 = "bcf4014f529b627992277e64a59604a5d52aa0f2d7d84daa6148764677a7e9c1"
+
+[inputs.system_map]
+path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/System.map"
+sha256 = "1b78274767adbbafa3b8b847e8be507480d15ec8513050482d1fdb8a426ebe13"

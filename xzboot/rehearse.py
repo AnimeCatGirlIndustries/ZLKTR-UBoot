@@ -9,7 +9,7 @@ import traceback
 import zlib
 
 from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
-from .emulator import (COUNTERS, EMU, PROMPT, SHELL_PROMPTS, display_registers, emulator_build, free_port,
+from .emulator import (COUNTERS, EMU, PROMPT, SHELL_PROMPTS, RunDir, display_registers, display_tree, emulator_build, free_port, xzii_commit, xzii_snapshot,
                        guest, hub_state, load_framework, tftp_put)
 from .fit import XS, load_spec, load_regions, verify_package
 from .nand import SLOTS, make_fixture
@@ -20,9 +20,10 @@ DIAGNOSTIC_CASES = ("slot-a", "slot-b", "slot-bad-block", "slot-ecc-correctable"
          "fcb-fallback", "fcb-missing", "loader-headers-missing", "loader-body-fault",
          "tftp-cycle", "tftp-missing", "tftp-corrupt", "secondary-cycle", "hub-no-link")
 UTILITY_CASES = ("utility-tftp", "utility-recovery")
+DISPLAY_CASES = ("utility-display",)  # a utility package whose tree keeps the display path on
 RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-tftp-missing", "auto-fit-corrupt", "auto-linux-hang",
                   "loader-install", "loader-faults")
-CASES = DIAGNOSTIC_CASES + UTILITY_CASES + RECOVERY_CASES
+CASES = DIAGNOSTIC_CASES + UTILITY_CASES + DISPLAY_CASES + RECOVERY_CASES
 RAMOOPS_END = 0x4d100000  # xzii recovery pstore: 0x4d000000, 1 MiB
 
 STOCK_PROMPT = b"U-Boot(NAND) > "
@@ -105,6 +106,9 @@ def inspect_board(console, qmp):
     if lit:
         require(LIT in boot and DARK not in boot, "modelled IPU did not come up lit")
         require(ipu["scanning"] and ipu["cha-en"] & (1 << 23), f"IPU1 is not scanning channel 23: {ipu}")
+        time.sleep(1)  # frames count by guest time, also while B polls at its prompt
+        ipu["count-frames-1s-later"] = ipu_model(qmp)["count-frames"]
+        require(ipu["count-frames-1s-later"] > ipu["count-frames"], f"IPU frames do not advance under B: {ipu}")
     else:
         require(DARK in boot, "missing IPU did not fail safely")
     # B's stock hub set-up reached the modelled RTL8309M: Ext0 forced to RMII 100/full, link up.
@@ -169,7 +173,8 @@ def boot_linux(console, package, seconds, fallback=False, utility=False, recover
     # after a display fault nothing is handed over.
     require(b"IPU frame-end timeout" not in linux, "IPU shutdown ran despite the handover")
     if lit:
-        has_node = b"simple-framebuffer" in Path(package[1]["inputs"]["artifacts"]["dtb"]["path"]).read_bytes()
+        dtb = package[1]["inputs"]["artifacts"]["dtb"]["path"]
+        has_node = b"simple-framebuffer" in Path(dtb).read_bytes()
         require(b"frame handed over" in linux, "lit display was not handed over")
         require((b"no simple-framebuffer handover" in linux) != has_node,
                 "simple-framebuffer handover does not match the package tree")
@@ -216,7 +221,7 @@ def hub_no_link(framework, args, info, package, out, case):
     The hub's registers after each loader are recorded for xz-emu, not asserted.
     """
     directory = out / case; directory.mkdir()
-    run = framework["rundir"].RunDir(root=ROOT)
+    run = RunDir()
     nand, baseline = run.path / "nand.img", run.path / "baseline.img"
     result = dict(case=case, status="failed", checks=[], hub={})
     try:
@@ -229,6 +234,18 @@ def hub_no_link(framework, args, info, package, out, case):
             stock_prompt(console, args.seconds)
             result["stock_prompt_seconds"] = round(time.monotonic() - began, 1)
             result["hub"]["after_stock_A"] = hub_state(qmp)
+            # A's own hub code runs only when it uses the network: one DHCP, no download.
+            console.command("setenv autoload no")
+            # With the cable out A's BOOTP retries without end; stop it after three.
+            began, at = time.monotonic(), len(console.data)
+            console.send("dhcp")
+            console.until(b"BOOTP broadcast 3", args.seconds, at)
+            console.uart.sendall(b"\x03")
+            reply = console.until(STOCK_PROMPT, 30, at).decode(errors="replace")
+            result["stock_dhcp"] = dict(seconds_to_third_broadcast=round(time.monotonic() - began, 1),
+                                        hub_lines=[l for l in reply.splitlines() if "LANHUB" in l or "rtl8309" in l],
+                                        fec_link_down="Link is down" in reply)
+            result["hub"]["after_stock_A_dhcp"] = hub_state(qmp)
             before = secondary_register(console)
             console.command(f"mw.l 20d8044 {before | SECONDARY_BIT:x} 1")
             start = len(console.data)
@@ -265,6 +282,9 @@ def hub_no_link(framework, args, info, package, out, case):
 
 
 def run_case(framework, args, info, package, out, case):
+    if case in DISPLAY_CASES:
+        from .handover import run_case as display_case
+        return display_case(framework, args, info, package, out, case)
     if case == 'hub-no-link':
         return hub_no_link(framework, args, info, package, out, case)
     if case.startswith('auto-'):
@@ -277,7 +297,7 @@ def run_case(framework, args, info, package, out, case):
         from .installation import run_case as install_case
         return install_case(framework, args, info, package, out, case)
     directory = out / case; directory.mkdir()
-    run = framework["rundir"].RunDir(root=ROOT)
+    run = RunDir()
     nand, baseline = run.path / "nand.img", run.path / "baseline.img"
     result = dict(case=case, status="failed", checks=[], cold_boots=[], kernel_delivery=None)
     try:
@@ -433,11 +453,13 @@ def run(args):
                 "suite requires an emulator spec with explicit diagnostic shell or utility init")
         recovery = inputs["profile"] == "recovery"
         utility = inputs["profile"] == "utility"
-        cases = RECOVERY_CASES if recovery else UTILITY_CASES if utility else DIAGNOSTIC_CASES
+        display = utility and display_tree(inputs["artifacts"]["dtb"]["path"])
+        cases = RECOVERY_CASES if recovery else DISPLAY_CASES if display else UTILITY_CASES if utility else DIAGNOSTIC_CASES
         require(not args.only or set(args.only) <= set(cases), "selected cases do not match the spec's init program")
-        report["suite"] = "recovery" if recovery else "utility" if utility else "diagnostic"
+        report["suite"] = "recovery" if recovery else "display" if display else "utility" if utility else "diagnostic"
         package = verify_package(args.package, args.build, inputs)
         check_ranges(load_regions(info, artifacts) + [("FIT", FIT, package[0].stat().st_size)])
+        args.xzii = xzii_snapshot(args.xzii)
         framework = load_framework(args.xzii)
         shutil.copyfile(args.build / "manifest.json", out / "build-manifest.json")
         shutil.copyfile(args.package / "manifest.json", out / "package-manifest.json")
@@ -451,7 +473,7 @@ def run(args):
                       emulator=dict(checkout=str(EMU), commit=emulator["commit"], build_record_sha256=emulator["record_sha256"],
                                     launcher_sha256={str(p.relative_to(EMU)): sha256(p) for p in sorted((EMU / "src/xz_emu").glob("*.py"))}),
                       xzii_checkout=str(args.xzii),
-                      xzii_commit=subprocess.check_output(["git", "-C", str(args.xzii), "rev-parse", "HEAD"], text=True).strip(),
+                      xzii_commit=xzii_commit(args.xzii),
                       framework_sha256={str(Path(m.__file__).relative_to(args.xzii)): sha256(m.__file__) for m in framework.values()},
                       sources_sha256={str(p.relative_to(ROOT)): sha256(p) for p in sorted((ROOT / "xzboot").glob("*.py"))})
         services = XS.parents[2]

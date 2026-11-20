@@ -4,8 +4,8 @@ The current qualification and physical state are recorded in
 [arming-readiness.json](../reference/arming-readiness.json); complete emulator
 suites and exact source hashes are indexed by
 [validation.json](../reference/validation.json). Results apply to those bytes.
-The xzii implementation is on branch `recovery-kernel` in
-`../xzii/.claude/worktrees/xz-uboot-utility`.
+The recovery tools and deck cases come from xzii main; the suites read a pinned
+snapshot of it, recorded as `xzii_commit` in each report.
 
 ## Layout and persistence
 

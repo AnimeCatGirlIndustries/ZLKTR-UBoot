@@ -4,20 +4,20 @@ profile = "diagnostic"
 target = "emulator"
 kernel_release = "7.3.4"
 bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 dev emu rdinit=/bin/sh"
-provenance = "xzii recovery-kernel commit e62f536: full utility kernel/root with shared supervisor; Linux 7.3.4 and tracked board patches. Current input stamps and producer manifest retained beside the snapshot. diagnostic startup."
+provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): utility zImage and imx6q-xdj-xz-emu-diagnostic.dtb. Root recovery-root-a5dee9c27312 from xzii main (see its provenance.json): the shell needs no deck program, and the small root keeps a bad-block reserve in a 10 MiB kernel slot. bootargs copy the tree's own /chosen until the packager reads them from the tree. Diagnostic shell for the ROM/NAND/TFTP fault suite."
 
 [inputs.kernel]
-path = "../build/inputs/utility-5c83e02bc13c/zImage"
-sha256 = "1053896811807035b50263cb5d7836b85abdbaebb331c2c0bbf94aa1d6026ef2"
+path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/zImage"
+sha256 = "351e74632a618313543aef753661f5da46ffa9602f2b30b46fc9a809d2614903"
 
 [inputs.dtb]
-path = "../build/inputs/utility-5c83e02bc13c/imx6q-xdj-xz-emu.dtb"
-sha256 = "2b64f9f98c5fab00f22bddd715ebc1045feeb98e69a4b2fabfc1b627b476a54a"
+path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/imx6q-xdj-xz-emu-diagnostic.dtb"
+sha256 = "ed6dab17774d560b4e3e99f816658b99c8b85772999c6db4bfeafcf38ae2ca4a"
 
 [inputs.initrd]
-path = "../build/inputs/utility-5c83e02bc13c/initramfs.cpio.gz"
-sha256 = "5c83e02bc13cc4f54b75389716c6f1397a583eb9fedc21e0478e369a751660c9"
+path = "../build/inputs/recovery-root-a5dee9c27312/initramfs.cpio.gz"
+sha256 = "a5dee9c273123d582349fdb4aec1b07989e369a2735b2bfcdeede69010952f26"
 
 [inputs.system_map]
-path = "../build/inputs/utility-5c83e02bc13c/System.map"
-sha256 = "00838015530b48e436f5371c6e57f2af6e4acee858684a42e4995881d6de74d7"
+path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/System.map"
+sha256 = "1b78274767adbbafa3b8b847e8be507480d15ec8513050482d1fdb8a426ebe13"

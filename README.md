@@ -21,8 +21,10 @@ the editable sibling `xzii-services` dependency, which owns packaging contracts.
 GNU make is an internal U-Boot dependency, not another project workflow.
 Tests start every machine through the emulator project's `xz-emu boot` (sibling
 `xz-emu`, or `XZ_EMU`), which must have a QEMU build; the validation report records
-its commit and build record. `--xzii PATH` still supplies the NAND codec, the
-recovery tools and the deck acceptance cases until those move. Capture defaults
+its commit and build record. `--xzii PATH` supplies xzii's NAND packer, recovery
+tools and deck acceptance cases: a checkout, or for suites a pinned snapshot
+(`git archive` of xzii's images, tools and tests plus a `.xzii-commit` file), so a
+moving checkout cannot change a running suite. The BCH codec comes from xz-emu. Capture defaults
 stay in the sibling xzii/unit directory.
 
 | Home | Purpose |
