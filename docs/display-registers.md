@@ -21,7 +21,7 @@ Order in xz_display_init (display.c:116):
 3. :123-127 GPIO5_IO19 requested, output low (GPIO5 DR bit 19 = 0, GDIR bit 19 = 1).
 4. :130 CCGR4 |= PWM1 gate. :132 pwm_disable (PWMCR EN clear).
 5. :133-136 pwm_init/pwm_config (drivers/pwm/pwm-imx.c): PWMCR = 0x01c20001 once enabled
-   (CLKSRC ipg_high, DOZEEN|WAITEN|DBGEN), PWMPR 1318 (20 us at 66 MHz), PWMSAR 845 (level 159/248).
+   (CLKSRC ipg_high, DOZEEN|WAITEN|DBGEN), PWMPR 1318 (20 us at 66 MHz), PWMSAR 846 (level 159/248: 1320 x 12822 ns / 20000 ns, truncated; Linux writes the same).
 6. xz_display_clocks :72-104:
    - :82 ANADIG PLL_VIDEO_CLR = ENABLE|POWERDOWN|BYPASS|DIV_SELECT|POST_DIV_SELECT
    - :85 PLL_VIDEO_SET = DIV_SELECT 35; :86 NUM = 0; :87 DENOM = 1; :88 PMU_MISC2 clear [31:30]
