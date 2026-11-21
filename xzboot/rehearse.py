@@ -1,9 +1,11 @@
 """Captured ROM -> NAND U-Boot -> one FIT, delivered by NAND or real TFTP."""
 import filecmp
+import hashlib
 import json
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import traceback
 import zlib
@@ -95,6 +97,28 @@ def ipu_model(qmp):
         return None
 
 
+def pwm_model(qmp):
+    """xz-emu's PWM1 state, or None for a machine without the PWM model. Recorded only."""
+    try:
+        return {name: qmp.cmd("qom-get", path="/machine/pwm1", property=name)
+                for name in ("enabled", "period", "sample", "duty-permille", "count-samples",
+                             "count-soft-resets", "count-no-register")}
+    except Exception:
+        return None
+
+
+def magenta_picture(qmp):
+    """xz-emu's scan-out of IPU1 channel 23: B's frame must be 800x480 solid magenta."""
+    with tempfile.TemporaryDirectory(dir="/tmp") as scratch:
+        dump = Path(scratch) / "ipu1.ppm"
+        qmp.cmd("screendump", filename=str(dump), device="ipu1")
+        data = dump.read_bytes()
+    head, _, pixels = data.partition(b"\n255\n")
+    require(head.split() == [b"P6", b"800", b"480"] and pixels == b"\xff\x00\xff" * (800 * 480),
+            f"IPU1 picture is not B's magenta frame: header {head[:20]!r}, first pixels {pixels[:9].hex()}")
+    return dict(width=800, height=480, rgb="ff00ff", sha256=hashlib.sha256(data).hexdigest())
+
+
 def inspect_board(console, qmp):
     boot = console.data.decode(errors="replace")
     require("U-Boot 2026.10-xdj-xz-dev" in boot and "Board: Pioneer DJ XDJ-XZ" in boot, "modern board banner missing")
@@ -109,6 +133,7 @@ def inspect_board(console, qmp):
         time.sleep(1)  # frames count by guest time, also while B polls at its prompt
         ipu["count-frames-1s-later"] = ipu_model(qmp)["count-frames"]
         require(ipu["count-frames-1s-later"] > ipu["count-frames"], f"IPU frames do not advance under B: {ipu}")
+        ipu["picture"] = magenta_picture(qmp)
     else:
         require(DARK in boot, "missing IPU did not fail safely")
     # B's stock hub set-up reached the modelled RTL8309M: Ext0 forced to RMII 100/full, link up.
@@ -138,6 +163,7 @@ def inspect_board(console, qmp):
                               ("ecc strength", 8, "bits"), ("ecc step size", 512, "b")):
         require(re.search(name + r"\s+" + str(value) + " " + unit, geometry), f"wrong NAND {name}")
     return dict(registers=regs, framebuffer=int(fb[1], 16), relocation=int(reloc[1], 16), lit=lit, ipu=ipu,
+                pwm=pwm_model(qmp),
                 scanout_tested=lit, picture_tested=False)
 
 
@@ -454,9 +480,12 @@ def run(args):
         recovery = inputs["profile"] == "recovery"
         utility = inputs["profile"] == "utility"
         display = utility and display_tree(inputs["artifacts"]["dtb"]["path"])
-        cases = RECOVERY_CASES if recovery else DISPLAY_CASES if display else UTILITY_CASES if utility else DIAGNOSTIC_CASES
+        # Every utility emulator tree now keeps the display path on (the machine has no
+        # virtio display): its suite is the utility cases and the display handover.
+        require(not utility or display, "utility suite needs a tree with the display path on (IPU1 enabled)")
+        cases = RECOVERY_CASES if recovery else UTILITY_CASES + DISPLAY_CASES if utility else DIAGNOSTIC_CASES
         require(not args.only or set(args.only) <= set(cases), "selected cases do not match the spec's init program")
-        report["suite"] = "recovery" if recovery else "display" if display else "utility" if utility else "diagnostic"
+        report["suite"] = "recovery" if recovery else "utility" if utility else "diagnostic"
         package = verify_package(args.package, args.build, inputs)
         check_ranges(load_regions(info, artifacts) + [("FIT", FIT, package[0].stat().st_size)])
         args.xzii = xzii_snapshot(args.xzii)

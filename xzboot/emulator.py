@@ -100,12 +100,14 @@ def xzii_commit(xzii):
 
 
 RECOVERY_TOOLS = ("app/sbin/mtd-block-write", "app/sbin/recovery-reboot")
+FIXTURES = ("emu/stick.img",)  # the shared USB stick the utility-recovery case detaches
 
 
 def xzii_snapshot(xzii):
     """A suite's pinned copy of an xzii checkout: its tracked tree at HEAD plus the recovery
-    tools of its current app build, under this checkout's .tmp. A moving checkout cannot then
-    change a running suite. The checkout must be clean and its app build current."""
+    tools of its app build when that build is current (only the installer cases need them),
+    under this checkout's .tmp. A moving checkout cannot then change a running suite. The
+    checkout must be clean."""
     xzii = Path(xzii)
     if (xzii / ".xzii-commit").is_file():
         return xzii  # already a snapshot
@@ -117,19 +119,24 @@ def xzii_snapshot(xzii):
     stamps = importlib.import_module("tools.build.stamps")
     sys.path.remove(str(xzii))
     unfit = stamps.unfit(stamps.status(xzii, xzii / "build"), ["app"])
-    require(not unfit, f"xzii app build is not current: {unfit[0]['why'] if unfit else ''}")
     target = ROOT / ".tmp" / f"xzii-{commit[:12]}"
     if not (target / ".xzii-commit").is_file():
         stage = Path(tempfile.mkdtemp(prefix="xzii-stage.", dir=ROOT / ".tmp"))
         archive = subprocess.run(["git", "-C", str(xzii), "archive", commit], check=True, capture_output=True).stdout
         subprocess.run(["tar", "-x", "-C", str(stage)], input=archive, check=True)
         tools = {}
-        for name in RECOVERY_TOOLS:
+        for name in RECOVERY_TOOLS if not unfit else ():
             (stage / "build" / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(xzii / "build" / name, stage / "build" / name)
             os.chmod(stage / "build" / name, 0o755)
             tools[name] = sha256(stage / "build" / name)
-        (stage / ".xzii-app.json").write_text(json.dumps(dict(commit=commit, tools=tools), indent=2) + "\n")
+        fixtures = {}
+        for name in FIXTURES:
+            (stage / "build" / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(xzii / "build" / name, stage / "build" / name)
+            fixtures[name] = sha256(stage / "build" / name)
+        (stage / ".xzii-app.json").write_text(json.dumps(dict(commit=commit, tools=tools, fixtures=fixtures,
+                                                             app_build=unfit[0]["why"] if unfit else "current"), indent=2) + "\n")
         (stage / ".xzii-commit").write_text(commit + "\n")
         shutil.rmtree(target, ignore_errors=True)
         stage.rename(target)
@@ -139,9 +146,12 @@ def xzii_snapshot(xzii):
 def display_tree(dtb):
     """True for a tree that keeps the display path on (IPU1 enabled), such as the kernel
     project's emulator display tree. Other trees carry a disabled /chosen/framebuffer too."""
-    status = subprocess.run(["fdtget", str(dtb), "/soc/ipu@2400000", "status"], capture_output=True, text=True)
-    require(status.returncode == 0, f"cannot read IPU1 status from {dtb}: {status.stderr.strip()}")
-    return status.stdout.strip() == "okay"
+    node = subprocess.run(["fdtget", "-p", str(dtb), "/soc/ipu@2400000"], capture_output=True, text=True)
+    require(node.returncode == 0, f"no IPU1 node in {dtb}: {node.stderr.strip()}")
+    if "status" not in node.stdout.split():
+        return True  # a node without status is enabled
+    status = subprocess.run(["fdtget", str(dtb), "/soc/ipu@2400000", "status"], capture_output=True, text=True, check=True)
+    return status.stdout.strip() in ("okay", "ok")
 
 
 def load_framework(xzii):
@@ -303,7 +313,7 @@ COUNTERS = ("bch-stat-pages-decoded", "bch-stat-pages-encoded", "bch-stat-blocks
 
 
 @contextmanager
-def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True, virtio_display=True):
+def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True):
     """A new CPU/RAM instance from the ROM reset vector, started by xz-emu; never restore VM state."""
     directory.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="xzb.", dir="/tmp"))  # Unix socket paths are short
@@ -318,8 +328,6 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
             argv += ["--tftp", str(tftp), "--bootfile", DHCP_BOOT_FILE]
             if utility_port is not None:
                 argv += ["--ssh-port", str(utility_port), "--deck"]
-                if not virtio_display:  # the guest's one KMS card is imx-drm's
-                    argv += ["--no-virtio-display"]
         else:
             require(utility_port is None, "utility acceptance needs its TFTP backend")
         (directory / "argv.json").write_text(json.dumps(argv, indent=2) + "\n")

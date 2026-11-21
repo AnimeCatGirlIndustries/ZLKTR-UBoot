@@ -19,9 +19,8 @@ uv run xzboot test
 |---|---|
 | `recovery-hardware.toml`, `recovery-emulator.toml` | Minimal Linux 7.3.4 recovery kernel/root: supervisor, DHCP, key-only SSH, raw MTD, kexec and debugging; no deck, graphics/audio, USB storage or UBI |
 | `recovery-legacy-hardware.toml`, `recovery-legacy-emulator.toml` | The kernel project's recovery-stock variant (ATAGs, appended tree) with the recovery root, in the explicit stock-U-Boot multi-image envelope; the emulator one is the installer test's stock-A bootstrap |
-| `utility-hardware.toml`, `utility-emulator.toml` | Full deck application and supervisor, with development tools |
+| `utility-hardware.toml`, `utility-emulator.toml` | Full deck application and supervisor, with development tools; the emulator tree keeps the display path on for the display handover |
 | `hardware.toml`, `emulator.toml` | Utility kernel with the kernel project's diagnostic trees (`rdinit=/bin/sh`) for ROM/NAND fault tests |
-| `display-emulator.toml` | Utility kernel with the emulator display tree (IPU1, LDB, panel, /chosen/framebuffer) for the display handover suite |
 
 Each spec pins standalone zImage, target DTB, initramfs and matching System.map by
 SHA-256. Kernel and tree come from the kernel project's store by key (the key xzii's

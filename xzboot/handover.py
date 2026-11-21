@@ -1,9 +1,9 @@
 """Display handover on xz-emu: B's lit frame through Linux's simpledrm to imx-drm's takeover.
 
 The package is a utility FIT whose tree keeps the display path on (the kernel
-project's imx6q-xdj-xz-emu-display.dtb). The machine starts without the virtio
-display, so the program's own first mode set lands on imx-drm and is the takeover,
-as on a deck. Expected strings are the kernel's (clk-imx6q.c, ipu-common.c).
+project's emulator tree, which keeps the display path on). The machine has no
+virtio display, so the program's own first mode set lands on imx-drm and is the
+takeover, as on a deck. Expected strings are the kernel's (clk-imx6q.c, ipu-common.c).
 """
 import json
 import re
@@ -40,7 +40,7 @@ def ordered(text, *needles):
 
 
 def run_case(framework, args, info, package, out, case):
-    from .rehearse import inspect_board, ipu_model, readback, rom_start, transfer
+    from .rehearse import inspect_board, ipu_model, pwm_model, readback, rom_start, transfer
     directory = out / case; directory.mkdir()
     run = RunDir()
     nand, baseline = run.path / "nand.img", run.path / "baseline.img"
@@ -51,9 +51,7 @@ def run_case(framework, args, info, package, out, case):
         result["nand_before_sha256"] = sha256(nand)
         tftp = run.path / "tftp"; tftp.mkdir(); tftp_put(tftp, "boot.itb", package[0])
         port = free_port()
-        with guest(framework, args, nand, directory / "boot-1", tftp, port, virtio_display=False) as (console, qmp, void):
-            require(json.loads((void.parent / "machine.json").read_text()).get("virtio_display") is False,
-                    "machine started with the virtio display")
+        with guest(framework, args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
             rom_start(console, void, args.seconds)
             board = result["display"] = inspect_board(console, qmp)
             require(board["lit"], "display case needs xz-emu's IPU model")
@@ -76,6 +74,8 @@ def run_case(framework, args, info, package, out, case):
             result["checks"].append("B lit -> node filled and reserved -> clock kept -> simpledrm on B's frame -> "
                                     "IPU kept at probe -> taken over at the program's mode set -> ready")
             after = result["ipu_after_takeover"] = ipu_model(qmp)
+            result["pwm_after_takeover"] = pwm_model(qmp)  # recorded: B's level kept through Linux's backlight probe
+            result["backlight_log"] = [l for l in linux.decode(errors="replace").splitlines() if "backlight" in l.lower()]
             # One reset and one memory reset since B: the takeover's, none at probe.
             require(after["count-resets"] == before["count-resets"] + 1 and
                     after["count-mem-resets"] == before["count-mem-resets"] + 1,

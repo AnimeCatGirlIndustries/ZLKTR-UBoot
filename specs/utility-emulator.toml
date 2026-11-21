@@ -4,20 +4,20 @@ profile = "utility"
 target = "emulator"
 kernel_release = "7.3.4"
 bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 dev emu rdinit=/init"
-provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): utility zImage and imx6q-xdj-xz-emu.dtb. Root utility-root-bcf4014f529b from xzii main (see its provenance.json). bootargs copy the tree's own /chosen until the packager reads them from the tree. Utility startup suite."
+provenance = "xz-linux kernel store key b8c59330478a (xz-linux 6cc9b2b522fb): utility zImage and imx6q-xdj-xz-emu.dtb, the emulator tree with IPU1, LDB, panel and /chosen/framebuffer on (the machine has no virtio display). Root utility-root-8b9bc8893ebe from xzii main 99ddc991 (see its provenance.json). bootargs copy the tree's own /chosen until the packager reads them from the tree. Utility startup and display handover suite."
 
 [inputs.kernel]
-path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/zImage"
-sha256 = "351e74632a618313543aef753661f5da46ffa9602f2b30b46fc9a809d2614903"
+path = "/Volumes/PMD/build/kernel/b8c59330478a072f2c0c7f34e9a0f37c5d5d12b41771e5a210cf5969b5ab1418/utility/zImage"
+sha256 = "0fe24f56856817d7ec9055e902290662528bb618f8c661aba8881a5bdaeabbeb"
 
 [inputs.dtb]
-path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/imx6q-xdj-xz-emu.dtb"
-sha256 = "23119e2d8a4427136c65b6ed9b8c41621f01eb7c7a63ebdfd0b5cacc3f4ee17f"
+path = "/Volumes/PMD/build/kernel/b8c59330478a072f2c0c7f34e9a0f37c5d5d12b41771e5a210cf5969b5ab1418/utility/imx6q-xdj-xz-emu.dtb"
+sha256 = "84fa2b572f263e4556a1a66557db449c8e68514dbc082ff573930928f613b67c"
 
 [inputs.initrd]
-path = "../build/inputs/utility-root-bcf4014f529b/initramfs.cpio.gz"
-sha256 = "bcf4014f529b627992277e64a59604a5d52aa0f2d7d84daa6148764677a7e9c1"
+path = "../build/inputs/utility-root-8b9bc8893ebe/initramfs.cpio.gz"
+sha256 = "8b9bc8893ebe8ff275d95e06c7e7baa052169128e1566a54156cc40a559d8d2d"
 
 [inputs.system_map]
-path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/System.map"
-sha256 = "1b78274767adbbafa3b8b847e8be507480d15ec8513050482d1fdb8a426ebe13"
+path = "/Volumes/PMD/build/kernel/b8c59330478a072f2c0c7f34e9a0f37c5d5d12b41771e5a210cf5969b5ab1418/utility/System.map"
+sha256 = "f7db0778fd74205821c6a4b7555773e534562fb4ed2243eadd596146240c2457"
