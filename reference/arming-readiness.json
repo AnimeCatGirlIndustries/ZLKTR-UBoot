@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "at": "2026-11-20T15:30:00+00:00",
+  "at": "2026-11-21T03:00:00+00:00",
   "status": "handover-B-display-held-into-Linux",
   "scope": "Loader B requests its own xdj/boot.itb and booted the recovery FIT; A's xdj/boot.img keeps legacy recovery.",
   "authorization": {
@@ -80,10 +80,12 @@
     "emulator": "xz-emu 243cc9e (QEMU c2eb6b45: critical timers), no virtio display; the utility suite includes the display handover and B magenta screendump",
     "inputs": "kernels by store key: utility/diagnostic af718bc9 (utility suite b8c59330 display-on tree), recovery af718bc9, hang 4b5f27ca; roots from xzii main; command lines from the trees; framework snapshot xzii 181cd7b1"
   },
-  "publication": "xs serve two selections (xs list); reference/tftp-publication.json predates them",
+  "publication": "xs serve two selections (xs list): xdj/boot.img for stock A, xdj/boot.itb for B; reference/tftp-publication.json is historical",
   "remaining_software_work": [
     "loader-faults: resume with a changed environment (services request)",
-    "NAND kernel slots: the utility FIT (10.40 MB) leaves under one erase block in a 10 MiB slot"
+    "DDR: B to report its calibration result (console and /bootstage); compare across boots and against stock A; sustained memory test",
+    "NAND kernel slots: the utility FIT (10.40 MB) leaves under one erase block in a 10 MiB slot; repartitioning is the owner's decision",
+    "B writes PWM sample 846 where 845 was expected (upstream pwm-imx rounding)"
   ],
   "physical_unknowns": [
     "DDR calibration margins and sustained memory",
@@ -165,9 +167,9 @@
     "xz_uboot_build_manifest_qualified": "6466dfd8abfb06fd1467aefbed2eb816388084f4fec397f319348709798089c6"
   },
   "physical_trial": {
-    "record": "unit/research/20261120-handover-sitting-3/trial.json",
-    "sha256": "5691a372dae47b9f467555d022fe1caf4e355c899c3c37149f9fe83be984fc65",
-    "status": "display-held-into-Linux-backlight-steady",
+    "record": "unit/research/20261121-b6466dfd8-a6b8afad/trial.json",
+    "sha256": "b2c512135ac70ea3eac4a0f324a997ae66ec77963ebb6ad9276c9c8ed539dd86",
+    "status": "display handed over; outputs opened by the program at ready",
     "transfer_loader": "modern B (by name)",
     "linux_entry_verified": true
   },
@@ -295,6 +297,26 @@
       "record": "unit/research/20261120-handover-sitting-3/trial.json",
       "sha256": "5691a372dae47b9f467555d022fe1caf4e355c899c3c37149f9fe83be984fc65",
       "status": "display-held-into-Linux-backlight-steady"
+    },
+    {
+      "record": "unit/research/20261120-b6466dfd8-d02e8f4d/trial.json",
+      "sha256": "ce6116fec330f861012f1d68afa0673bec7fd7de6e72d2e1b5eb7da6f614d4e9",
+      "status": "B 6466dfd8 installed; d02e8f4d booted; outputs released at binding: loud pop"
+    },
+    {
+      "record": "unit/research/20261121-b6466dfd8-b8c59330/trial.json",
+      "sha256": "1acad0af24a557178ec6c9df317f3b591e76119f7b34cac7c36b34a1ec75e327",
+      "status": "10 s release: clean"
+    },
+    {
+      "record": "unit/research/20261121-b6466dfd8-ef19b343/trial.json",
+      "sha256": "84974bd9ce701301a2324458cc23697578307f181e0cc728fcf3a721ccbc46dc",
+      "status": "2 s release: loud pop; mute test clean with no stream"
+    },
+    {
+      "record": "unit/research/20261121-b6466dfd8-a6b8afad/trial.json",
+      "sha256": "b2c512135ac70ea3eac4a0f324a997ae66ec77963ebb6ad9276c9c8ed539dd86",
+      "status": "outputs opened at deck ready (main f3f5e150): mild click at about 5 s"
     }
   ],
   "boot_environment_after_first_trial": {

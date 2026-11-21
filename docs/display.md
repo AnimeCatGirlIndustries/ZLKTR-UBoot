@@ -106,16 +106,17 @@ requests. Isolated functions from the actual driver sources are
 also compiled to check live-clock PWM arithmetic, the scanout buffer address and
 software-reset timeout. These are host tests, not a panel emulator.
 
-xz-emu (7ce377d and later) models IPU1's registers, IOMUXC GPR2/GPR3 and the
-IPU and memory resets, and reports scan-out over QMP (/machine/ipu1). It has no
-picture or PWM1 model yet. The rehearsal lets the machine decide. With the IPU
-model, every B prompt must log the lit line, drive GPIO5_IO19 high, and leave
-IPU1 scanning channel 23 (conf 0x660, cha-en bit 23); each case records the IPU
-state as `display.ipu`, with `scanout_tested` true and `picture_tested` false.
+B's complete IPU/LDB/PWM register sequence, with what it waits on and what it hands Linux, is in [display registers](display-registers.md). xz-emu models IPU1 (registers, resets, scan-out of channel 23 as the QEMU
+display "ipu1"), IOMUXC GPR2/GPR3 and PWM1, and has no virtio display. The
+rehearsal lets the machine decide. With the IPU model, every B prompt must log the
+lit line, drive GPIO5_IO19 high, leave IPU1 scanning channel 23 (conf 0x660,
+cha-en bit 23) with frames advancing, and give an 800x480 all-magenta screendump
+of ipu1; each case records the IPU and PWM1 state (`display.ipu`, `display.pwm`).
 Without the model, B must fail closed with GPIO5_IO19 low. The CCM values and
-framebuffer/RAM bounds are checked either way. NAND and TFTP FIT handoffs must
-still reach a working four-CPU shell. The emulator kernel trees have no
-/chosen/framebuffer node, so B reports no simple-framebuffer handover there.
+framebuffer/RAM bounds are checked either way. The utility suite's emulator tree
+keeps the display path on, so B fills /chosen/framebuffer and the display case
+follows the frame through simpledrm to imx-drm's takeover; the diagnostic and
+recovery emulator trees have no framebuffer node and B reports no handover.
 
 Read-only research on 2026-11-18 found the running Linux DRM mode and clock tree
 consistent with 800×480, totals 928×525 and 30 MHz. The captured PWM1 parent was
