@@ -84,8 +84,7 @@
   "remaining_software_work": [
     "loader-faults: resume with a changed environment (services request)",
     "DDR: B to report its calibration result (console and /bootstage); compare across boots and against stock A; sustained memory test",
-    "NAND kernel slots: the utility FIT (10.40 MB) leaves under one erase block in a 10 MiB slot; repartitioning is the owner's decision",
-    "B writes PWM sample 846 where 845 was expected (upstream pwm-imx rounding)"
+    "NAND kernel slots: the utility FIT (10.40 MB) leaves under one erase block in a 10 MiB slot; repartitioning is the owner's decision"
   ],
   "physical_unknowns": [
     "DDR calibration margins and sustained memory",
