@@ -72,19 +72,17 @@
     "current_full_suites_complete": true,
     "build_manifest_sha256": "6466dfd8abfb06fd1467aefbed2eb816388084f4fec397f319348709798089c6",
     "suites": {
-      "display": "build/test/20261120-165353/result.json",
-      "diagnostic": "build/test/20261120-165432/result.json",
-      "recovery": "build/test/20261120-170301/result.json",
-      "utility": "build/test/20261120-174223/result.json"
+      "diagnostic": "build/test/20261120-211222/result.json",
+      "recovery": "build/test/20261120-212752/result.json",
+      "utility": "build/test/20261120-215655/result.json"
     },
     "note": "The recovery suite includes loader-install and the nine loader-cut interruption cases; validation.json holds the case lists and source hashes.",
-    "emulator": "xz-emu 490b6b6 (QEMU 13ef0c4e): IPU1 model, frames by guest time, --no-virtio-display for the display suite",
-    "inputs": "kernel store key af718bc9b3ab (xzii kernel.lock); roots from xzii main 051f3de6 (utility bcf4014f529b, recovery a5dee9c27312); framework snapshot of xzii 051f3de6"
+    "emulator": "xz-emu 243cc9e (QEMU c2eb6b45: critical timers), no virtio display; the utility suite includes the display handover and B magenta screendump",
+    "inputs": "kernels by store key: utility/diagnostic af718bc9 (utility suite b8c59330 display-on tree), recovery af718bc9, hang 4b5f27ca; roots from xzii main; command lines from the trees; framework snapshot xzii 181cd7b1"
   },
   "publication": "xs serve two selections (xs list); reference/tftp-publication.json predates them",
   "remaining_software_work": [
     "loader-faults: resume with a changed environment (services request)",
-    "bootargs from the tree (services bootargs-from-tree), with the hang case on key 4b5f27ca recovery diagnostic tree",
     "NAND kernel slots: the utility FIT (10.40 MB) leaves under one erase block in a 10 MiB slot"
   ],
   "physical_unknowns": [
@@ -190,10 +188,10 @@
     "read_only_verification": "unit/research/20261119-commit-verification/verification.json"
   },
   "last_operation": {
-    "command": "xs bootloader restart unit/loader-update-handover",
+    "command": "xs bootloader restart unit/loader-update-6466dfd8",
     "executed": true,
-    "effect": "Secondary restart; B fetched xdj/boot.itb (utility-handover-31876075) and handed its running frame to Linux; backlight steady at 159.",
-    "record": "unit/research/20261120-handover-sitting-3/trial.json"
+    "effect": "Warm restart into B; utility-a6b8afad-183fea8d80d0 (xzii main f3f5e150) by TFTP; outputs opened at deck ready",
+    "record": "unit/research/20261121-b6466dfd8-a6b8afad/trial.json"
   },
   "recovery_pair": {
     "fit": {
