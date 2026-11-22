@@ -30,6 +30,14 @@ Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
   This does not authorize unrelated flash writes or power cycles. Local tests
   must qualify the actual delivery path before physical use. NAND writes persist
   immediately; arming must be distinguished from executing a restart.
+- 2026-11-22, the owner ("yes to all 3"): in order, each verified before the next,
+  through the emulator-qualified declared-bytes writer (xs main 65a3c8e) with
+  packages bound to a fresh capture: (1) reinstall loader B (copy 2) with the
+  current build; (2) write kernel slot B (kernel_b) with the recovery FIT
+  recovery-7.3.4-fit-4a53a99f715f; (3) write modern U-Boot into loader copy 1
+  (loader A), FCBs redirected to copy 2 during the write. Stock A's bytes and the
+  stock kernel_b stay captured for restore. Kernel slot A, the environment and
+  all other regions remain preserved. Each restart still needs the owner's word.
 - Start machines only through the emulator project's command (`xz-emu boot`, in
   ../xz-emu), which takes the shared emulator lease; honor lease refusals. Do not
   edit sibling checkouts or duplicate their device models. The board tree's source

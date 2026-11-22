@@ -1,11 +1,10 @@
 # Kernel slots and loader copies: switch-over plan
 
-Status (2026-11-21): B's slot reader and policy, the slot package and xs's writer
-(services 9031c65) pass their targeted emulator cases, including `kernel-faults`.
-The full three-suite campaign and every unit step are still to come.
-**No NAND write is authorized by this document.** AGENTS.md
-still requires preserving loader A and both kernel slots. Each write step below
-names the authorization it needs. The constraints it builds on are in
+Status: **done on the unit 2026-11-22** (the owner: "yes to all 3"; recorded in
+AGENTS.md). Each step was verified before the next; see "Done on the unit" below.
+Emulator qualification: all three suites, services 84fa921 (merged as 65a3c8e).
+Any further write (a restore, another slot or copy) still needs the owner's word. The
+constraints it builds on are in
 [nand-strategy.md](nand-strategy.md#kernel-and-root-payload).
 
 Scope (the owner, 2026-11-21): both kernel slots and both loader copies can be
@@ -116,36 +115,49 @@ blocks; an injected erase/program failure; then a resume and a restore. Cases
 hold loader A, the boot region, the environment and kernel_a byte-identical
 throughout.
 
-## Step 2: on the unit
+## Done on the unit (2026-11-22)
 
-Each step needs the owner's approval; NAND writes persist at once.
-1. `xs bootloader capture` (boot, env, kernel_a, kernel_b); compare kernel_a/b with the 2026-11-19 baseline, then build both slot packages against it.
-2. Install the new B (current authorization; restart approved separately).
-3. `xs kernel install b recovery-…` (**new authorization: write kernel_b only**).
-4. `xs select --clear xdj/boot.itb`, then arm and restart into B. Expect "started by
-   nand-b" and the recovery FIT's image id. Then a utility TFTP boot to confirm
-   TFTP still takes priority.
-5. Power-cycle check: A boots stock exactly as before (slot A untouched).
+Through xs main 65a3c8e's declared-bytes writer, each package bound to a fresh
+`xs bootloader capture` (unit/research/20261122-switchover-capture-{1,2,3}):
 
-Proposed AGENTS.md amendment, for the owner's wording/approval:
-> The user authorizes writing kernel slot B (mtd4, 0xf00000, 10 MiB) through
-> the emulator-qualified `xs kernel install`, with its captured stock contents
-> kept for restore. Loader A, kernel slot A, the environment and all other
-> regions remain preserved.
+1. **Loader B (copy 2)** = build 386283b6 (`unit/loader-copy2-386283b6`, 8 steps;
+   boot region 9476b7d7 → 2da3a2c4). Warm secondary restart: B booted
+   recovery-7.3.4-fit-4a53a99f715f by TFTP.
+2. **Kernel slot B** = recovery-7.3.4-fit-4a53a99f715f (`unit/slot-b-4a53a99f715f`,
+   34 blocks; kernel_b daf9f665 → ed33a047). One attempt refused first: raw reads of
+   the stock copy's marginal cells varied between the plan's read and the
+   write's, so the "unchanged since preflight" check failed with nothing written.
+   The retry completed. With xdj/boot.itb cleared, B booted it from NAND
+   (`xzii.source=nand-b`).
+3. **Loader A (copy 1)** = the same build 386283b6 (`unit/loader-copy1-386283b6`,
+   12 steps: FCBs redirected to copy 2, firmware, final FCBs; boot region
+   2da3a2c4 → b7ccefe2). A primary (normal) restart booted slot B with no TFTP
+   file; stock A would have fetched its legacy image. A cold power-on with the
+   network cable out booted slot-B recovery (the owner).
 
-## Step 3: replacing loader A (later; outline only)
+The environment (5e3f27a5) and kernel slot A (stock uImage, 17747c80) were
+unchanged after every write. The unit then returned to the utility image by TFTP.
 
-Prerequisites before any proposal:
-- B boots standalone from slot B on hardware, through power-loss-safe states.
-- **Recovery without A.** Today, a power cycle → stock A is the recovery
-  route. Once A is modern, the route becomes copy-2 header fallback (tested),
-  then body-copy fallback (open: the plugin enters the downloader on body
-  failure) and USB serial download (unmodeled in the emulator, untested on the
-  unit). Bring up an imx_usb/uuu route on the bench before A changes.
-- **The volatile selector inverts.** A modern A must decide between stock
-  behaviour and the network/slot policy without SRC_GPR10[30]. Two identical
-  copies mean the copy-2 fallback no longer offers a different loader.
-- **The writer reuses the B installer pattern** (copy 1 at 0x100000 plus the
-  FCB primary count), with the same cut/fail matrix at 0x100000 and the FCB pages.
-- The stock A bytes (sha256 `3ac541e6…`) stay in the capture for restore. The
-  restore itself must be qualified before A is overwritten.
+**What the loader hands a kernel now:** both copies are the same modern U-Boot,
+FIT-only (no legacy images, no ATAGs). bootm `#conf-xz` passes the FIT's tree
+in r2: /chosen/bootargs from the tree plus `xzii.source=tftp|nand-b|nand-a`,
+linux,initrd-start/end, /memory, local-mac-address on the ethernet0 alias's node,
+/bootstage, and the simple-framebuffer node completed when the panel is lit.
+WDOG1 runs for 60 s from the jump. Primary and secondary entry differ only in
+failure handling (primary stops at the console).
+
+**Restoring stock:** stock A's bytes are in capture-1 and capture-3 (boot.raw)
+and in the 2026-11-19 baseline. The stock kernel_b is in capture-1
+(kernel_b.raw, daf9f665) and in the 2026-11-19 mtd4.raw. Put back with `xzboot
+boot-package --copy 1 --restore <capture>/boot.raw` and `xzboot slot-package
+--slot b --restore <capture>/kernel_b.raw`, bound to a fresh capture and written
+by `xs bootloader|kernel restore`, each on the owner's word. With stock A restored,
+power-on reaches stock again; its recovery route needs a legacy image that xzii
+no longer builds (the store's recovery-stock key af718bc9 remains).
+
+## Open (not blocking)
+
+- USB serial download (imx_usb/uuu) as a last-resort route is unmodeled and
+  untested; with both copies modern, recovery is TFTP, then slot B.
+- Kernel slot A still holds the stock uImage, which nothing boots. It could hold
+  a second FIT.
