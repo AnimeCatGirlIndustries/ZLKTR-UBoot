@@ -32,7 +32,7 @@ Power-on clears selection but cannot undo an installation.
 | Enter recovery | services `xs load`: FIT extraction, hashed RAM staging, kexec, changed boot ID and exact image identity; optional legacy packaging serves our recovery kernel through stock TFTP |
 | Release disconnected media | `xs load --stop-deck`: require no block devices, freeze/kill application cgroup, normal unmount; keep PID1, SSH and watchdog alive |
 | Capture | `xs bootloader capture`: complete boot and environment, twice, in mainline GPMI data/OOB layout |
-| Package | `xzboot loader-package`: validate ROM/plugin build, BCH encode with xzii's codec, then `xs package` for FCB/raw conversion and an exact before/after manifest |
+| Package | `xzboot boot-package --copy 2`: validate the ROM/plugin build, BCH-encode it with the machine's codec, update the FCB counts and write the exact before/after/steps manifest (xzboot owns the NAND format; xs checks and writes it) |
 | Install | `xs bootloader install`: all blocks staged/hashed before erasure; B first, then FCB 3/2/1/0; raw readback after each block and final whole-region comparison |
 | Arm | `xs bootloader arm`: verify installed bytes and tool hashes; stage a restart script in RAM. Selector is still unchanged |
 | Warm entry | `xs bootloader restart`: recovery RESTART2 `secondary`; standard syscon-reboot-mode masks GPR10[30]; Linux's internal watchdog reset enters ROM |

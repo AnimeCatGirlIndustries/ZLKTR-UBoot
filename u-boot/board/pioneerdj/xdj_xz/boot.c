@@ -3,6 +3,7 @@
  * DHCP supplies addresses and the server; B asks for its own file name.
  * No saved commands are imported.
  */
+#include <command.h>
 #include <dm.h>
 #include <env.h>
 #include <wdt.h>
@@ -18,6 +19,7 @@
 #include "stage.h"
 
 bool xz_display_active(void);
+bool xz_entered_secondary(void);
 
 #define XZ_ENV_START 0x400000
 #define XZ_ENV_SIZE  0x100000
@@ -58,12 +60,36 @@ static int xz_identity_mac(const u8 *data, u8 *mac)
 	return is_valid_ethaddr(mac) ? 0 : -EINVAL;
 }
 
+/* Loader A's copy: the ROM reads its IVT 0x400 bytes into the copy's first page.
+ * The ROM sets the persistent-secondary bit when it falls back to copy 2 because
+ * copy 1's header is unusable, not only after a named warm selection. Resetting
+ * from such an entry would only fall back again, a loop. So restart the primary
+ * only when its header reads back intact.
+ */
+#define XZ_COPY1_START 0x100000
+#define XZ_IVT_OFFSET  0x400
+#define XZ_IVT_TAG     0x402000d1
+
+static bool xz_primary_startable(struct mtd_info *mtd, u8 *page)
+{
+	size_t done;
+	int ret;
+
+	if (mtd_block_isbad(mtd, XZ_COPY1_START))
+		return false;
+	ret = mtd_read(mtd, XZ_COPY1_START, mtd->writesize, &done, page);
+	if ((ret && !mtd_is_bitflip(ret)) || done != mtd->writesize)
+		return false;
+	return get_unaligned_le32(page + XZ_IVT_OFFSET) == XZ_IVT_TAG;
+}
+
 void xz_boot_policy_init(void)
 {
 	struct mtd_info *mtd = get_nand_dev_by_index(0);
 	u8 *block, mac[6];
 	size_t done;
 	loff_t off;
+	bool restart;
 	int ret;
 
 	if (!mtd || mtd->erasesize != XZ_ENV_BLOCK)
@@ -88,14 +114,101 @@ void xz_boot_policy_init(void)
 			"setenv tftptimeout 2000; setenv tftptimeoutcountmax 10; "
 			"setenv bootargs; setenv xz_source tftp; "
 			"if dhcp 18000000 " XZ_BOOT_FILE "; then bootm 18000000#conf-xz; fi; "
-			"echo XZ_NETWORK_BOOT_FAILED; reset");
-		puts("Boot: factory identity verified; DHCP/TFTP trial; failure restarts primary\n");
+			"echo XZ_NETWORK_BOOT_FAILED; setenv xz_source nand-b; "
+			"if xzslot b 18000000; then bootm 18000000#conf-xz; fi; "
+			"setenv xz_source nand-a; "
+			"if xzslot a 18000000; then bootm 18000000#conf-xz; fi; "
+			"echo XZ_SLOT_BOOT_FAILED; setenv xz_source; "
+			"if test $xz_entry = secondary; then reset; fi; "
+			"echo XZ_PRIMARY_STOPPED");
+		/* Entered as secondary with a startable primary (a named warm
+		 * selection), failure restarts the primary loader. Entered as primary
+		 * (a modern loader A), or by the ROM's fallback from a headerless
+		 * copy 1, failure stays here: restarting would only enter this same
+		 * image again.
+		 */
+		restart = xz_entered_secondary() && xz_primary_startable(mtd, block);
+		env_set("xz_entry", restart ? "secondary" : "primary");
+		printf("Boot: factory identity verified; DHCP/TFTP, then kernel slots B, A; failure %s\n",
+		       restart ? "restarts primary" :
+		       xz_entered_secondary() ? "stops at the console (primary header unusable)" : "stops at the console");
 		free(block);
 		return;
 	}
 	free(block);
 	puts("Boot: no valid factory identity; manual console\n");
 }
+
+/* Kernel slots (factory kernel_a and kernel_b, 10 MiB each). B owns them: it
+ * never runs stock A's NAND commands. The reader stays inside one slot: bad
+ * blocks are skipped within it and never borrowed from a neighbour. The first
+ * good page must hold a FIT (FDT) header whose totalsize fits the slot's good
+ * capacity; exactly that many bytes are read. bootm's hash checks are the
+ * integrity test; uncorrectable ECC fails the read.
+ */
+#define XZ_SLOT_A_START 0x500000
+#define XZ_SLOT_B_START 0xf00000
+#define XZ_SLOT_SIZE    0xa00000
+#define XZ_SLOT_MIN     0x1000
+
+static int xz_slot_read(loff_t start, ulong addr)
+{
+	struct mtd_info *mtd = get_nand_dev_by_index(0);
+	u8 *dest = (u8 *)addr;
+	loff_t off, end = start + XZ_SLOT_SIZE;
+	size_t total = 0, used = 0, capacity = 0, count, done;
+	int ret;
+
+	if (!mtd || mtd->erasesize != XZ_ENV_BLOCK)
+		return -ENODEV;
+	for (off = start; off < end; off += mtd->erasesize)
+		if (!mtd_block_isbad(mtd, off))
+			capacity += mtd->erasesize;
+	for (off = start; off < end && (!total || used < total); off += mtd->erasesize) {
+		if (mtd_block_isbad(mtd, off))
+			continue;
+		if (!total) {
+			ret = mtd_read(mtd, off, mtd->writesize, &done, dest);
+			if ((ret && !mtd_is_bitflip(ret)) || done != mtd->writesize)
+				return -EIO;
+			if (fdt_magic(dest) != FDT_MAGIC)
+				return -ENOENT;
+			total = fdt_totalsize(dest);
+			if (total < XZ_SLOT_MIN || total > capacity)
+				return -EFBIG;
+		}
+		count = min_t(size_t, mtd->erasesize, total - used);
+		ret = mtd_read(mtd, off, count, &done, dest + used);
+		if ((ret && !mtd_is_bitflip(ret)) || done != count)
+			return -EIO;
+		used += count;
+	}
+	if (!total)
+		return -ENOENT;
+	return used == total ? (int)total : -EIO;
+}
+
+static int do_xzslot(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
+{
+	loff_t start;
+	ulong addr;
+	int ret;
+
+	if (argc != 3 || strlen(argv[1]) != 1 || (argv[1][0] != 'a' && argv[1][0] != 'b'))
+		return CMD_RET_USAGE;
+	start = argv[1][0] == 'a' ? XZ_SLOT_A_START : XZ_SLOT_B_START;
+	addr = hextoul(argv[2], NULL);
+	ret = xz_slot_read(start, addr);
+	if (ret < 0) {
+		printf("Slot %c: no bootable FIT (%d)\n", argv[1][0] - 32, ret);
+		return CMD_RET_FAILURE;
+	}
+	printf("Slot %c: FIT of %d bytes read from kernel_%c\n", argv[1][0] - 32, ret, argv[1][0]);
+	return CMD_RET_SUCCESS;
+}
+
+U_BOOT_CMD(xzslot, 3, 0, do_xzslot, "read the FIT in a kernel slot",
+	   "a|b addr - bounded read of kernel_a (0x500000) or kernel_b (0xf00000), 10 MiB each, to addr");
 
 int ft_board_setup(void *blob, struct bd_info *bd)
 {
@@ -115,14 +228,14 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 		if (ret)
 			printf("Display: no simple-framebuffer handover (%d)\n", ret);
 	}
-	if (!source || strcmp(source, "tftp"))
+	if (!source || (strcmp(source, "tftp") && strcmp(source, "nand-a") && strcmp(source, "nand-b")))
 		return 0;
 	chosen = fdt_path_offset(blob, "/chosen");
 	args = fdt_getprop(blob, chosen, "bootargs", &len);
 	if (!args || len < 1 || len > sizeof(line) - 32 ||
 	    strnlen(args, len) != len - 1 || strstr(args, "xzii.source="))
 		return -EINVAL;
-	snprintf(line, sizeof(line), "%s xzii.source=tftp", args);
+	snprintf(line, sizeof(line), "%s xzii.source=%s", args, source);
 	return fdt_setprop_string(blob, chosen, "bootargs", line);
 }
 

@@ -151,7 +151,7 @@ read only inside that slot, skip bad blocks within it and reject insufficient
 capacity. The ROM suite boots FITs from both slots, tests bad-block/ECC
 handling and rejection of corrupted FITs, and exercises an explicit RAM-only
 A-to-B script. A production slot reader and persistent boot policy are still
-separate work.
+separate work; [kernel-slot-b.md](kernel-slot-b.md) plans it.
 
 The utility hardware FIT is described by [its input spec](../specs/utility-hardware.toml).
 Consult its manifest for the exact current length; it occupies 79 of 80 erase

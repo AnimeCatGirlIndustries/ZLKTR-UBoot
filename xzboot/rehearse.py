@@ -19,12 +19,15 @@ from pathlib import Path
 
 DIAGNOSTIC_CASES = ("slot-a", "slot-b", "slot-bad-block", "slot-ecc-correctable", "slot-ecc-uncorrectable",
          "slot-hash-invalid", "fit-components", "slot-fallback", "environment", "loader-header-fallback",
-         "fcb-fallback", "fcb-missing", "loader-headers-missing", "loader-body-fault",
+         "fcb-fallback", "fcb-missing", "fcb-redirect", "loader-headers-missing", "loader-body-fault",
          "tftp-cycle", "tftp-missing", "tftp-corrupt", "secondary-cycle", "hub-no-link")
 UTILITY_CASES = ("utility-tftp", "utility-recovery")
 DISPLAY_CASES = ("utility-display",)  # a utility package whose tree keeps the display path on
 RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-tftp-missing", "auto-fit-corrupt", "auto-linux-hang",
-                  "loader-install", "loader-faults")
+                  "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize", "auto-tftp-first",
+                  "auto-slot-a", "auto-slot-a-fallback", "primary-stop",
+                  "loader-install", "loader-faults", "kernel-install", "kernel-install-a", "kernel-faults",
+                  "loader-a-install", "loader-a-faults")
 CASES = DIAGNOSTIC_CASES + UTILITY_CASES + DISPLAY_CASES + RECOVERY_CASES
 RAMOOPS_END = 0x4d100000  # xzii recovery pstore: 0x4d000000, 1 MiB
 
@@ -313,12 +316,27 @@ def run_case(framework, args, info, package, out, case):
         return display_case(framework, args, info, package, out, case)
     if case == 'hub-no-link':
         return hub_no_link(framework, args, info, package, out, case)
+    if case == 'primary-stop':
+        from .installation import primary_stop
+        return primary_stop(framework, args, info, package, out, case)
     if case.startswith('auto-'):
         from .installation import network_failure
         return network_failure(framework, args, info, package, out, case)
     if case == 'loader-faults':
         from .installation import fault_campaign
         return fault_campaign(framework, args, info, package, out)
+    if case == 'loader-a-install':
+        from .installation import copy_case
+        return copy_case(framework, args, info, package, out, case)
+    if case == 'loader-a-faults':
+        from .installation import copy_faults
+        return copy_faults(framework, args, info, package, out)
+    if case in ('kernel-install', 'kernel-install-a'):
+        from .installation import slot_case
+        return slot_case(framework, args, info, package, out, case)
+    if case == 'kernel-faults':
+        from .installation import slot_faults
+        return slot_faults(framework, args, info, package, out)
     if case == 'loader-install':
         from .installation import run_case as install_case
         return install_case(framework, args, info, package, out, case)

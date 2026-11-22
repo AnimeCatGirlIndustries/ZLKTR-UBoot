@@ -9,7 +9,7 @@ authority are in [arming-readiness.json](../reference/arming-readiness.json).
 | Mechanism | Stages | Code |
 |---|---|---|
 | ROM/NAND loader | Reset → FCB/DBBT → first IVT/plugin → DDR → ROM body copy → second IVT → U-Boot | board plugin.S/ddr-*.inc; upstream mx6_plugin.S; xzboot contract.py and nand.py |
-| Loader B installation | Repeated capture → ROM/BCH admission → bound package → B erase/program/readback → FCB 3/2/1/0 → whole-region comparison | xzboot loader.py; services image/{bootloader,nand}.py and delivery/bootloader.py; xzii recovery/mtd.zig |
+| Loader B installation | Repeated capture → ROM/BCH admission → bound package → B erase/program/readback → FCB 3/2/1/0 → whole-region comparison | xzboot bootcopy.py and nand.py; services image/bootloader.py and delivery/bootloader.py; xzii recovery/mtd.zig |
 | Secondary entry | RAM arm script → RESTART2 secondary → masked GPR10[30] → internal watchdog reset → ROM/B → early selector consumption | services delivery/bootloader.py; xzii recovery/reboot.zig and recovery DTS; U-Boot xdj_xz.c |
 | Automatic TFTP | Factory environment CRC/MAC admission → DHCP server/file → FEC/TFTP at 0x18000000 → FIT hashes → Linux | board boot.c and ethernet.c; upstream networking and bootm; services TFTP server |
 | NAND kernel | Read selected bounded slot → FIT hashes → Linux | rehearsal.py diagnostic tests; upstream NAND driver/commands; production slot installer/policy remains separate work |
@@ -25,8 +25,19 @@ DHCP/TFTP. DHCP supplies the address and server; B asks for its own file,
 `xdj/boot.img`. Services serves each name from its own selection, so a FIT never
 reaches A and the TFTP log names the requesting loader. The loader verifies the FIT's
 kernel, DTB and initramfs and uses its complete packaged command line, adding
-`xzii.source=tftp`. A failed transfer or boot returns through reset to primary A
-when the loader was entered as B. Without valid identity it stays at the prompt.
+`xzii.source=tftp`. If DHCP, the transfer or the FIT fails, it reads kernel slot B,
+then kernel slot A (`xzslot b|a`, board boot.c). Each read takes the FIT header and
+exactly its `totalsize`, skipping bad blocks only inside that slot. The slot's FIT
+is booted with the same hash checks, adding `xzii.source=nand-b` or `nand-a`. If
+all fail, a loader entered as secondary resets to primary A, but only when copy
+1's header (its IVT at 0x400 in the first page) reads back intact. One entered
+as primary (modern U-Boot in loader A's copy) stops at its console
+(`XZ_PRIMARY_STOPPED`), and so does one that the ROM started after rejecting
+copy 1's header. The ROM sets the persistent-secondary bit on that fallback
+too, so a reset would just fall back again, an endless loop (found by
+`loader-a-faults`, a cut during copy 1's header erase).
+Stock A reads only slot A (`kernel_bank=A`). Slot and loader-copy packages and
+the switch-over sequence are in [kernel-slot-b.md](kernel-slot-b.md). Without valid identity it stays at the prompt.
 The development build is intended for B trials; do not install it over stock A.
 
 | Setting | Purpose |

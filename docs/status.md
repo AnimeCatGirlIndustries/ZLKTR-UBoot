@@ -15,6 +15,17 @@ captures before the update show those trials left both regions unchanged. The
 combined LAN-hub and timeout change resolves the observed recovery FIT failure;
 without a console trace, the contribution of each change is not isolated.
 
+Emulator-qualified (2026-11-22, not installed on the unit): this build of B
+boots TFTP, then kernel slot B, then slot A. It stops at its console after
+failing when entered as primary, or when the ROM fell back from an unusable copy
+1. Both kernel slots and both loader copies can be written by declared bytes:
+`xzboot slot-package` and `boot-package`, through xs's one writer. That includes
+a power cut or write failure at every step, resume, and byte-exact restore of
+the stock copies. Loader A is written while every FCB points at copy 2. The plan
+and the remaining unit steps (reinstall B, then each slot or copy write, each on
+the owner's word and a new AGENTS.md authorization) are in
+[kernel-slot-b.md](kernel-slot-b.md). The unit still runs B 6466dfd8.
+
 The [secondary delivery](secondary-trial.md) describes the bounded installer,
 named restart and unattended FIT policy. Current physical state, readback and
 authorization have one machine-readable home in

@@ -1,5 +1,6 @@
 """Linux MTD install, named warm selection, unattended B/TFTP and stock cold return."""
 import filecmp
+import errno
 import json
 import os
 import shutil
@@ -16,7 +17,6 @@ from xzii_services.image.nand import BOOT_SIZE, PAGE, RAW_PAGE
 from .contract import ROOT, require, sha256
 from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, RunDir, free_port, guest, tftp_put
 from .fit import XS, load_spec, verify_package
-from .loader import prepare
 from .nand import put_payload
 
 
@@ -45,9 +45,11 @@ def delivery(port, operation, path, out, mode='secondary', timeout=240, check=Tr
     deadline = time.monotonic() + timeout
     try:
         while process.poll() is None:
-            # A model power cut has already killed Linux. Stop the host client
-            # after ROM returns to stock; waiting for a dead TCP flow adds no proof.
-            if cut_console and b'U-Boot(NAND) > ' in cut_console.data[start:]:
+            # A model power cut has already killed Linux. Stop the host client once
+            # a loader is up again: stock A's prompt, or (loader A headerless) modern
+            # copy 2 stopped as primary. Waiting for a dead TCP flow adds no proof.
+            seen = cut_console.data[start:] if cut_console else b''
+            if b'U-Boot(NAND) > ' in seen or b'XZ_PRIMARY_STOPPED' in seen:
                 os.killpg(process.pid, signal.SIGTERM)
                 break
             require(time.monotonic() < deadline, 'loader delivery host timeout')
@@ -124,19 +126,13 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
             snapshot = directory / 'snapshot'
             delivery(port, 'capture', snapshot, directory / 'capture.json')
             update = directory / 'update'
-            manifest = prepare(framework, args.build, snapshot, update, 'emulator', args.xzii)
-            result['update_actions'] = manifest['actions']
+            from . import bootcopy
+            manifest = bootcopy.install(framework, args.build, 2, snapshot, update, 'emulator', args.xzii)
+            result['update_steps'] = manifest['steps']
             result['update_manifest_sha256'] = sha256(update / 'manifest.json')
             # Allow only the declared erase blocks; all other NAND still traps
             # program/erase. The fixture is never rewritten after Linux starts.
-            rows = sorted((step['offset'] // PAGE, (step['offset'] + step['bytes']) // PAGE - 1) for step in manifest['actions'])
-            excluded, cursor = [], 0
-            for first, last in rows:
-                if cursor < first:
-                    excluded.append((cursor, first - 1))
-                cursor = last + 1
-            excluded.append((cursor, 131071))
-            allowed_guard = 'clear;' + ';'.join(f'fail {op} {first}-{last} times=always' for first, last in excluded for op in ('program', 'erase'))
+            allowed_guard = guard_rows(manifest['steps'], 0)
             guard = allowed_guard
             if fault:
                 guard += ';' + fault['rule']
@@ -155,8 +151,8 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                 from xzii_services.image.nand import physical
                 expected = bytearray(before.read_bytes())
                 replacement = physical((update / 'boot-after.raw').read_bytes())
-                index = next(i for i, step in enumerate(manifest['actions']) if step['offset'] == fault['offset'])
-                for step in manifest['actions'][:index]:
+                index = next(i for i, step in enumerate(manifest['steps']) if step['offset'] == fault['offset'])
+                for step in manifest['steps'][:index]:
                     at, length = step['offset'] // PAGE * RAW_PAGE, step['bytes'] // PAGE * RAW_PAGE
                     expected[at:at + length] = replacement[at:at + length]
                 actual = nand.read_bytes()
@@ -245,7 +241,7 @@ def fault_campaign(framework, args, info, recovery, out):
     else:
         normal = run_case(framework, args, info, recovery, out, 'loader-install')
     require(normal['status'] == 'passed', 'normal installation must pass before fault campaign')
-    plans = normal['update_actions']
+    plans = normal['update_steps']
     tests = []
     for step in plans:
         offset, row = step['offset'], step['offset'] // PAGE
@@ -253,7 +249,7 @@ def fault_campaign(framework, args, info, recovery, out):
             tests.append(dict(kind='cut', operation=operation, offset=offset,
                               resume=operation == 'program' and step in (plans[0], plans[-1]),
                               rule=f'cut {operation} {row} keep={64 * RAW_PAGE // 2 if operation == "erase" else 64}'))
-        if not step['metadata']:
+        if step['kind'] != 'fcb':
             last = min(row + 63, 0x200000 // PAGE + info['image']['nand_pages'] - 1)
             tests.append(dict(kind='cut', operation='last-program', offset=offset, rule=f'cut program {last} keep=64'))
     for step in (plans[0], plans[-1]):
@@ -262,13 +258,32 @@ def fault_campaign(framework, args, info, recovery, out):
     result = dict(case='loader-faults', status='failed', trials=[])
     for fault in tests:
         name = f"loader-{fault['kind']}-{fault['operation']}-{fault['offset']:06x}"
-        trial = run_case(framework, args, info, recovery, out, name, fault)
+        trial = trial_once_more(run_case, framework, args, info, recovery, out, name, fault)
         result['trials'].append(trial)
         if trial['status'] != 'passed':
             break
     if len(result['trials']) == len(tests) and all(t['status'] == 'passed' for t in result['trials']):
         result['status'] = 'passed'
     return result
+
+
+def trial_once_more(case, framework, args, info, recovery, out, name, fault):
+    """One fault trial; repeated once in a fresh machine only if recovery's SSH stalled while
+    the stock bootstrap was setting up its starting state (before any fault rule could fire
+    or any NAND write). That rare recovery-image hang (2026-11-20 and -21) is not the subject
+    of the trial; a stall at any later point still fails it. The first result is kept."""
+    trial = case(framework, args, info, recovery, out, name, fault)
+    stalled = (trial['status'] != 'passed' and 'recovery SSH unavailable' in trial.get('error', '')
+               and 'in bootstrap_recovery' in trial.get('traceback', '') and not trial.get('fault_fired')
+               and 'install' not in trial and 'installation' not in trial)
+    if not stalled:
+        return trial
+    first = out / name
+    first.rename(out / f'{name}.bootstrap-stall')
+    again = case(framework, args, info, recovery, out, name, fault)
+    again['repeated_after_bootstrap_stall'] = str(first.with_name(f'{name}.bootstrap-stall'))
+    (out / name / 'result.json').write_text(json.dumps(again, indent=2) + '\n')
+    return again
 
 
 HANG_INIT = '/bin/sh'  # the recovery diagnostic tree's init; nobody types, so it never services WDOG1
@@ -283,9 +298,46 @@ def hang_package(args, package, directory):
     return directory / 'auto-linux-hang' / result['image']['file']
 
 
+# What each slot case stores in kernel_b and kernel_a ('fit', 'corrupt', 'oversize'),
+# and the source Linux must report (None: B must return to stock A).
+SLOT_LAYOUTS = {
+    'auto-slot-b': dict(b='fit', source='nand-b'),
+    'auto-slot-b-bad-block': dict(b='fit', bad=True, source='nand-b'),
+    'auto-slot-b-corrupt': dict(b='corrupt', source=None),
+    'auto-slot-b-oversize': dict(b='oversize', source=None),
+    'auto-tftp-first': dict(b='fit', source='tftp'),
+    'auto-slot-a': dict(a='fit', source='nand-a'),
+    'auto-slot-a-fallback': dict(b='corrupt', a='fit', source='nand-a'),
+}
+SLOT_CASES = tuple(SLOT_LAYOUTS)
+SLOT_BOOTS = tuple(c for c, layout in SLOT_LAYOUTS.items() if layout['source'])
+
+
+def slot_payload(package, content):
+    """A slot's stored bytes for a named content; the source FIT is unchanged."""
+    data = bytearray(package[0].read_bytes())
+    if content == 'corrupt':
+        part = package[1]['image']['components']['kernel']
+        data[part['offset'] + part['bytes'] // 2] ^= 1
+    if content == 'oversize':
+        struct.pack_into('>I', data, 4, 0xa00000 + PAGE)  # FDT totalsize beyond the 10 MiB slot
+    return bytes(data)
+
+
+def slot_outcome(layout, slot, size):
+    """The reader's console line for one slot's content."""
+    content = layout.get(slot)
+    name = slot.upper()
+    if content in ('fit', 'corrupt'):
+        return f'Slot {name}: FIT of {size} bytes read from kernel_{slot}'
+    if content == 'oversize':
+        return f'Slot {name}: no bootable FIT (-{errno.EFBIG})'
+    return f'Slot {name}: no bootable FIT (-{errno.ENOENT})'
+
+
 def network_failure(framework, args, info, package, out, case):
-    """Unattended B returns to A on absent DHCP/file, a corrupt FIT or a hung kernel."""
-    from .nand import make_fixture
+    """Unattended B: TFTP first, then kernel slot B; any failure returns to A."""
+    from .nand import SLOTS, make_fixture
     from .rehearse import SECONDARY_BIT, readback, secondary_register, stock_prompt
     directory = out / case
     directory.mkdir()
@@ -294,6 +346,13 @@ def network_failure(framework, args, info, package, out, case):
     result = dict(case=case, status='failed')
     try:
         make_fixture(framework, nand, args.boot_raw, args.build, info, package, 'secondary-cycle')
+        layout = SLOT_LAYOUTS.get(case, {})
+        for slot in ('a', 'b'):
+            if slot in layout:
+                # One bad block at the slot's first block makes the reader find the header in the next.
+                bad = [SLOTS[slot][0]] if layout.get('bad') else []
+                result[f'slot_{slot}_plan'] = put_payload(framework['nandpack'], nand, *SLOTS[slot], slot_payload(package, layout[slot]), bad)
+                result[f'slot_{slot}_bad_blocks'] = bad
         shutil.copyfile(nand, baseline)
         tftp = None
         if case != 'auto-dhcp-missing':
@@ -309,6 +368,8 @@ def network_failure(framework, args, info, package, out, case):
                 tftp_put(tftp, B_BOOT_FILE, bytes(payload))
             if case == 'auto-linux-hang':
                 tftp_put(tftp, B_BOOT_FILE, hang_package(args, package, run.path))
+            if case == 'auto-tftp-first':
+                tftp_put(tftp, B_BOOT_FILE, package[0])
         with guest(framework, args, nand, directory / 'boot-1', tftp) as (console, qmp, void):
             stock_prompt(console, args.seconds)
             initial = secondary_register(console)
@@ -317,9 +378,29 @@ def network_failure(framework, args, info, package, out, case):
             resets_before = qmp.cmd('qom-get', path='/machine', property='resets')
             reset_at = time.monotonic()
             console.send('reset')
-            stock_prompt(console, args.seconds, start)
+            if case in SLOT_BOOTS:
+                console.until(b'Not backgrounding', args.seconds, start)
+            else:
+                stock_prompt(console, args.seconds, start)
             text = console.data[start:].decode(errors='replace')
-            if case == 'auto-linux-hang':
+            size = package[0].stat().st_size
+            if case in SLOT_BOOTS:
+                source = layout['source']
+                require('Starting kernel' in text and text.count('sha256+ OK') == 3, 'B did not verify and start the FIT')
+                require(f'xzii.source={source}' in text, f'Linux command line does not name source {source}')
+                if source == 'tftp':
+                    require('XZ_NETWORK_BOOT_FAILED' not in text and 'Slot B:' not in text, 'slot B was read although TFTP succeeded')
+                else:
+                    require('XZ_NETWORK_BOOT_FAILED' in text and slot_outcome(layout, 'b', size) in text,
+                            'B did not fall from TFTP to slot B as expected')
+                    if source == 'nand-a':
+                        require(slot_outcome(layout, 'a', size) in text, 'B did not fall from slot B to the exact slot-A FIT')
+                    else:
+                        require('Slot A:' not in text, 'slot A was read although slot B booted')
+                if layout.get('b') == 'corrupt':
+                    require('Bad Data Hash' in text, 'corrupt slot-B FIT was not rejected by its hash')
+                require('U-Boot 2009.08' not in text, 'stock A ran after the slot boot')
+            elif case == 'auto-linux-hang':
                 require('Watchdog: WDOG1 started' in text and 'Starting kernel' in text,
                         'B did not start WDOG1 and enter Linux')
                 require(f'rdinit={HANG_INIT}' in text and 'XZ_NETWORK_BOOT_FAILED' not in text,
@@ -332,12 +413,23 @@ def network_failure(framework, args, info, package, out, case):
                 require('U-Boot 2026.10-xdj-xz-dev' in text and 'XZ_NETWORK_BOOT_FAILED' in text,
                         'unattended network failure did not return through stock A')
                 require('Starting kernel' not in text, 'failed network payload entered Linux')
+                require('XZ_SLOT_BOOT_FAILED' in text and 'XZ_PRIMARY_STOPPED' not in text,
+                        'B did not try both slots, then restart the primary')
+                for slot in ('b', 'a'):
+                    expected = slot_outcome(layout, slot, size)
+                    require(expected in text, f'slot {slot.upper()} outcome differs: expected "{expected}"')
             # Stock A's reset into B, then B's failure reset or WDOG1's, back into A.
             result['machine_resets'] = qmp.cmd('qom-get', path='/machine', property='resets') - resets_before
-            require(result['machine_resets'] == 2, f"expected 2 machine resets, saw {result['machine_resets']}")
-            if case == 'auto-fit-corrupt':
+            resets = 1 if case in SLOT_BOOTS else 2
+            require(result['machine_resets'] == resets, f"expected {resets} machine resets, saw {result['machine_resets']}")
+            if case in ('auto-fit-corrupt', 'auto-slot-b-corrupt'):
                 require('Bad Data Hash' in text, 'corrupt FIT was not rejected by its hash')
-            require(not secondary_register(console) & SECONDARY_BIT, 'secondary selection was not consumed')
+            if case in SLOT_BOOTS:
+                # Linux owns the console now: read SRC_GPR10 through the monitor.
+                reply = qmp.cmd('human-monitor-command', **{'command-line': 'xp /1wx 0x20d8044'})
+                require(not int(reply.split(':')[1].split()[0], 16) & SECONDARY_BIT, 'secondary selection was not consumed')
+            else:
+                require(not secondary_register(console) & SECONDARY_BIT, 'secondary selection was not consumed')
             result['warm'] = readback(qmp, nand, baseline)
         with guest(framework, args, nand, directory / 'boot-2') as (console, qmp, void):
             stock_prompt(console, args.seconds)
@@ -351,3 +443,471 @@ def network_failure(framework, args, info, package, out, case):
         (directory / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
         print(f"{result['status'].upper()}: {case}" + (f": {result['error']}" if 'error' in result else ''), flush=True)
     return result
+
+
+SLOT_RUNNER = 'tests/emulator/slot.py'
+STOCK_SLOTS = ROOT / 'unit/research/20261119-loader-nand-before'  # mtd3.raw, mtd4.raw: mainline raw captures
+
+
+def slot_delivery(port, operation, path, out, timeout=600, check=True, cut_console=None):
+    """xs's real kernel-slot verbs against QEMU recovery, through its emulator runner."""
+    argv = [str(XS.parent / 'python'), str(XS.parents[2] / SLOT_RUNNER), '--port', str(port), '--out', str(out), operation, str(path)]
+    start = len(cut_console.data) if cut_console else 0
+    process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    deadline = time.monotonic() + timeout
+    try:
+        while process.poll() is None:
+            if cut_console and b'U-Boot(NAND) > ' in cut_console.data[start:]:
+                os.killpg(process.pid, signal.SIGTERM)
+                break
+            require(time.monotonic() < deadline, f'slot {operation} host timeout')
+            time.sleep(.1)
+        stdout, stderr = process.communicate(timeout=5)
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait(5)
+    out.with_suffix('.log').write_text(stdout + stderr)
+    if not check:
+        return dict(returncode=process.returncode)
+    require(process.returncode == 0, f'slot {operation} failed: see {out.with_suffix(".log")}')
+    return json.loads(out.read_text())
+
+
+def guard_rows(actions, start):
+    """GPMI rule: program/erase trap everywhere except the actions' pages (absolute rows)."""
+    rows = sorted(((start + a['offset']) // PAGE, (start + a['offset'] + a['bytes']) // PAGE - 1) for a in actions)
+    excluded, cursor = [], 0
+    for first, last in rows:
+        if cursor < first:
+            excluded.append((cursor, first - 1))
+        cursor = last + 1
+    excluded.append((cursor, 131071))
+    return 'clear;' + ';'.join(f'fail {op} {a}-{b} times=always' for a, b in excluded for op in ('program', 'erase'))
+
+
+LOCKED = 'clear;fail program 0-131071 times=always;fail erase 0-131071 times=always'
+
+
+def slot_fixture(framework, args, info, package, nand):
+    """Stock A primary, modern B secondary (installed), synthetic env, and both kernel slots
+    as the unit's raw captures, so the install replaces real stock cells."""
+    from xzii_services.image.nand import physical
+    from .nand import SLOTS, make_fixture
+    make_fixture(framework, nand, args.boot_raw, args.build, info, package, 'secondary-cycle')
+    with nand.open('r+b') as stream:
+        for name, slot in (('mtd3.raw', 'a'), ('mtd4.raw', 'b')):
+            start, size = SLOTS[slot]
+            data = physical((STOCK_SLOTS / name).read_bytes())
+            require(len(data) == size // PAGE * RAW_PAGE, f'{name} is not a whole slot')
+            stream.seek(start // PAGE * RAW_PAGE)
+            stream.write(data)
+
+
+def slot_case(framework, args, info, recovery, out, case, fault=None):
+    from xzii_services.image.nand import physical
+    from .nand import SLOTS
+    from .rehearse import stock_prompt
+    from . import bootcopy, slot
+    directory = out / case
+    directory.mkdir()
+    run = RunDir()
+    nand, before, written = (run.path / n for n in ('nand.img', 'before.img', 'written.img'))
+    which = 'a' if case == 'kernel-install-a' else 'b'
+    start = SLOTS[which][0]
+    raw_start, raw_size = start // PAGE * RAW_PAGE, SLOTS[which][1] // PAGE * RAW_PAGE
+    result = dict(case=case, status='failed', checks=[])
+    try:
+        slot_fixture(framework, args, info, recovery, nand)
+        shutil.copyfile(nand, before)
+        legacy = legacy_bootstrap(recovery, directory)
+        port = free_port()
+        tftp = run.path / 'tftp'
+        (tftp / 'xdj').mkdir(parents=True)
+        tftp_put(tftp, DHCP_BOOT_FILE, legacy / 'boot.img')  # A's name only: B's xdj/boot.itb is absent
+        with guest(framework, args, nand, directory / 'boot-1', tftp, port) as (console, qmp, void):
+            stock_prompt(console, args.seconds)
+            bootstrap_recovery(framework, args, console, void.parent, port, legacy)
+            snapshot = directory / 'snapshot'
+            delivery(port, 'capture', snapshot, directory / 'capture.json')
+            loader = directory / 'loader'
+            loader_manifest = bootcopy.install(framework, args.build, 2, snapshot, loader, 'emulator', args.xzii)
+            require(not loader_manifest['steps'], 'fixture B is not the installed build')
+            package = directory / 'install'
+            manifest = slot.install(framework, which, ROOT / 'build/packages/recovery-emulator', snapshot, package)
+            result['install_actions'] = manifest['actions']
+            result['fit_bytes'] = manifest['fit']['bytes']
+            guard = guard_rows(manifest['actions'], start)
+            qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard + (';' + fault['rule'] if fault else ''))
+            result['plan'] = slot_delivery(port, 'plan', package, directory / 'plan.json')
+            result['install'] = slot_delivery(port, 'install', package, directory / 'install.json', check=not fault,
+                                              cut_console=console if fault and fault['kind'] == 'cut' else None)
+            qmp.cmd('stop')
+            require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == (1 if fault and fault['kind'] == 'fail' else 0),
+                    'protected NAND write attempted')
+            after_slot = physical((package / f'kernel_{which}-after.raw').read_bytes())
+            expected = bytearray(before.read_bytes())
+            if fault:
+                require(result['install']['returncode'] != 0, 'injected fault was ignored')
+                require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-' + fault['kind']) == 1, 'fault did not fire exactly once')
+                index = next(i for i, a in enumerate(manifest['actions']) if a['offset'] == fault['offset'])
+                for a in manifest['actions'][:index]:
+                    at, n = a['offset'] // PAGE * RAW_PAGE, a['bytes'] // PAGE * RAW_PAGE
+                    expected[raw_start + at:raw_start + at + n] = after_slot[at:at + n]
+                actual = nand.read_bytes()
+                at = raw_start + fault['offset'] // PAGE * RAW_PAGE
+                expected[at:at + 64 * RAW_PAGE] = actual[at:at + 64 * RAW_PAGE]
+                require(actual == expected, 'failed slot writer touched another block or skipped ahead')
+                result.update(fault=fault, stopped_at_failed_block=True)
+            else:
+                expected[raw_start:raw_start + raw_size] = after_slot
+                require(nand.read_bytes() == expected, f'slot install changed bytes outside kernel_{which} or differs from after')
+            shutil.copyfile(nand, written)
+            qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=LOCKED)
+            if not fault:
+                qmp.cmd('cont')
+                at = len(console.data)
+                result['restart_secondary'] = delivery(port, 'restart', loader, directory / 'restart-secondary.json')
+                console.until(b'Not backgrounding', args.seconds, at)
+                text = console.data[at:].decode(errors='replace')
+                size = (ROOT / 'build/packages/recovery-emulator/boot.itb').stat().st_size
+                # The other slot holds the stock uImage: no FIT there.
+                expected = [f'Slot {which.upper()}: FIT of {size} bytes read from kernel_{which}']
+                if which == 'a':
+                    expected.append(f'Slot B: no bootable FIT (-{errno.ENOENT})')
+                require('XZ_NETWORK_BOOT_FAILED' in text and all(e in text for e in expected) and
+                        text.count('sha256+ OK') == 3, 'B did not boot the installed slot')
+                machine = wait_ssh(framework, void.parent, port, args.seconds)
+                rc, line = machine.ssh('cat /proc/cmdline')
+                require(rc == 0 and f'xzii.source=nand-{which}' in line.split(), f'Linux does not report slot {which.upper()} as its source')
+                # Restore: the same writer back to the stock capture, bound to a fresh capture.
+                snapshot2 = directory / 'snapshot-installed'
+                delivery(port, 'capture', snapshot2, directory / 'capture-installed.json')
+                restore = directory / 'restore'
+                slot.restore(framework, which, STOCK_SLOTS / ('mtd3.raw' if which == 'a' else 'mtd4.raw'), snapshot2, restore, 'emulator')
+                r = json.loads((restore / 'manifest.json').read_text())
+                qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard_rows(r['actions'], start))
+                result['restore'] = slot_delivery(port, 'restore', restore, directory / 'restore.json')
+                result['checks'].append('restore wrote the stock capture back; its corrected cells are recorded, not gated')
+                qmp.cmd('stop')
+                require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'restore attempted a protected write')
+                filecmp.clear_cache()
+                require(filecmp.cmp(nand, before, shallow=False), 'restore did not return the complete NAND to the fixture')
+                shutil.copyfile(nand, written)
+                qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=LOCKED)
+        resume = fault and fault.get('resume')
+        with guest(framework, args, nand, directory / 'boot-2', tftp if resume else None, port if resume else None) as (console, qmp, void):
+            stock_prompt(console, args.seconds)
+            qmp.cmd('stop')
+            filecmp.clear_cache()
+            require(filecmp.cmp(nand, written, shallow=False), 'cold stock boot changed NAND')
+            if resume:
+                qmp.cmd('cont')
+                bootstrap_recovery(framework, args, console, void.parent, port, legacy)
+                qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard)
+                result['resume'] = slot_delivery(port, 'install', package, directory / 'resume.json')
+                qmp.cmd('stop')
+                expected = bytearray(before.read_bytes())
+                expected[raw_start:raw_start + raw_size] = physical((package / f'kernel_{which}-after.raw').read_bytes())
+                require(nand.read_bytes() == expected, 'resumed slot install differs from the complete expected NAND')
+        result.update(status='passed', nand_after_sha256=sha256(nand))
+    except Exception as exc:
+        result['error'] = f'{type(exc).__name__}: {exc}'
+        result['traceback'] = traceback.format_exc()
+    finally:
+        run.close(True)
+        (directory / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+        print(f"{result['status'].upper()}: {case}" + (f": {result['error']}" if 'error' in result else ''), flush=True)
+    return result
+
+
+def slot_faults(framework, args, info, recovery, out):
+    prerequisite = out / 'kernel-install/result.json'
+    normal = json.loads(prerequisite.read_text()) if prerequisite.is_file() else slot_case(framework, args, info, recovery, out, 'kernel-install')
+    require(normal['status'] == 'passed', 'normal slot installation must pass before its faults')
+    plans, fit_bytes = normal['install_actions'], normal['fit_bytes']
+    from .nand import SLOTS
+    start = SLOTS['b'][0]
+    # Program cuts need programmed pages: the FIT's blocks. Blocks past it are erase-only.
+    programmed = [a for a in plans if a['offset'] < fit_bytes]
+    last_page = (fit_bytes - 1) // PAGE  # within the slot
+    chosen = [programmed[0], programmed[len(programmed) // 2], programmed[-1]]
+    tests = []
+    for step in chosen:
+        row = (start + step['offset']) // PAGE
+        for operation in ('erase', 'program'):
+            tests.append(dict(kind='cut', operation=operation, offset=step['offset'], resume=operation == 'program' and step is not chosen[1],
+                              rule=f'cut {operation} {row} keep={64 * RAW_PAGE // 2 if operation == "erase" else 64}'))
+        last = start // PAGE + min(step['offset'] // PAGE + 63, last_page)
+        tests.append(dict(kind='cut', operation='last-program', offset=step['offset'], rule=f'cut program {last} keep=64'))
+    if plans[-1] is not programmed[-1]:  # an erase-only block that clears the stock remnant
+        row = (start + plans[-1]['offset']) // PAGE
+        tests.append(dict(kind='cut', operation='erase', offset=plans[-1]['offset'], rule=f'cut erase {row} keep={64 * RAW_PAGE // 2}'))
+    for step in (programmed[0], programmed[-1]):
+        row = (start + step['offset']) // PAGE
+        for operation in ('erase', 'program'):
+            tests.append(dict(kind='fail', operation=operation, offset=step['offset'], rule=f'fail {operation} {row} keep=64'))
+    result = dict(case='kernel-faults', status='failed', trials=[])
+    for fault in tests:
+        trial = trial_once_more(slot_case, framework, args, info, recovery, out, f"kernel-{fault['kind']}-{fault['operation']}-{fault['offset']:06x}", fault)
+        result['trials'].append(trial)
+        if trial['status'] != 'passed':
+            break
+    if len(result['trials']) == len(tests) and all(t['status'] == 'passed' for t in result['trials']):
+        result['status'] = 'passed'
+    return result
+
+
+def primary_stop(framework, args, info, package, out, case):
+    """Modern U-Boot in both loader copies (a modern loader A): entered as primary at a power-on,
+    with no TFTP file and both kernel slots empty, it tries everything once and then stays at
+    its console. A restart would only enter the same image again."""
+    from .emulator import PROMPT
+    from .nand import make_fixture
+    from .rehearse import readback
+    directory = out / case
+    directory.mkdir()
+    run = RunDir()
+    nand, baseline = run.path / 'nand.img', run.path / 'baseline.img'
+    result = dict(case=case, status='failed')
+    try:
+        # 'tftp-cycle' gives the all-modern fixture with both slots erased; add the identity record.
+        make_fixture(framework, nand, args.boot_raw, args.build, info, package, 'tftp-cycle')
+        values = b'bootdelay=-1\0bootcmd=echo STOCK_PRIMARY\0baudrate=115200\0ethaddr=02:00:00:00:00:01\0\0'
+        env = values.ljust(0x20000 - 4, b'\0')
+        put_payload(framework['nandpack'], nand, 0x400000, 0x100000, struct.pack('<I', zlib.crc32(env)) + env)
+        shutil.copyfile(nand, baseline)
+        tftp = run.path / 'tftp'
+        (tftp / 'xdj').mkdir(parents=True)  # DHCP answers; xdj/boot.itb is absent
+        with guest(framework, args, nand, directory / 'boot-1', tftp) as (console, qmp, void):
+            console.prompt = PROMPT
+            console.until(b'XZ_PRIMARY_STOPPED', args.seconds)
+            console.until(PROMPT, 15)
+            text = console.data.decode(errors='replace')
+            require('U-Boot 2009.08' not in text and text.count('U-Boot 2026.10-xdj-xz-dev') == 1, 'a loader other than one modern primary ran')
+            require('failure stops at the console' in text, 'B did not see a primary entry')
+            require('XZ_NETWORK_BOOT_FAILED' in text and 'Slot B: no bootable FIT' in text and 'Slot A: no bootable FIT' in text
+                    and 'XZ_SLOT_BOOT_FAILED' in text, 'B did not try TFTP and both slots before stopping')
+            resets = qmp.cmd('qom-get', path='/machine', property='resets')
+            reply = console.command('printenv xz_entry')
+            require('xz_entry=primary' in reply, 'entry not recorded as primary')
+            time.sleep(5)
+            require(qmp.cmd('qom-get', path='/machine', property='resets') == resets and
+                    console.data.decode(errors='replace').count('U-Boot 2026.10-xdj-xz-dev') == 1, 'the stopped primary restarted')
+            result['cold'] = readback(qmp, nand, baseline)
+        result['status'] = 'passed'
+    except Exception as exc:
+        result['error'] = f'{type(exc).__name__}: {exc}'
+        result['traceback'] = traceback.format_exc()
+    finally:
+        run.close(True)
+        (directory / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+        print(f"{result['status'].upper()}: {case}" + (f": {result['error']}" if 'error' in result else ''), flush=True)
+    return result
+
+
+# Loader A (boot copy 1) through xs's declared-bytes writer: nand-boot packages go
+# through the loader runner (tests/emulator/bootloader.py), kernel slots through slot.py.
+
+
+def any_loader(console, void, seconds, start=0):
+    """After a cold start: stock A's prompt, or modern U-Boot entered as primary that has
+    tried everything and stopped. The ROM must never be left in its downloader."""
+    from .emulator import PROMPT
+    from .rehearse import STOCK_PROMPT, downloader_seen
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        require(not downloader_seen(void), 'ROM entered its USB downloader: no loader copy was startable')
+        text = console.data[start:]
+        if STOCK_PROMPT in text:
+            console.prompt = STOCK_PROMPT
+            return 'stock'
+        if b'XZ_PRIMARY_STOPPED' in text and PROMPT in text[text.index(b'XZ_PRIMARY_STOPPED'):]:
+            console.prompt = PROMPT
+            return 'modern'
+        time.sleep(.2)
+    raise TimeoutError('no loader reached its prompt after the cold start')
+
+
+def apply_steps(image, steps, sources, count):
+    """The raw NAND after the first `count` steps of a boot package, each a whole block taken
+    from its source image (physical layout, boot partition only)."""
+    state = bytearray(image)
+    for step in steps[:count]:
+        at = step['offset'] // PAGE * RAW_PAGE
+        state[at:at + 64 * RAW_PAGE] = sources[step['source']][at:at + 64 * RAW_PAGE]
+    return state
+
+
+def package_sources(package):
+    """A boot package's step sources, physical layout."""
+    from xzii_services.image.nand import physical
+    names = dict(after='boot-after.raw', redirect='boot-redirect.raw')
+    return {name: physical((package / file).read_bytes()) for name, file in names.items() if (package / file).is_file()}
+
+
+def copy_case(framework, args, info, recovery, out, case, fault=None):
+    """Modern U-Boot into loader copy 1 over stock A, with modern B in copy 2. A cold start then
+    enters modern A as primary and boots the TFTP FIT; a restore puts stock A back and a cold
+    start reaches stock A. Under a fault, every cold start must reach some loader."""
+    from .rehearse import stock_prompt
+    from . import bootcopy
+    directory = out / case
+    directory.mkdir()
+    run = RunDir()
+    nand, before, written = (run.path / n for n in ('nand.img', 'before.img', 'written.img'))
+    result = dict(case=case, status='failed', checks=[])
+    try:
+        slot_fixture(framework, args, info, recovery, nand)
+        shutil.copyfile(nand, before)
+        legacy = legacy_bootstrap(recovery, directory)
+        port = free_port()
+        tftp = run.path / 'tftp'
+        (tftp / 'xdj').mkdir(parents=True)
+        tftp_put(tftp, DHCP_BOOT_FILE, legacy / 'boot.img')
+        with guest(framework, args, nand, directory / 'boot-1', tftp, port) as (console, qmp, void):
+            stock_prompt(console, args.seconds)
+            bootstrap_recovery(framework, args, console, void.parent, port, legacy)
+            snapshot = directory / 'snapshot'
+            delivery(port, 'capture', snapshot, directory / 'capture.json')
+            package = directory / 'install'
+            manifest = bootcopy.install(framework, args.build, 1, snapshot, package, 'emulator', args.xzii)
+            steps = manifest['steps']
+            result['steps'] = steps
+            guard = guard_rows(steps, 0)
+            qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard + (';' + fault['rule'] if fault else ''))
+            result['plan'] = delivery(port, 'plan', package, directory / 'plan.json', timeout=600)
+            result['install'] = delivery(port, 'install', package, directory / 'install.json', timeout=600, check=not fault,
+                                              cut_console=console if fault and fault['kind'] == 'cut' else None)
+            qmp.cmd('stop')
+            sources = package_sources(package)
+            after_physical = sources['after']
+            original = before.read_bytes()
+            if fault:
+                require(result['install']['returncode'] != 0, 'injected fault was ignored')
+                require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-' + fault['kind']) == 1, 'fault did not fire exactly once')
+                expected = apply_steps(original, steps, sources, fault['step'])
+                actual = nand.read_bytes()
+                at = steps[fault['step']]['offset'] // PAGE * RAW_PAGE
+                expected[at:at + 64 * RAW_PAGE] = actual[at:at + 64 * RAW_PAGE]
+                require(actual == bytes(expected), 'failed boot writer touched another block or skipped ahead')
+                result.update(fault=fault, stopped_at_failed_step=True)
+            else:
+                require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'protected NAND write attempted')
+                expected = bytearray(original)
+                expected[:BOOT_SIZE // PAGE * RAW_PAGE] = after_physical
+                require(nand.read_bytes() == bytes(expected), 'loader A install changed bytes outside the boot partition or differs from after')
+            shutil.copyfile(nand, written)
+        # Cold start on whatever the writer left: modern A must start, or under a fault some loader.
+        if not fault:
+            tftp_put(tftp, B_BOOT_FILE, recovery[0])
+        with guest(framework, args, nand, directory / 'boot-2', tftp, port) as (console, qmp, void):
+            qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=LOCKED)
+            if fault:
+                result['cold_loader'] = any_loader(console, void, args.seconds + 90)
+                qmp.cmd('stop')
+                filecmp.clear_cache()
+                require(filecmp.cmp(nand, written, shallow=False), 'cold start changed the interrupted NAND')
+            else:
+                console.until(b'Not backgrounding', args.seconds + 30)
+                text = console.data.decode(errors='replace')
+                require('U-Boot 2009.08' not in text and text.count('U-Boot 2026.10-xdj-xz-dev') == 1, 'modern A did not start as primary')
+                require('failure stops at the console' in text and 'xzii.source=tftp' in text and text.count('sha256+ OK') == 3,
+                        'modern A did not boot the TFTP FIT as primary')
+                wait_ssh(framework, void.parent, port, args.seconds)
+                snapshot2 = directory / 'snapshot-installed'
+                delivery(port, 'capture', snapshot2, directory / 'capture-installed.json')
+                restore = directory / 'restore'
+                r = bootcopy.restore(framework, 1, snapshot / 'boot.raw', snapshot2, restore, 'emulator', args.xzii)
+                qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard_rows(r['steps'], 0))
+                result['restore'] = delivery(port, 'restore', restore, directory / 'restore.json', timeout=600)
+                qmp.cmd('stop')
+                require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'restore attempted a protected write')
+                filecmp.clear_cache()
+                require(filecmp.cmp(nand, before, shallow=False), 'restore did not return the complete NAND to the fixture')
+                shutil.copyfile(nand, written)
+        if not fault or fault.get('resume'):
+            with guest(framework, args, nand, directory / 'boot-3', tftp if fault else None, port if fault else None) as (console, qmp, void):
+                if fault:
+                    loader = any_loader(console, void, args.seconds + 90)
+                    result['resume_loader'] = loader
+                    # Resume from recovery: the stock legacy route works from stock A only.
+                    if loader == 'stock':
+                        bootstrap_recovery(framework, args, console, void.parent, port, legacy)
+                        qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard)
+                        result['resume'] = delivery(port, 'install', package, directory / 'resume.json', timeout=600)
+                        qmp.cmd('stop')
+                        expected = bytearray(before.read_bytes())
+                        expected[:BOOT_SIZE // PAGE * RAW_PAGE] = after_physical
+                        require(nand.read_bytes() == bytes(expected), 'resumed loader A install differs from the complete expected NAND')
+                    else:
+                        result['checks'].append('copy 1 headerless: modern copy 2 started as primary; resume needs a TFTP recovery FIT')
+                else:
+                    stock_prompt(console, args.seconds)
+                    qmp.cmd('stop')
+                    filecmp.clear_cache()
+                    require(filecmp.cmp(nand, written, shallow=False), 'cold stock boot changed the restored NAND')
+        result.update(status='passed', nand_after_sha256=sha256(nand))
+    except Exception as exc:
+        result['error'] = f'{type(exc).__name__}: {exc}'
+        result['traceback'] = traceback.format_exc()
+    finally:
+        run.close(True)
+        (directory / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+        print(f"{result['status'].upper()}: {case}" + (f": {result['error']}" if 'error' in result else ''), flush=True)
+    return result
+
+
+def copy_faults(framework, args, info, recovery, out):
+    """Every step of the loader-A package: cut erase and program (and the last programmed page of
+    firmware blocks), explicit failures at the header steps; resume after program cuts."""
+    prerequisite = out / 'loader-a-install/result.json'
+    normal = json.loads(prerequisite.read_text()) if prerequisite.is_file() else copy_case(framework, args, info, recovery, out, 'loader-a-install')
+    require(normal['status'] == 'passed', 'normal loader A installation must pass before its faults')
+    steps = normal['steps']
+    # xs's writer erases a block once per step, then programs only that step's non-blank pages,
+    # in page order. FCB blocks are written twice (redirect, then final): each erase and program
+    # of a block is counted, so a cut aimed at the second write skips the first's operations.
+    sources = package_sources(out / 'loader-a-install/install')
+
+    def programmed(step):
+        first, data = step['offset'] // PAGE, sources[step['source']]
+        return [p for p in range(first, first + 64) if data[p * RAW_PAGE:(p + 1) * RAW_PAGE] != b'\xff' * RAW_PAGE]
+
+    def earlier(index, page):
+        same = [s for s in steps[:index] if s['offset'] == steps[index]['offset']]
+        return len(same), sum(1 for s in same if page in programmed(s))
+
+    tests = []
+    for index, step in enumerate(steps):
+        row = step['offset'] // PAGE
+        erases, _ = earlier(index, None)
+        tests.append(dict(kind='cut', operation='erase', step=index, offset=step['offset'], resume=False,
+                          rule=f'cut erase {row} skip={erases} keep={64 * RAW_PAGE // 2}'))
+        pages = programmed(step)
+        for operation, chosen in (('program', pages[:1]), ('last-program', pages[-1:] if len(pages) > 1 else [])):
+            for page in chosen:
+                _, programs = earlier(index, page)
+                tests.append(dict(kind='cut', operation=operation, step=index, offset=step['offset'], resume=operation == 'program',
+                                  rule=f'cut program {page} skip={programs} keep=64'))
+    for index in (0, len(steps) - 1):
+        step = steps[index]
+        row = step['offset'] // PAGE
+        erases, _ = earlier(index, None)
+        tests.append(dict(kind='fail', operation='erase', step=index, offset=step['offset'], rule=f'fail erase {row} skip={erases} keep=64'))
+        pages = programmed(step)
+        if pages:
+            _, programs = earlier(index, pages[0])
+            tests.append(dict(kind='fail', operation='program', step=index, offset=step['offset'],
+                              rule=f'fail program {pages[0]} skip={programs} keep=64'))
+    result = dict(case='loader-a-faults', status='failed', trials=[])
+    for fault in tests:
+        name = f"loader-a-{fault['kind']}-{fault['operation']}-{fault['step']:02d}-{fault['offset']:06x}"
+        trial = trial_once_more(copy_case, framework, args, info, recovery, out, name, fault)
+        result['trials'].append(trial)
+        if trial['status'] != 'passed':
+            break
+    if len(result['trials']) == len(tests) and all(t['status'] == 'passed' for t in result['trials']):
+        result['status'] = 'passed'
+    return result
+

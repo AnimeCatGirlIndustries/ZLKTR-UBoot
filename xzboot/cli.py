@@ -19,11 +19,22 @@ def parser():
     b.add_argument("--hostcc", default=os.environ.get("HOSTCC", "clang"))
     b.add_argument("--jobs", type=int, default=min(os.cpu_count() or 2, 8))
     c = commands.add_parser("check", help="host tests, source provenance, build contract and documentation")
-    loader = commands.add_parser("loader-package", help="validate/encode U-Boot and package loader B against a private xs NAND capture")
-    loader.add_argument("--snapshot", type=Path, required=True)
-    loader.add_argument("--out", type=Path, required=True)
-    loader.add_argument("--target", choices=("hardware", "emulator"), required=True)
-    loader.add_argument("--xzii", type=Path, default=ROOT.parent / "xzii")
+    slot = commands.add_parser("slot-package", help="declared-bytes package for a kernel slot: install a FIT or restore a capture")
+    slot.add_argument("--slot", choices=("a", "b"), required=True)
+    slot.add_argument("--snapshot", type=Path, required=True, help="xs bootloader capture directory (kernel_a.raw, kernel_b.raw, capture.json)")
+    slot.add_argument("--out", type=Path, required=True)
+    what = slot.add_mutually_exclusive_group(required=True)
+    what.add_argument("--fit-package", type=Path, help="a FIT package directory (manifest.json, boot.itb)")
+    what.add_argument("--restore", type=Path, help="a whole-slot raw capture to put back")
+    slot.add_argument("--target", choices=("hardware", "emulator"), help="required with --restore")
+    slot.add_argument("--xzii", type=Path, default=ROOT.parent / "xzii")
+    boot = commands.add_parser("boot-package", help="declared-bytes package for one loader copy: install this build or restore a capture")
+    boot.add_argument("--copy", type=int, choices=(1, 2), required=True, help="1: loader A (0x100000), 2: loader B (0x200000)")
+    boot.add_argument("--snapshot", type=Path, required=True, help="xs bootloader capture directory (boot.raw, env.raw, capture.json)")
+    boot.add_argument("--out", type=Path, required=True)
+    boot.add_argument("--target", choices=("hardware", "emulator"), required=True)
+    boot.add_argument("--restore", type=Path, help="a whole boot-partition raw capture whose copy to put back; default installs this build")
+    boot.add_argument("--xzii", type=Path, default=ROOT.parent / "xzii")
     k = commands.add_parser("package", help="create a reproducible FIT from a TOML specification")
     k.add_argument("--out", type=Path, help="output directory; default build/packages/<spec stem>")
     t = commands.add_parser("test", help="package inputs and test from captured ROM through NAND/TFTP")
@@ -35,7 +46,7 @@ def parser():
     t.add_argument("--out", type=Path, help="new results directory; default build/test/<timestamp>")
     t.add_argument("--seconds", type=int, default=90, help="per boot deadline (5..300 seconds)")
     t.add_argument("--lease-wait", type=int, default=30, help="seconds to wait for the shared emulator (0..600)")
-    for sub in (b, c, k, t, loader):
+    for sub in (b, c, k, t, boot):
         sub.add_argument("--build", type=Path, default=ROOT / "build/xdj-xz", help="U-Boot build directory")
     for sub in (k, t):
         sub.add_argument("--spec", type=Path, default=ROOT / "specs/emulator.toml", help="input/target/bootargs specification")
@@ -60,11 +71,26 @@ def main(argv=None):
         elif args.command == "check":
             from .checks import check
             check(args.build)
-        elif args.command == "loader-package":
+        elif args.command == "boot-package":
             from .emulator import load_framework
-            from .loader import prepare
-            result = prepare(load_framework(args.xzii), args.build, args.snapshot, args.out, args.target, args.xzii)
-            print(f"PACKAGED: {args.out}; {result['firmware_pages']} ROM pages; {len(result['actions'])} bounded erase blocks")
+            from . import bootcopy
+            framework = load_framework(args.xzii)
+            if args.restore:
+                result = bootcopy.restore(framework, args.copy, args.restore, args.snapshot, args.out, args.target, args.xzii)
+            else:
+                result = bootcopy.install(framework, args.build, args.copy, args.snapshot, args.out, args.target, args.xzii)
+            print(f"PACKAGED: {args.out}; {result['operation']} loader copy {args.copy}; {len(result['steps'])} block steps")
+        elif args.command == "slot-package":
+            from .emulator import load_framework
+            from . import slot
+            framework = load_framework(args.xzii)
+            if args.fit_package:
+                result = slot.install(framework, args.slot, args.fit_package, args.snapshot, args.out)
+            else:
+                if not args.target:
+                    raise ValueError("--restore needs --target")
+                result = slot.restore(framework, args.slot, args.restore, args.snapshot, args.out, args.target)
+            print(f"PACKAGED: {args.out}; {result['operation']} {result['partition']['name']}; {len(result['actions'])} erase blocks to write")
         else:
             from .fit import package
             directory = ROOT / "build/packages" / args.spec.stem

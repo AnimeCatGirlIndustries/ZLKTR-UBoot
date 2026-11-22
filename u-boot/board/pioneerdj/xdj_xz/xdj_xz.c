@@ -49,6 +49,16 @@ static const iomux_v3_cfg_t nand_pads[] = {
 	MX6_PAD_SD4_CLK__NAND_WE_B | MUX_PAD_CTRL(0xb0b1),
 };
 
+/* Whether the ROM entered this image as the secondary loader. Written before
+ * relocation, so it lives in .data (copied by relocation), not .bss.
+ */
+static int xz_secondary __section(".data");
+
+bool xz_entered_secondary(void)
+{
+	return xz_secondary;
+}
+
 int board_early_init_f(void)
 {
 	struct src *src = (struct src *)SRC_BASE_ADDR;
@@ -56,6 +66,7 @@ int board_early_init_f(void)
 	/* ROM has finished loading this image. Consume the secondary selection so
 	 * a subsequent restart tries the primary loader again; no NAND is written.
 	 */
+	xz_secondary = !!(readl(&src->gpr10) & IMX6_SRC_GPR10_PERSIST_SECONDARY_BOOT);
 	clrbits_le32(&src->gpr10, IMX6_SRC_GPR10_PERSIST_SECONDARY_BOOT);
 	/* Switch the LDB parent before the UART and NAND clocks are in use. */
 	xz_display_early_init();

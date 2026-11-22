@@ -1,11 +1,14 @@
 """Board memory/build admission around the canonical xzii-services Linux packager."""
 import json
+import os
 import subprocess
 from pathlib import Path
 
 from .contract import ROOT, FDT, FIT, INITRD, KERNEL, SCRATCH, check_ranges, require, sha256, verify_build
 
-XS = ROOT.parent / 'xzii-services/.venv/bin/xs'
+# XZ_SERVICES names another services checkout (a read-only clone of a branch under
+# qualification); suites record its source hashes either way.
+XS = Path(os.environ.get('XZ_SERVICES') or ROOT.parent / 'xzii-services').resolve() / '.venv/bin/xs'
 UNPACK_START, UNPACK_SIZE = 0x10008000, 0x1ff8000
 
 

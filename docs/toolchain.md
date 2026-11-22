@@ -17,7 +17,8 @@ timestamp and is recorded in the build.
 | `xzboot import-tree` | `--source DTS`, default xzii's complete XZ board DTS; refresh the imported tree and provenance, then rebuild |
 | `xzboot check` | `--build DIR`; host tests, vendor/upstream comparisons, full-tree import, image contracts and local documentation links |
 | `xzboot package` | `--spec TOML` (default specs/emulator.toml); `--build DIR`; `--out DIR` (default build/packages/spec-stem) |
-| `xzboot loader-package` | `--snapshot DIR` from `xs bootloader capture`; `--out DIR`; `--target hardware/emulator`; `--xzii DIR` selects the current recovery tools; ROM/BCH admission delegates the package to services |
+| `xzboot boot-package` | `--copy 1/2` (loader A/B); `--snapshot DIR` from `xs bootloader capture`; `--out DIR`; `--target hardware/emulator`; `--restore CAPTURE` puts a captured copy back instead of this build; `--xzii DIR` selects the current recovery tools. Declared-bytes nand-boot package for `xs bootloader plan/install/restore` |
+| `xzboot slot-package` | `--slot a/b`; `--snapshot DIR`; `--out DIR`; `--fit-package DIR` or `--restore CAPTURE --target T`. Declared-bytes nand-slot package for `xs kernel plan/install/restore` |
 | `xzboot test` | Same `--spec` and `--build`; packages first, then runs the ROM suite for the spec's explicit init program. `--case NAME` repeats to select cases |
 | Test input overrides | `--xzii DIR` selects the xzii checkout or pinned snapshot supplying the NAND packer, recovery tools and deck cases (the BCH codec is xz-emu's machine/bch.c); `XZ_EMU` selects the emulator project. `--rom FILE`, `--boot-raw FILE` override private captures; missing captures or a stale emulator return blocked status 75 |
 | Test limits/output | `--seconds N` per boot (5–300, default 90); `--lease-wait N` (0–600, default 30); `--out DIR` must be a new result directory |
@@ -40,7 +41,8 @@ No xzboot command publishes a package or contacts the physical controller.
 | [nand.py](../xzboot/nand.py) | Disposable physical-page fixtures and bounded slot placement; imports canonical NAND/FCB rules from services |
 | [emulator.py](../xzboot/emulator.py) | xz-emu start (`xz-emu boot`), TFTP trees and their manifests, UART/QMP lifecycle; xzii framework pieces not yet moved |
 | [rehearse.py](../xzboot/rehearse.py) | ROM/NAND/TFTP cases, cold starts and unchanged-media proof |
-| [loader.py](../xzboot/loader.py) | ROM/BCH admission and snapshot-bound loader-package production |
+| [bootcopy.py](../xzboot/bootcopy.py) | ROM/BCH admission and snapshot-bound loader-copy packages (copy 1 or 2), step order |
+| [slot.py](../xzboot/slot.py) | Snapshot-bound kernel-slot packages (slot A or B) |
 | [installation.py](../xzboot/installation.py) | Production Linux MTD install, warm/cold handoff and interrupted-install campaign |
 | [recovery.py](../xzboot/recovery.py) | Recovery FIT kexec and disconnected-media handoff checks |
 | [utility.py](../xzboot/utility.py) | Normal supervisor/deck/SSH startup, using xzii's device, frame and display checks |
