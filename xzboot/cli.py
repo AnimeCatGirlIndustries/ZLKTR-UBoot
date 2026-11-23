@@ -28,6 +28,14 @@ def parser():
     what.add_argument("--restore", type=Path, help="a whole-slot raw capture to put back")
     slot.add_argument("--target", choices=("hardware", "emulator"), help="required with --restore")
     slot.add_argument("--xzii", type=Path, default=ROOT.parent / "xzii")
+    image = commands.add_parser("nand-image", help="an erased emulator NAND image with a U-Boot environment in the env partition",
+                                description="Writes a whole erased chip in xz-emu's raw page layout (2048 data + 64 spare bytes "
+                                "per page) with one environment sector (CRC-32 LE, then name=value strings) at the start of the "
+                                "`env` partition, error-corrected with the machine's BCH code. The place is read from the compiled "
+                                "board tree, the kernel project's partition table imported whole; if it ever lacks a single `env` "
+                                "partition of whole 0x20000-byte sectors, nothing is written. No unit data: values are yours.")
+    image.add_argument("--out", type=Path, required=True)
+    image.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="repeat; e.g. ethaddr=02:00:00:00:00:01")
     boot = commands.add_parser("boot-package", help="declared-bytes package for one loader copy: install this build or restore a capture")
     boot.add_argument("--copy", type=int, choices=(1, 2), required=True, help="1: loader A (0x100000), 2: loader B (0x200000)")
     boot.add_argument("--snapshot", type=Path, required=True, help="xs bootloader capture directory (boot.raw, env.raw, capture.json)")
@@ -46,7 +54,7 @@ def parser():
     t.add_argument("--out", type=Path, help="new results directory; default build/test/<timestamp>")
     t.add_argument("--seconds", type=int, default=90, help="per boot deadline (5..300 seconds)")
     t.add_argument("--lease-wait", type=int, default=30, help="seconds to wait for the shared emulator (0..600)")
-    for sub in (b, c, k, t, boot):
+    for sub in (b, c, k, t, boot, image):
         sub.add_argument("--build", type=Path, default=ROOT / "build/xdj-xz", help="U-Boot build directory")
     for sub in (k, t):
         sub.add_argument("--spec", type=Path, default=ROOT / "specs/emulator.toml", help="input/target/bootargs specification")
@@ -71,6 +79,11 @@ def main(argv=None):
         elif args.command == "check":
             from .checks import check
             check(args.build)
+        elif args.command == "nand-image":
+            from .nand import make_image
+            result = make_image(args.build, args.out, args.env)
+            print(f"IMAGE: {result['image']} ({result['bytes']} bytes); env sector at {result['env_offset']:#x}, crc32 {result['env_sector_crc32']}, "
+                  f"{len(result['variables'])} variables")
         elif args.command == "boot-package":
             from .emulator import load_framework
             from . import bootcopy

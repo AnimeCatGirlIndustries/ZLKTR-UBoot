@@ -52,13 +52,31 @@ def check():
     require(TARGET.read_text() == render(source.read_text()), "board tree is not the complete imported source")
 
 
-def check_compiled(build):
-    """Check actual DTB pin cells and partitions, independently of source counts."""
+def compiled_leaves(build):
+    """The compiled board DTB, its dts text and its flat leaf nodes: dtc emits pin and
+    partition nodes without labels; the source import check covers the hierarchy."""
     dtb = build / "u-boot.dtb"
     text = subprocess.check_output([str(build / "scripts/dtc/dtc"), "-q", "-I", "dtb", "-O", "dts", str(dtb)], text=True)
-    # dtc emits flat pin/partition nodes without labels. Inspect these leaf
-    # properties; the source import check above covers the complete hierarchy.
-    leaves = re.findall(r"([\w@,-]+)\s*\{([^{}]*)\};", text)
+    return dtb, text, re.findall(r"([\w@,-]+)\s*\{([^{}]*)\};", text)
+
+
+def compiled_partitions(leaves):
+    """NAND partitions of the compiled board tree: the kernel project's table, imported whole."""
+    partitions = []
+    for name, body in leaves:
+        if name.startswith("partition@"):
+            label = re.search(r'label\s*=\s*"([^"]+)";', body)
+            reg = re.search(r"reg\s*=\s*<([^>]+)>;", body)
+            require(label and reg, f"incomplete compiled partition: {name}")
+            cells = [int(v, 0) for v in reg[1].split()]
+            require(len(cells) == 2 and int(name.split("@")[1], 16) == cells[0], f"invalid partition range: {name}")
+            partitions.append(dict(name=label[1], offset=cells[0], bytes=cells[1]))
+    return partitions
+
+
+def check_compiled(build):
+    """Check actual DTB pin cells and partitions, independently of source counts."""
+    dtb, text, leaves = compiled_leaves(build)
     macros = dict(re.findall(r"^#define\s+(MX6QDL_PAD_\w+)\s+([^\n]+)",
                            (ROOT / "u-boot/dts/upstream/src/arm/nxp/imx/imx6q-pinfunc.h").read_text(), re.M))
     groups = re.findall(r"\b(pinctrl_\w+):\s*(\w+)\s*\{\s*fsl,pins\s*=\s*<([^>]+)>;", TARGET.read_text())
@@ -78,15 +96,7 @@ def check_compiled(build):
     coverage = inventory(TARGET.read_text())
     require(sorted(pin_counts) == coverage["pin_groups"] and sum(pin_counts.values()) == coverage["pin_assignments"],
             "compiled pin coverage is incomplete")
-    partitions = []
-    for name, body in leaves:
-        if name.startswith("partition@"):
-            label = re.search(r'label\s*=\s*"([^"]+)";', body)
-            reg = re.search(r"reg\s*=\s*<([^>]+)>;", body)
-            require(label and reg, f"incomplete compiled partition: {name}")
-            cells = [int(v, 0) for v in reg[1].split()]
-            require(len(cells) == 2 and int(name.split("@")[1], 16) == cells[0], f"invalid partition range: {name}")
-            partitions.append(dict(name=label[1], offset=cells[0], bytes=cells[1]))
+    partitions = compiled_partitions(leaves)
     hardware = json.loads((ROOT / "reference/hardware-audit.json").read_text())["nand"]["partitions"]
     expected = [dict(name=p["name"], offset=int(p["offset"], 0), bytes=p["bytes"]) for p in hardware]
     require(sorted(partitions, key=lambda p: p["offset"]) == expected, "compiled partitions differ from captured hardware")

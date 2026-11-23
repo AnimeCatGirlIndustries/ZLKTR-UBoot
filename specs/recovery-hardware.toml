@@ -3,20 +3,20 @@ format = "fit"
 profile = "recovery"
 target = "hardware"
 kernel_release = "7.3.4"
-provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): recovery zImage and imx6q-xdj-xz.dtb. Root recovery-root-a5dee9c27312 from xzii main (see its provenance.json). Recovery FIT for the unit; unproven there."
+provenance = "xz-linux kernel store key 560f20c5eba4 (named by xzii main d717dca4 kernel.lock): recovery zImage and imx6q-xdj-xz.dtb with the recovery root. Root recovery-root-c88d169e84e7 from xzii main (see its provenance.json)."
 
 [inputs.kernel]
-path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/recovery/zImage"
-sha256 = "47d9af7f020f5f19257b4e6e9ea955952ae57c92bed98ed04c5fbe90743d91ba"
+path = "/Volumes/PMD/build/kernel/560f20c5eba4dff74bcf48861108d01f12b5375738c2f2ff3b7ebe47083d429c/recovery/zImage"
+sha256 = "5f7bdca247fe3690d1a489f2d9da97cb4c4b59fb906d4de9232f02ca9cbc3dd0"
 
 [inputs.dtb]
-path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/recovery/imx6q-xdj-xz.dtb"
+path = "/Volumes/PMD/build/kernel/560f20c5eba4dff74bcf48861108d01f12b5375738c2f2ff3b7ebe47083d429c/recovery/imx6q-xdj-xz.dtb"
 sha256 = "8578c9f00b05f136b53dda56b3957408150fb6d7ba55f6a8bf3cb3cbb21809e8"
 
 [inputs.initrd]
-path = "../build/inputs/recovery-root-a5dee9c27312/initramfs.cpio.gz"
-sha256 = "a5dee9c273123d582349fdb4aec1b07989e369a2735b2bfcdeede69010952f26"
+path = "../build/inputs/recovery-root-c88d169e84e7/initramfs.cpio.gz"
+sha256 = "c88d169e84e778e159dcaf8943d2200f2e865d17960f6fc7144916728305044b"
 
 [inputs.system_map]
-path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/recovery/System.map"
-sha256 = "1bbf1a2e0c02212330d7cd67c53f608fbb0aeab242798beff028d617354a4370"
+path = "/Volumes/PMD/build/kernel/560f20c5eba4dff74bcf48861108d01f12b5375738c2f2ff3b7ebe47083d429c/recovery/System.map"
+sha256 = "9784c950733235d7a5e388a1b8d942cfbffffd7ce13d750f2543a5dafb2d787c"

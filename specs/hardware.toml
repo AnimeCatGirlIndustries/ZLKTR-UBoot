@@ -3,20 +3,20 @@ format = "fit"
 profile = "diagnostic"
 target = "hardware"
 kernel_release = "7.3.4"
-provenance = "xz-linux kernel store key af718bc9b3ab (named by xzii main c9a0adf3 kernel.lock): utility zImage and imx6q-xdj-xz-diagnostic.dtb. Root recovery-root-a5dee9c27312 from xzii main (see its provenance.json): the shell needs no deck program, and the small root keeps a bad-block reserve in a 10 MiB kernel slot. Diagnostic shell on the unit."
+provenance = "xz-linux kernel store key 560f20c5eba4 (named by xzii main d717dca4 kernel.lock): utility zImage and the hardware diagnostic tree with the recovery root. Root recovery-root-c88d169e84e7 from xzii main (see its provenance.json)."
 
 [inputs.kernel]
-path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/zImage"
-sha256 = "351e74632a618313543aef753661f5da46ffa9602f2b30b46fc9a809d2614903"
+path = "/Volumes/PMD/build/kernel/560f20c5eba4dff74bcf48861108d01f12b5375738c2f2ff3b7ebe47083d429c/utility/zImage"
+sha256 = "38dd5a9bf5118a3b61128550f5c3df25f5f7fac8cf3842f49fb9ed93a0bdd686"
 
 [inputs.dtb]
-path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/imx6q-xdj-xz-diagnostic.dtb"
+path = "/Volumes/PMD/build/kernel/560f20c5eba4dff74bcf48861108d01f12b5375738c2f2ff3b7ebe47083d429c/utility/imx6q-xdj-xz-diagnostic.dtb"
 sha256 = "4c01053a879005e201cc4af44f513a11dc690ed000304b391b20d40c07510baa"
 
 [inputs.initrd]
-path = "../build/inputs/recovery-root-a5dee9c27312/initramfs.cpio.gz"
-sha256 = "a5dee9c273123d582349fdb4aec1b07989e369a2735b2bfcdeede69010952f26"
+path = "../build/inputs/recovery-root-c88d169e84e7/initramfs.cpio.gz"
+sha256 = "c88d169e84e778e159dcaf8943d2200f2e865d17960f6fc7144916728305044b"
 
 [inputs.system_map]
-path = "/Volumes/PMD/build/kernel/af718bc9b3ab349e91e9d252f1c8a15cfeb9c1005ad71b1c429b2510c93b982e/utility/System.map"
-sha256 = "1b78274767adbbafa3b8b847e8be507480d15ec8513050482d1fdb8a426ebe13"
+path = "/Volumes/PMD/build/kernel/560f20c5eba4dff74bcf48861108d01f12b5375738c2f2ff3b7ebe47083d429c/utility/System.map"
+sha256 = "04fe3dc7c632dd29723a37cd03c9cdfbb8d81b465743bd985583ba38cbd13641"

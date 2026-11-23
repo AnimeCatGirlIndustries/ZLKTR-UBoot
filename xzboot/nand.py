@@ -262,3 +262,44 @@ def make_fixture(framework, path, boot_raw, build, info, package, case):
                 slot_bytes=span, fit_bytes=len(fit), fit_original_sha256=sha256(package[0]),
                 stored_fit_crc32=zlib.crc32(damaged), bad_block_offsets=bad,
                 block_plan=plan, host_preloaded_payloads=False, installer_qualified=False)
+
+
+CHIP_PAGES = 2048 * 64  # the emulated chip: 2048 blocks of 64 pages, each 2048 data + 64 spare bytes
+ENV_SECTOR = 0x20000
+
+
+def make_image(build, out, pairs):
+    """A whole erased emulator NAND image (xz-emu's raw page layout) with only an environment
+    sector programmed, error-corrected, at the start of the `env` partition. The partition is
+    read from the compiled board tree, which is the kernel project's table imported whole and
+    checked against the captured hardware by `xzboot check`; if that tree has no single `env`
+    partition of whole 0x20000-byte sectors, nothing is written. Values are the caller's: this
+    holds nothing of a unit's."""
+    from . import codec
+    from .tree import compiled_leaves, compiled_partitions
+    _, _, leaves = compiled_leaves(build)
+    env = [p for p in compiled_partitions(leaves) if p["name"] == "env"]
+    require(len(env) == 1, "the compiled board tree has no single env partition")
+    offset, size = env[0]["offset"], env[0]["bytes"]
+    require(offset % ERASE == 0 and size % ENV_SECTOR == 0 and size >= ENV_SECTOR, "env partition is not whole 0x20000-byte sectors")
+    text = b""
+    for pair in pairs:
+        name, sep, value = pair.partition("=")
+        require(sep and name and "=" not in name and all(32 < ord(c) < 127 for c in name) and
+                all(31 < ord(c) < 127 for c in value), f"not a printable name=value pair: {pair!r}")
+        text += pair.encode() + b"\0"
+    body = (text + b"\0").ljust(ENV_SECTOR - 4, b"\0")
+    require(len(body) == ENV_SECTOR - 4, "environment exceeds one 0x20000-byte sector")
+    sector = struct.pack("<I", zlib.crc32(body)) + body
+    out = Path(out)
+    require(not out.exists(), f"{out} exists")
+    codec.build()
+    blank = b"\xff" * (64 * RAW_PAGE)
+    with out.open("wb") as stream:
+        for _ in range(CHIP_PAGES // 64):
+            stream.write(blank)
+    codec.pack(str(out), offset, sector)
+    data, counts = codec.unpack(str(out), offset, ENV_SECTOR)
+    require(data == sector and counts["uncorrectable-blocks"] == counts["corrected-bits"] == 0, "environment round trip failed")
+    return dict(image=str(out), bytes=out.stat().st_size, env_offset=offset, env_bytes=size,
+                env_sector_crc32=f"{zlib.crc32(body):08x}", variables=[p.split("=", 1)[0] for p in pairs])

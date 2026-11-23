@@ -20,7 +20,6 @@ def xs(*args):
 
 def load_spec(path):
     inputs = xs('package', Path(path).resolve(), '--plan')
-    require(inputs['format'] == 'fit', 'modern U-Boot qualification requires a FIT')
     return {name: Path(record['path']) for name, record in inputs['artifacts'].items()}, inputs
 
 

@@ -521,8 +521,10 @@ def run(args):
                                     launcher_sha256={str(p.relative_to(EMU)): sha256(p) for p in sorted((EMU / "src/xz_emu").glob("*.py"))}),
                       xzii_checkout=str(args.xzii),
                       xzii_commit=xzii_commit(args.xzii),
-                      framework_sha256={str(Path(m.__file__).relative_to(args.xzii)): sha256(m.__file__) for m in framework.values()},
-                      sources_sha256={str(p.relative_to(ROOT)): sha256(p) for p in sorted((ROOT / "xzboot").glob("*.py"))})
+                      framework_sha256={str(Path(m.__file__).relative_to(args.xzii)): sha256(m.__file__)
+                                        for key, m in framework.items() if key != "nandpack"},
+                      sources_sha256={str(p.relative_to(ROOT)): sha256(p) for p in sorted((ROOT / "xzboot").glob("*.py")) +
+                                      sorted((ROOT / "xzboot/codec").glob("*.c"))})
         services = XS.parents[2]
         report['services_sha256'] = {str(p.relative_to(services)): sha256(p) for p in
                                     sorted((services / 'src/xzii_services').rglob('*.py')) +

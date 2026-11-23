@@ -7,6 +7,7 @@ import shutil
 import signal
 import struct
 import subprocess
+import tempfile
 import time
 import traceback
 from pathlib import Path
@@ -18,23 +19,6 @@ from .contract import ROOT, require, sha256
 from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, RunDir, free_port, guest, tftp_put
 from .fit import XS, load_spec, verify_package
 from .nand import put_payload
-
-
-def legacy_bootstrap(package, directory):
-    """Test-only stock-A entry into our recovery kernel; modern U-Boot is FIT-only.
-
-    The physical controller is already in recovery through kexec. This envelope
-    lets a fresh all-stock emulator reach that starting state without loading a
-    Pioneer kernel or bypassing ROM. Stock A passes ATAGs, so the bootstrap is the
-    kernel project's recovery-stock variant, named by its own spec; the shared
-    packager owns its encoding.
-    """
-    spec = ROOT / 'specs/recovery-legacy-emulator.toml'
-    output = directory / 'stock-bootstrap'
-    packed = subprocess.run([str(XS), 'package', str(spec), '--out', str(output)], capture_output=True, text=True)
-    (directory / 'stock-bootstrap-package.log').write_text(packed.stdout + packed.stderr)
-    require(packed.returncode == 0, 'stock test bootstrap packaging failed')
-    return output
 
 
 def delivery(port, operation, path, out, mode='secondary', timeout=240, check=True, cut_console=None):
@@ -66,6 +50,17 @@ def delivery(port, operation, path, out, mode='secondary', timeout=240, check=Tr
     return json.loads(out.read_text())
 
 
+def ssh_banner(port, seconds=5):
+    """What the forwarded SSH port sends unprompted: dropbear's identification line, or nothing."""
+    import socket
+    try:
+        with socket.create_connection(('127.0.0.1', port), timeout=seconds) as probe:
+            probe.settimeout(seconds)
+            return probe.recv(256).decode(errors='replace').strip() or '(connection closed, no banner)'
+    except OSError as exc:
+        return f'({type(exc).__name__}: {exc})'
+
+
 def wait_ssh(framework, run, port, seconds):
     machine = framework['monitor'].Machine(str(run), port)
     deadline = time.monotonic() + seconds
@@ -73,56 +68,80 @@ def wait_ssh(framework, run, port, seconds):
         if machine.ssh('true')[0] == 0:
             return machine
         time.sleep(1)
-    raise TimeoutError('recovery SSH unavailable')
+    # The machine's net.pcap (kept beside console.log) holds both directions of every session.
+    raise TimeoutError(f'recovery SSH unavailable; banner probe: {ssh_banner(port)}')
 
 
-def bootstrap_recovery(framework, args, console, run, port, legacy):
-    """From the stock prompt, use its actual DHCP/legacy bootm implementation."""
-    console.command('setenv autoload yes')
-    console.command('setenv netretry no')
-    transfer = console.command('dhcp 10800000', args.seconds)
-    require(f"Bytes transferred = {(legacy / 'boot.img').stat().st_size}" in transfer, 'stock legacy transfer failed')
-    manifest = json.loads((legacy / 'manifest.json').read_text())
-    console.command('setenv bootargs ' + manifest['bootargs'])
-    start = len(console.data)
-    console.send('bootm 10800000')
-    console.until(b'Not backgrounding', args.seconds, start)
+UNIT_BOOT = ROOT / 'unit/research/20261122-switchover-capture-1'  # boot.raw: stock A + loader B 6466dfd8, as on the unit before 2026-11-22
+
+
+def to_recovery(framework, args, console, run, port, tftp, recovery, start=0):
+    """Reach the recovery FIT through a modern loader's own policy (DHCP/TFTP of xdj/boot.itb):
+    from stock A's prompt, select copy 2 through SRC_GPR10 and reset; from a modern loader that
+    stopped at its console, reset; a modern primary already booting fetches it itself."""
+    from .emulator import PROMPT
+    from .rehearse import SECONDARY_BIT, STOCK_PROMPT, secondary_register
+    tftp_put(tftp, B_BOOT_FILE, recovery[0])
+    text = console.until((STOCK_PROMPT, b'XZ_PRIMARY_STOPPED', b'Not backgrounding'), args.seconds, start)
+    if b'Not backgrounding' not in text:
+        if STOCK_PROMPT in text:
+            console.prompt = STOCK_PROMPT
+            selector = secondary_register(console)
+            console.command(f'mw.l 20d8044 {selector | SECONDARY_BIT:x} 1')
+        else:
+            console.until(PROMPT, 15, start)
+        start = len(console.data)
+        console.send('reset')
+        console.until(b'Not backgrounding', args.seconds, start)
     machine = wait_ssh(framework, run, port, args.seconds)
     rc, command_line = machine.ssh('cat /proc/cmdline')
-    require(rc == 0 and 'xzii.image=' + manifest['image_id'] in command_line.split(), 'stock loader booted another recovery')
+    words = command_line.split()
+    require(rc == 0 and 'xzii.image=' + recovery[1]['image_id'] in words and 'xzii.source=tftp' in words,
+            'the modern loader booted another recovery')
     return machine
 
 
+def unit_fixture(framework, args, info, nand):
+    """Today's unit before a B update: modern U-Boot (this build) in copy 1, the previous loader B
+    (6466dfd8, from the unit's 2026-11-22 boot capture) in copy 2, a synthetic environment and
+    erased kernel slots. Modern A reaches recovery itself, also after a fault in copy 2."""
+    from xzii_services.image.nand import physical
+    from . import bootcopy
+    with tempfile.TemporaryDirectory(dir=ROOT / '.tmp') as tmp:
+        package = Path(tmp) / 'copy1'
+        bootcopy.install(framework, args.build, 1, UNIT_BOOT, package, 'emulator', args.xzii)
+        boot = physical((package / 'boot-after.raw').read_bytes())
+    require(len(boot) == BOOT_SIZE // PAGE * RAW_PAGE, 'unit boot capture length differs')
+    with nand.open('wb') as stream:
+        stream.write(boot)
+        blank = b'\xff' * (0x100000 // PAGE * RAW_PAGE)
+        for _ in range(253):
+            stream.write(blank)
+    values = b'bootdelay=-1\0bootcmd=echo STOCK_PRIMARY\0baudrate=115200\0ethaddr=02:00:00:00:00:01\0serial_num=EMULATOR0001\0\0'
+    env = values.ljust(0x20000 - 4, b'\0')
+    put_payload(framework['nandpack'], nand, 0x400000, 0x100000, struct.pack('<I', zlib.crc32(env)) + env)
+
+
 def run_case(framework, args, info, recovery, out, case, fault=None):
-    from .rehearse import stock_prompt
     from .utility import verify as verify_utility
     directory = out / case
     directory.mkdir()
     run = RunDir()
     nand, before, installed = (run.path / name for name in ('nand.img', 'before.img', 'installed.img'))
-    result = dict(case=case, status='failed', checks=[], kernel_delivery='stock legacy TFTP -> Linux MTD -> secondary ROM -> automatic FIT TFTP')
+    result = dict(case=case, status='failed', checks=[],
+                  kernel_delivery='modern A primary -> automatic FIT TFTP -> Linux MTD -> secondary ROM -> new B -> automatic FIT TFTP')
     try:
-        source = args.boot_raw.read_bytes()
-        require(len(source) == BOOT_SIZE // PAGE * RAW_PAGE, 'stock boot snapshot length differs')
-        with nand.open('wb') as stream:
-            stream.write(source)
-            blank = b'\xff' * (0x100000 // PAGE * RAW_PAGE)
-            for _ in range(253):
-                stream.write(blank)
-        values = b'bootdelay=-1\0bootcmd=echo STOCK_PRIMARY\0baudrate=115200\0ethaddr=02:00:00:00:00:01\0serial_num=EMULATOR0001\0\0'
-        env = values.ljust(0x20000 - 4, b'\0')
-        put_payload(framework['nandpack'], nand, 0x400000, 0x100000, struct.pack('<I', zlib.crc32(env)) + env)
+        unit_fixture(framework, args, info, nand)
         shutil.copyfile(nand, before)
-        legacy = legacy_bootstrap(recovery, directory)
         port = free_port()
         tftp = run.path / 'tftp'
         (tftp / 'xdj').mkdir(parents=True)
-        tftp_put(tftp, DHCP_BOOT_FILE, legacy / 'boot.img')
         _, utility_inputs = load_spec(ROOT / 'specs/utility-emulator.toml')
         utility = verify_package(ROOT / 'build/packages/utility-emulator', args.build, utility_inputs)
         with guest(framework, args, nand, directory / 'boot-1', tftp, port) as (console, qmp, void):
-            stock_prompt(console, args.seconds)
-            bootstrap_recovery(framework, args, console, void.parent, port, legacy)
+            to_recovery(framework, args, console, void.parent, port, tftp, recovery)
+            # After a cut, modern A must find no FIT and stop, not boot recovery again unseen.
+            (tftp / B_BOOT_FILE).unlink()
             snapshot = directory / 'snapshot'
             delivery(port, 'capture', snapshot, directory / 'capture.json')
             update = directory / 'update'
@@ -173,7 +192,7 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                 result['installed_nand_sha256'] = sha256(nand)
                 qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value='clear;fail program 0-131071 times=always;fail erase 0-131071 times=always')
                 qmp.cmd('cont')
-                tftp_put(tftp, B_BOOT_FILE, utility[0])  # A's legacy name stays served
+                tftp_put(tftp, B_BOOT_FILE, utility[0])
                 start = len(console.data)
                 result['restart_secondary'] = delivery(port, 'restart', update, directory / 'restart-secondary.json')
                 console.until(b'deck: ready', args.seconds, start)
@@ -191,21 +210,27 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                 require(handoff.returncode == 0, 'utility return to recovery failed')
                 start = len(console.data)
                 result['restart_primary'] = delivery(port, 'restart', update, directory / 'restart-primary.json', mode='normal')
-                stock_prompt(console, args.seconds, start)
+                console.until(b'deck: ready', args.seconds, start)
+                boot = console.data[start:].decode(errors='replace')
+                require(boot.count('U-Boot 2026.10-xdj-xz-dev') == 1 and 'failure stops at the console' in boot and boot.count('sha256+ OK') == 3,
+                        'the primary restart did not enter modern A and boot the TFTP FIT')
                 qmp.cmd('stop')
                 require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'boot path attempted NAND write')
                 filecmp.clear_cache()
                 require(filecmp.cmp(nand, installed, shallow=False), 'installed NAND changed through warm boot cycle')
         resume = fault and fault.get('resume', False)
-        with guest(framework, args, nand, directory / 'boot-2', tftp if resume else None, port if resume else None) as (console, qmp, void):
-            stock_prompt(console, args.seconds)
+        # Cold start with no FIT served: modern A (copy 1, never written here) tries TFTP and
+        # both (erased) slots, then stops at its console. Under a fault copy 2 may be partial.
+        (tftp / B_BOOT_FILE).unlink(missing_ok=True)
+        with guest(framework, args, nand, directory / 'boot-2', tftp, port if resume else None) as (console, qmp, void):
+            require(any_loader(console, void, args.seconds + 90) == 'modern', 'cold start did not stop in modern A')
             qmp.cmd('stop')
-            require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'cold stock boot attempted NAND write')
+            require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'cold boot attempted NAND write')
             filecmp.clear_cache()
-            require(filecmp.cmp(nand, installed, shallow=False), 'cold stock boot changed interrupted NAND')
+            require(filecmp.cmp(nand, installed, shallow=False), 'cold boot changed interrupted NAND')
             if resume:
                 qmp.cmd('cont')
-                bootstrap_recovery(framework, args, console, void.parent, port, legacy)
+                to_recovery(framework, args, console, void.parent, port, tftp, recovery)
                 qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=allowed_guard)
                 result['resume'] = delivery(port, 'install', update, directory / 'resume.json')
                 qmp.cmd('stop')
@@ -215,13 +240,14 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                 require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'resumed installer attempted protected write')
                 shutil.copyfile(nand, installed)
         if resume:
-            with guest(framework, args, nand, directory / 'boot-3') as (console, qmp, void):
-                stock_prompt(console, args.seconds)
+            (tftp / B_BOOT_FILE).unlink(missing_ok=True)
+            with guest(framework, args, nand, directory / 'boot-3', tftp) as (console, qmp, void):
+                require(any_loader(console, void, args.seconds + 90) == 'modern', 'cold resumed start did not stop in modern A')
                 qmp.cmd('stop')
                 require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'cold resumed boot attempted NAND write')
         filecmp.clear_cache()
         require(filecmp.cmp(nand, installed, shallow=False), 'fresh cold start changed installed NAND')
-        result.update(status='passed', raw_byte_compare=True, cold_return_to_stock=True,
+        result.update(status='passed', raw_byte_compare=True, cold_start_modern_primary=True,
                       nand_after_sha256=sha256(nand), protected_regions_unchanged=True)
     except Exception as exc:
         result['error'] = f'{type(exc).__name__}: {exc}'
@@ -274,7 +300,7 @@ def trial_once_more(case, framework, args, info, recovery, out, name, fault):
     of the trial; a stall at any later point still fails it. The first result is kept."""
     trial = case(framework, args, info, recovery, out, name, fault)
     stalled = (trial['status'] != 'passed' and 'recovery SSH unavailable' in trial.get('error', '')
-               and 'in bootstrap_recovery' in trial.get('traceback', '') and not trial.get('fault_fired')
+               and 'in to_recovery' in trial.get('traceback', '') and not trial.get('fault_fired')
                and 'install' not in trial and 'installation' not in trial)
     if not stalled:
         return trial
@@ -520,14 +546,13 @@ def slot_case(framework, args, info, recovery, out, case, fault=None):
     try:
         slot_fixture(framework, args, info, recovery, nand)
         shutil.copyfile(nand, before)
-        legacy = legacy_bootstrap(recovery, directory)
         port = free_port()
         tftp = run.path / 'tftp'
         (tftp / 'xdj').mkdir(parents=True)
-        tftp_put(tftp, DHCP_BOOT_FILE, legacy / 'boot.img')  # A's name only: B's xdj/boot.itb is absent
         with guest(framework, args, nand, directory / 'boot-1', tftp, port) as (console, qmp, void):
             stock_prompt(console, args.seconds)
-            bootstrap_recovery(framework, args, console, void.parent, port, legacy)
+            to_recovery(framework, args, console, void.parent, port, tftp, recovery)
+            (tftp / B_BOOT_FILE).unlink()  # the slot boot below needs B's TFTP fetch to fail
             snapshot = directory / 'snapshot'
             delivery(port, 'capture', snapshot, directory / 'capture.json')
             loader = directory / 'loader'
@@ -603,7 +628,7 @@ def slot_case(framework, args, info, recovery, out, case, fault=None):
             require(filecmp.cmp(nand, written, shallow=False), 'cold stock boot changed NAND')
             if resume:
                 qmp.cmd('cont')
-                bootstrap_recovery(framework, args, console, void.parent, port, legacy)
+                to_recovery(framework, args, console, void.parent, port, tftp, recovery)
                 qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard)
                 result['resume'] = slot_delivery(port, 'install', package, directory / 'resume.json')
                 qmp.cmd('stop')
@@ -760,14 +785,13 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
     try:
         slot_fixture(framework, args, info, recovery, nand)
         shutil.copyfile(nand, before)
-        legacy = legacy_bootstrap(recovery, directory)
         port = free_port()
         tftp = run.path / 'tftp'
         (tftp / 'xdj').mkdir(parents=True)
-        tftp_put(tftp, DHCP_BOOT_FILE, legacy / 'boot.img')
         with guest(framework, args, nand, directory / 'boot-1', tftp, port) as (console, qmp, void):
             stock_prompt(console, args.seconds)
-            bootstrap_recovery(framework, args, console, void.parent, port, legacy)
+            to_recovery(framework, args, console, void.parent, port, tftp, recovery)
+            (tftp / B_BOOT_FILE).unlink()  # a cold start after a fault must find no FIT and stop
             snapshot = directory / 'snapshot'
             delivery(port, 'capture', snapshot, directory / 'capture.json')
             package = directory / 'install'
@@ -831,17 +855,15 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
                 if fault:
                     loader = any_loader(console, void, args.seconds + 90)
                     result['resume_loader'] = loader
-                    # Resume from recovery: the stock legacy route works from stock A only.
-                    if loader == 'stock':
-                        bootstrap_recovery(framework, args, console, void.parent, port, legacy)
-                        qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard)
-                        result['resume'] = delivery(port, 'install', package, directory / 'resume.json', timeout=600)
-                        qmp.cmd('stop')
-                        expected = bytearray(before.read_bytes())
-                        expected[:BOOT_SIZE // PAGE * RAW_PAGE] = after_physical
-                        require(nand.read_bytes() == bytes(expected), 'resumed loader A install differs from the complete expected NAND')
-                    else:
-                        result['checks'].append('copy 1 headerless: modern copy 2 started as primary; resume needs a TFTP recovery FIT')
+                    # Resume from recovery through whichever loader came up: stock A selects copy 2;
+                    # modern U-Boot (copy 2 through a redirected FCB, or the new copy 1) fetches it.
+                    to_recovery(framework, args, console, void.parent, port, tftp, recovery)
+                    qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard)
+                    result['resume'] = delivery(port, 'install', package, directory / 'resume.json', timeout=600)
+                    qmp.cmd('stop')
+                    expected = bytearray(before.read_bytes())
+                    expected[:BOOT_SIZE // PAGE * RAW_PAGE] = after_physical
+                    require(nand.read_bytes() == bytes(expected), 'resumed loader A install differs from the complete expected NAND')
                 else:
                     stock_prompt(console, args.seconds)
                     qmp.cmd('stop')

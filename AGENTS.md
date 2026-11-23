@@ -9,9 +9,10 @@ Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
   paths and hashes belong in a TOML spec, and the command line in the kernel
   project's tree (/chosen/bootargs); do not infer a profile from
   filenames or silently substitute old test artifacts for a utility build.
-- New U-Boot is FIT-only. The shared packager can explicitly wrap our recovery
-  kernel as a legacy multi-image for stock U-Boot/TFTP bootstrap. This does not
-  enable legacy image support in the new loader or require a Pioneer kernel.
+- New U-Boot is FIT-only, and so is the shared packager: both loader copies on the
+  unit are modern, so nothing needs a legacy image. Emulator cases reach recovery
+  through a modern loader's own DHCP/TFTP of xdj/boot.itb (from stock A's prompt, by
+  the ROM's secondary selection).
 - Emulator tests start at captured ROM reset. Firmware is in NAND. Kernel data
   must arrive through the delivery mechanism being tested. No entry trampolines,
   debugger function replacements or guest-code patches to make a test pass.

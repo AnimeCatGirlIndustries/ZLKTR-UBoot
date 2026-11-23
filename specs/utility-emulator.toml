@@ -3,20 +3,20 @@ format = "fit"
 profile = "utility"
 target = "emulator"
 kernel_release = "7.3.4"
-provenance = "xz-linux kernel store key b8c59330478a (xz-linux 6cc9b2b522fb): utility zImage and imx6q-xdj-xz-emu.dtb, the emulator tree with IPU1, LDB, panel and /chosen/framebuffer on (the machine has no virtio display). Root utility-root-8b9bc8893ebe from xzii main 99ddc991 (see its provenance.json). Utility startup and display handover suite."
+provenance = "xz-linux kernel store key a24a39f14f07 (xz-linux d798e81d: the emulator tree's usb-hub@44 on, for xz-emu's USB-A hub): utility zImage and imx6q-xdj-xz-emu.dtb (display path on) with the utility root. Utility suite. Root utility-root-913bee238508 from xzii main 72dfefec (see its provenance.json)."
 
 [inputs.kernel]
-path = "/Volumes/PMD/build/kernel/b8c59330478a072f2c0c7f34e9a0f37c5d5d12b41771e5a210cf5969b5ab1418/utility/zImage"
-sha256 = "0fe24f56856817d7ec9055e902290662528bb618f8c661aba8881a5bdaeabbeb"
+path = "/Volumes/PMD/build/kernel/a24a39f14f0708a637f03fbc47476ff32dcef350b22e94a045dc2dbcb153455d/utility/zImage"
+sha256 = "cf7c284ec4d84079adb181fd1fef2619b3ad613676deaa36f5af77209ad3273c"
 
 [inputs.dtb]
-path = "/Volumes/PMD/build/kernel/b8c59330478a072f2c0c7f34e9a0f37c5d5d12b41771e5a210cf5969b5ab1418/utility/imx6q-xdj-xz-emu.dtb"
-sha256 = "84fa2b572f263e4556a1a66557db449c8e68514dbc082ff573930928f613b67c"
+path = "/Volumes/PMD/build/kernel/a24a39f14f0708a637f03fbc47476ff32dcef350b22e94a045dc2dbcb153455d/utility/imx6q-xdj-xz-emu.dtb"
+sha256 = "f25019c6cb2dc21824e35f9d2cb00db45f94626d97bde95195715aaaf3cda6bf"
 
 [inputs.initrd]
-path = "../build/inputs/utility-root-8b9bc8893ebe/initramfs.cpio.gz"
-sha256 = "8b9bc8893ebe8ff275d95e06c7e7baa052169128e1566a54156cc40a559d8d2d"
+path = "../build/inputs/utility-root-913bee238508/initramfs.cpio.gz"
+sha256 = "913bee23850887cee09e2a837f360da56c40e5745cfed7b653431534a6c28ec7"
 
 [inputs.system_map]
-path = "/Volumes/PMD/build/kernel/b8c59330478a072f2c0c7f34e9a0f37c5d5d12b41771e5a210cf5969b5ab1418/utility/System.map"
-sha256 = "f7db0778fd74205821c6a4b7555773e534562fb4ed2243eadd596146240c2457"
+path = "/Volumes/PMD/build/kernel/a24a39f14f0708a637f03fbc47476ff32dcef350b22e94a045dc2dbcb153455d/utility/System.map"
+sha256 = "49b42f1c6476d0f22ff615f23655c67808c020807ca0ad6d2bd301f28f4a4ffe"

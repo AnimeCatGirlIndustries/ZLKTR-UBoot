@@ -87,12 +87,13 @@ selected boot file through its existing network interface. The selection and
 byte proof are recorded in [tftp-publication.json](../reference/tftp-publication.json).
 Selection alone neither loads Linux nor writes NAND.
 
-The stock loader needs a legacy multi-image. The shared packager can explicitly
-wrap our recovery kernel for this route when needed; no Pioneer Linux image is
-required. Modern B accepts FIT only. Its bootm command is retained for FIT.
-The recovery installer test serves both names: stock A bootstraps from the legacy
-`xdj/boot.img` named by DHCP, and the unattended B boot must request
-`xdj/boot.itb`. `auto-tftp-missing` offers a bootable FIT only under A's name.
+Modern U-Boot accepts FIT only, and the shared packager makes nothing else. The
+stock-A legacy route (`xdj/boot.img`, a legacy multi-image) is retired: both loader
+copies on the unit are modern. The installation cases reach recovery through a
+modern loader's DHCP/TFTP of `xdj/boot.itb`. From stock A's prompt they select
+copy 2 through SRC_GPR10; the loader-B cases start from the unit's state (modern
+A, previous B). `auto-tftp-missing` still offers a bootable FIT under the router's
+DHCP file name only, to show B asks for its own.
 Hardware and emulator packages share kernel/root inputs but carry their own
 explicit DTBs and identities. Physical switch/FEC behavior remains a separate
 qualification from the model's native FEC delivery.

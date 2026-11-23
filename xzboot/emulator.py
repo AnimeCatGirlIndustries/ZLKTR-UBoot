@@ -160,21 +160,13 @@ def load_framework(xzii):
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(xzii))
     modules = {key: importlib.import_module(name) for key, name in (
-        ("nandpack", "images.nand.nandpack"),
         ("stamps", "tools.build.stamps"), ("steps", "tools.build.steps"),
         ("monitor", "tests.e2e.emulator.lib"),
         *[(name, f"tests.e2e.emulator.cases.{name}") for name in ("devices", "frames", "display")])}
-    # nandpack exposes its build destination as TOOL. Build it here from xzii's packer and
-    # xz-emu's BCH codec (the machine's own), so xzii's checkout gains no build products.
-    codec = ROOT / "build/host/nandpack"
-    machine = EMU / "machine"
-    codec.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run([os.environ.get("HOSTCC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
-                    "-DXZ_HOST_TEST", "-I", str(machine), str(machine / "bch.c"), str(Path(xzii) / "images/nand/nandpack.c"),
-                    "-o", str(codec)], check=True)
-    modules["nandpack"].TOOL = str(codec)
-    print(f"xzii NAND codec build destination: {codec}", flush=True)
-    return modules
+    # The NAND codec is this checkout's (xzboot/codec.py), built against xz-emu's BCH source.
+    from . import codec
+    print(f"NAND codec build destination: {codec.build()}", flush=True)
+    return dict(modules, nandpack=codec)
 
 
 class RunDir:
@@ -312,6 +304,9 @@ COUNTERS = ("bch-stat-pages-decoded", "bch-stat-pages-encoded", "bch-stat-blocks
             "bch-stat-blocks-uncorrectable", "fault-fired-fail")
 
 
+PCAP_KEEP = 8 * 1024 * 1024  # bytes of each SSH machine's network capture kept with its logs
+
+
 @contextmanager
 def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True):
     """A new CPU/RAM instance from the ROM reset vector, started by xz-emu; never restore VM state."""
@@ -327,7 +322,9 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
             write_tftp_manifest(tftp)
             argv += ["--tftp", str(tftp), "--bootfile", DHCP_BOOT_FILE]
             if utility_port is not None:
-                argv += ["--ssh-port", str(utility_port), "--deck"]
+                # SSH machines also capture their network (net.pcap, tens of KB): recovery's
+                # rare SSH stall can only be read from outside, since its console has no shell.
+                argv += ["--ssh-port", str(utility_port), "--deck", "--pcap"]
         else:
             require(utility_port is None, "utility acceptance needs its TFTP backend")
         (directory / "argv.json").write_text(json.dumps(argv, indent=2) + "\n")
@@ -375,5 +372,10 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
         for name in ("void.log", "machine.json"):
             if (run / name).exists():
                 shutil.copyfile(run / name, directory / name)
+        if (run / "net.pcap").exists():
+            # Keep the start only: recovery's SSH stall shows in the first sessions, while an
+            # installation streams whole partitions (hundreds of MB). A reader stops at the cut.
+            with (run / "net.pcap").open("rb") as source, (directory / "net.pcap").open("wb") as kept:
+                kept.write(source.read(PCAP_KEEP))
         error.close()
         shutil.rmtree(run, ignore_errors=True)

@@ -46,9 +46,11 @@ stock environment and is not the secondary-loader mechanism.
 
 ## What the emulator exercises
 
-`loader-install` starts at captured ROM with stock A/B. Stock U-Boot fetches our
-recovery kernel in an explicit legacy envelope through its real DHCP/TFTP client.
-This establishes the installation starting state; modern U-Boot is FIT-only.
+`loader-install` starts at captured ROM from the unit's state before a B update:
+modern U-Boot in copy 1 and the previous B (6466dfd8, from the 2026-11-22 capture)
+in copy 2. Modern A fetches the recovery FIT through its real DHCP/TFTP client;
+modern U-Boot is FIT-only. (The original stock-A/B starting state used a legacy
+envelope, now retired.)
 Production services
 code then installs B through Linux MTD, with model write guards covering every
 undeclared erase block. It compares the entire raw NAND against the expected

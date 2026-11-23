@@ -3,10 +3,9 @@
 The canonical Linux spec, identity and envelope implementation is
 [xzii-services packaging](../../xzii-services/docs/packaging.md). `xzboot package`
 invokes that service interface and adds admission against this exact U-Boot build
-and its memory reservations. This port uses FIT for both NAND and TFTP; legacy
-uImage remains an explicit `xs` option for booting our recovery kernel through
-stock U-Boot/TFTP. The new loader disables legacy image support. Its `bootm`
-command boots FIT; recovery kexec qualification also uses FIT.
+and its memory reservations. This port uses FIT for NAND, TFTP and kexec; the
+packager makes nothing else, and specs carry no `format`. The new loader has no
+legacy image support.
 
 ```sh
 uv run xzboot package --spec specs/recovery-hardware.toml
@@ -18,7 +17,6 @@ uv run xzboot test
 | Specs | Purpose |
 |---|---|
 | `recovery-hardware.toml`, `recovery-emulator.toml` | Minimal Linux 7.3.4 recovery kernel/root: supervisor, DHCP, key-only SSH, raw MTD, kexec and debugging; no deck, graphics/audio, USB storage or UBI |
-| `recovery-legacy-hardware.toml`, `recovery-legacy-emulator.toml` | The kernel project's recovery-stock variant (ATAGs, appended tree) with the recovery root, in the explicit stock-U-Boot multi-image envelope; the emulator one is the installer test's stock-A bootstrap |
 | `utility-hardware.toml`, `utility-emulator.toml` | Full deck application and supervisor, with development tools; the emulator tree keeps the display path on for the display handover |
 | `hardware.toml`, `emulator.toml` | Utility kernel with the kernel project's diagnostic trees (`rdinit=/bin/sh`) for ROM/NAND fault tests |
 
@@ -46,17 +44,7 @@ U-Boot environment that overrides `/chosen/bootargs`; it is a command reference,
 not an automatically executed script. The boot route supplies `xzii.source`.
 TFTP publication alone does not start the image or execute `boot.txt`.
 
-Stock recovery uses the same canonical packager:
-
-```sh
-../xzii-services/.venv/bin/xs package specs/recovery-legacy-hardware.toml --out build/packages/recovery-legacy-hardware
-```
-
-The legacy image downloads at `0x10800000` and its header copies/enters zImage
-at `0x10008000`. The packager bounds decompression, self-relocation and initramfs
-placement within the stock 7 MiB read contract. The built recovery kernel extends
-DT bootargs with stock ATAG arguments; the captured netboot command retains the
-packaged `recovery` flag and identity and uses `rdinit=/init`. The paired FIT uses
+The FIT uses
 the addresses below. Current names, hashes and selection live in
 [tftp-publication.json](../reference/tftp-publication.json).
 
