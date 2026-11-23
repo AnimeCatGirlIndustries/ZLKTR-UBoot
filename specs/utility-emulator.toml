@@ -1,5 +1,4 @@
 schema = 2
-format = "fit"
 profile = "utility"
 target = "emulator"
 kernel_release = "7.3.4"
