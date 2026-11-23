@@ -28,6 +28,17 @@ def parser():
     what.add_argument("--restore", type=Path, help="a whole-slot raw capture to put back")
     slot.add_argument("--target", choices=("hardware", "emulator"), help="required with --restore")
     slot.add_argument("--xzii", type=Path, default=ROOT.parent / "xzii")
+    bootfit = commands.add_parser("boot-fit", help="boot a packaged FIT in the emulator by the unit's route and record it",
+                                  description="ROM reset, modern U-Boot as primary (the unit's layout), its own DHCP/TFTP of "
+                                  "xdj/boot.itb, no typed commands. Writes build/test/fit-<stamp>/result.json with the loader's "
+                                  "fetch, the kernel line, DHCP hostnames, WDOG1 resets, the SSH banner and, with the login's own "
+                                  "key, reads from inside. Each machine takes the emulator lease itself.")
+    bootfit.add_argument("--fit", type=Path, required=True, help="an emulator-target FIT (boot.itb)")
+    bootfit.add_argument("--stick", action="store_true", help="plug a copy of the shared exFAT stick in at 1-1.1 after the kernel starts")
+    bootfit.add_argument("--watch", type=int, default=90, help="seconds to watch after the kernel starts (default 90)")
+    bootfit.add_argument("--xzii", type=Path, default=ROOT / ".tmp/xzii-181cd7b1b8d3", help="emulator framework snapshot")
+    bootfit.add_argument("--rom", type=Path, default=ROOT.parent / "xzii/unit/bench/unit-registers-04/bootrom.bin")
+    bootfit.add_argument("--lease-wait", type=int, default=600)
     image = commands.add_parser("nand-image", help="an erased emulator NAND image with a U-Boot environment in the env partition",
                                 description="Writes a whole erased chip in xz-emu's raw page layout (2048 data + 64 spare bytes "
                                 "per page) with one environment sector (CRC-32 LE, then name=value strings) at the start of the "
@@ -54,7 +65,7 @@ def parser():
     t.add_argument("--out", type=Path, help="new results directory; default build/test/<timestamp>")
     t.add_argument("--seconds", type=int, default=90, help="per boot deadline (5..300 seconds)")
     t.add_argument("--lease-wait", type=int, default=30, help="seconds to wait for the shared emulator (0..600)")
-    for sub in (b, c, k, t, boot, image):
+    for sub in (b, c, k, t, boot, image, bootfit):
         sub.add_argument("--build", type=Path, default=ROOT / "build/xdj-xz", help="U-Boot build directory")
     for sub in (k, t):
         sub.add_argument("--spec", type=Path, default=ROOT / "specs/emulator.toml", help="input/target/bootargs specification")
@@ -79,6 +90,14 @@ def main(argv=None):
         elif args.command == "check":
             from .checks import check
             check(args.build)
+        elif args.command == "boot-fit":
+            from .bootfit import boot_fit
+            path, result = boot_fit(args.fit, args.xzii, args.build, args.rom, stick=args.stick, watch=args.watch, lease_wait=args.lease_wait)
+            inside = result.get("inside", {})
+            print(f"BOOT-FIT {result['status']}: {path}; fetched={result.get('loader', {}).get('fetched')} "
+                  f"ssh={'yes' if inside.get('rc') == 0 else 'no'} resets={result.get('resets_during_watch')} "
+                  f"hostnames={result.get('dhcp_hostnames')}" + (f"; {result['error']}" if 'error' in result else ""))
+            return 0 if result["status"] == "done" else 75 if result["status"] == "blocked" else 1
         elif args.command == "nand-image":
             from .nand import make_image
             result = make_image(args.build, args.out, args.env)
