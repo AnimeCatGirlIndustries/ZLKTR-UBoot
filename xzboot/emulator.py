@@ -199,6 +199,10 @@ class Console:
         self.data = bytearray()
         self.prompt = PROMPT
         self.log = path.open("wb")
+        # console.times: each complete line with the host's seconds since this console opened
+        # (emulator time, not the unit's): spans loader and kernel alike, image unchanged.
+        self.times = path.with_suffix(".times").open("w")
+        self.opened, self.partial = time.monotonic(), b""
         self.uart.settimeout(0.1)
         self.error = None
         self.stopping = threading.Event()
@@ -216,6 +220,11 @@ class Console:
                 self.log.write(block)
                 self.log.flush()
                 self.data.extend(block)
+                *lines, self.partial = (self.partial + block).split(b"\n")
+                stamp = time.monotonic() - self.opened
+                for line in lines:
+                    self.times.write(f"{stamp:9.3f} {line.rstrip(b'\r').decode(errors='replace')}\n")
+                self.times.flush()
                 require(len(self.data) <= 2 * 1024 * 1024, "console exceeded 2 MiB bound")
             except socket.timeout:
                 pass
@@ -233,6 +242,7 @@ class Console:
         self.reader.join(2)
         self.uart.close()
         self.log.close()
+        self.times.close()
 
     def until(self, needle, seconds, start=0):
         if self.error:
@@ -308,7 +318,7 @@ PCAP_KEEP = 8 * 1024 * 1024  # bytes of each SSH machine's network capture kept 
 
 
 @contextmanager
-def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True):
+def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True, gdb=None):
     """A new CPU/RAM instance from the ROM reset vector, started by xz-emu; never restore VM state."""
     directory.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="xzb.", dir="/tmp"))  # Unix socket paths are short
@@ -327,6 +337,8 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
                 argv += ["--ssh-port", str(utility_port), "--deck", "--pcap"]
         else:
             require(utility_port is None, "utility acceptance needs its TFTP backend")
+        if gdb is not None:
+            argv += ["--gdb", str(gdb)]  # QEMU's debugger stub on a Unix socket (boot-fit --break)
         (directory / "argv.json").write_text(json.dumps(argv, indent=2) + "\n")
         # xz-emu takes the lease and becomes QEMU with this process id.
         process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=error,

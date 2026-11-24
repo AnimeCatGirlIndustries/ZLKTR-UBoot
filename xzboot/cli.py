@@ -39,6 +39,8 @@ def parser():
     bootfit.add_argument("--xzii", type=Path, default=ROOT / ".tmp/xzii-181cd7b1b8d3", help="emulator framework snapshot")
     bootfit.add_argument("--rom", type=Path, default=ROOT.parent / "xzii/unit/bench/unit-registers-04/bootrom.bin")
     bootfit.add_argument("--lease-wait", type=int, default=600)
+    bootfit.add_argument("--break", dest="breakpoint", type=lambda v: int(v, 0), metavar="ADDR",
+                         help="stop at ADDR (hardware breakpoint) and record registers, 0x10000100 and IOMUXC")
     image = commands.add_parser("nand-image", help="an erased emulator NAND image with a U-Boot environment in the env partition",
                                 description="Writes a whole erased chip in xz-emu's raw page layout (2048 data + 64 spare bytes "
                                 "per page) with one environment sector (CRC-32 LE, then name=value strings) at the start of the "
@@ -92,7 +94,7 @@ def main(argv=None):
             check(args.build)
         elif args.command == "boot-fit":
             from .bootfit import boot_fit
-            path, result = boot_fit(args.fit, args.xzii, args.build, args.rom, stick=args.stick, watch=args.watch, lease_wait=args.lease_wait)
+            path, result = boot_fit(args.fit, args.xzii, args.build, args.rom, stick=args.stick, watch=args.watch, lease_wait=args.lease_wait, breakpoint=args.breakpoint)
             inside = result.get("inside", {})
             print(f"BOOT-FIT {result['status']}: {path}; fetched={result.get('loader', {}).get('fetched')} "
                   f"ssh={'yes' if inside.get('rc') == 0 else 'no'} resets={result.get('resets_during_watch')} "

@@ -10,6 +10,17 @@ Homebrew Bash/OpenSSL locations on macOS. `BUILD_BASH` and `OPENSSL_PREFIX`
 override those locations. `SOURCE_DATE_EPOCH` defaults to the pinned release
 timestamp and is recorded in the build.
 
+A fresh clone runs `uv run xzboot bootstrap` (GNU make 4+) before `build`, and
+expects three siblings beside it, read as `../NAME`. Link them in if the clone
+lives elsewhere:
+- `../xzii-services`: the editable dependency, and `xs`.
+- `../xz-emu`: machine/bch.c for the NAND codec, plus the QEMU build and launcher.
+- `../xzii`: unit/bench/unit-registers-04/bootrom.bin, the captured ROM.
+
+The emulator cases also need the framework snapshot under `.tmp/` and, for the
+unit-layout fixture, `unit/research/20261122-switchover-capture-1`. Both are
+ignored, so copy them read-only.
+
 | Command | Flags and purpose |
 |---|---|
 | `xzboot bootstrap` | Build hash-pinned GNU make 4.4.1 under `.tmp/tools/` if needed |

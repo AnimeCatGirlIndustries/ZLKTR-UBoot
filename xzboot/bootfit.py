@@ -8,7 +8,11 @@ hostnames on the wire, whether WDOG1 reset the machine within the watch, the SSH
 banner and, when the login's own key is accepted, a few reads from inside: the line,
 addresses, the deck's pid and memory, the stick mounts. With `--stick`, a copy of the
 shared exFAT stick is plugged in behind the deck's hub at 1-1.1 after the kernel starts.
+With `--break ADDR`, a hardware breakpoint stops the machine there (through QEMU's debugger
+stub) and the record keeps the registers, 512 bytes from 0x10000100 (where an ATAG list
+sits) and the IOMUXC (0x020e0000-0x020e0900) at that moment.
 """
+import socket
 import json
 import re
 import shutil
@@ -19,14 +23,64 @@ from argparse import Namespace
 from pathlib import Path
 
 from .contract import ROOT, require, sha256
-from .emulator import B_BOOT_FILE, RunDir, free_port, guest, load_framework, tftp_put
+from .emulator import B_BOOT_FILE, RunDir, free_port, guest, hub_state, load_framework, tftp_put
 from .installation import ssh_banner, unit_fixture
+
+class Stub:
+    """The few GDB remote-protocol packets a breakpoint needs, over QEMU's stub socket."""
+
+    def __init__(self, path, seconds=30):
+        deadline = time.monotonic() + seconds
+        while True:
+            try:
+                self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                self.s.connect(str(path))
+                break
+            except OSError:
+                self.s.close()
+                require(time.monotonic() < deadline, 'debugger stub socket not ready')
+                time.sleep(.1)
+        self.buffer = b''
+
+    def _read_packet(self, seconds):
+        self.s.settimeout(seconds)
+        while True:
+            start = self.buffer.find(b'$')
+            end = self.buffer.find(b'#', start + 1) if start >= 0 else -1
+            if start >= 0 and end >= 0 and len(self.buffer) >= end + 3:
+                body = self.buffer[start + 1:end]
+                self.buffer = self.buffer[end + 3:]
+                self.s.sendall(b'+')
+                return body.decode(errors='replace')
+            chunk = self.s.recv(4096)
+            require(chunk, 'debugger stub closed')
+            self.buffer += chunk
+
+    def command(self, body, seconds=30):
+        packet = body.encode()
+        self.s.sendall(b'$' + packet + b'#' + f'{sum(packet) & 0xff:02x}'.encode())
+        return self._read_packet(seconds)
+
+
+def break_at(stub, qmp, address, seconds):
+    """Stop at `address`, record the machine there, then let it run on without the breakpoint."""
+    stub.command('?')
+    require(stub.command(f'Z1,{address:x},4') == 'OK', 'hardware breakpoint refused')
+    stop = stub.command('c', seconds)
+    require(stop.startswith(('T', 'S')), f'unexpected stop: {stop}')
+    hmp = lambda line: qmp.cmd('human-monitor-command', **{'command-line': line})
+    record = dict(address=f'{address:#x}', stop=stop[:40], registers=hmp('info registers'),
+                  memory_10000100=hmp('xp /128wx 0x10000100'), iomuxc=hmp('xp /576wx 0x020e0000'))
+    stub.command(f'z1,{address:x},4')
+    stub.s.sendall(b'$D#44')  # detach: the machine runs on
+    return record
+
 
 INSIDE = ('cat /proc/cmdline; ip -4 addr show 2>/dev/null | grep inet; echo deck_pid=$(pidof deck); cat /proc/uptime; '
           'grep /run/stick /proc/mounts; free; grep -E "VmRSS|VmSize" /proc/$(pidof deck)/status 2>/dev/null')
 
 
-def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=600):
+def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=600, breakpoint=None):
     fit = Path(fit).resolve()
     require(fit.is_file() and fit.read_bytes()[:4] == b'\xd0\x0d\xfe\xed', f'not a FIT: {fit}')
     out = Path(out) if out else ROOT / 'build/test' / ('fit-' + time.strftime('%Y%m%d-%H%M%S'))
@@ -43,8 +97,11 @@ def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=
         (tftp / 'xdj').mkdir(parents=True)
         tftp_put(tftp, B_BOOT_FILE, fit)
         port = free_port()
-        with guest(framework, args, nand, out / 'boot-1', tftp, port) as (console, qmp, void):
+        gdb = run.path / 'gdb' if breakpoint is not None else None
+        with guest(framework, args, nand, out / 'boot-1', tftp, port, gdb=gdb) as (console, qmp, void):
             resets = qmp.cmd('qom-get', path='/machine', property='resets')
+            if breakpoint is not None:
+                result['breakpoint'] = break_at(Stub(gdb), qmp, breakpoint, 300)
             console.until(b'Starting kernel', 240)
             jump = time.monotonic()
             text = console.data.decode(errors='replace')
@@ -76,6 +133,7 @@ def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=
                                         'root@127.0.0.1', INSIDE], capture_output=True, text=True, timeout=60)
                 result['inside'] = dict(rc=reply.returncode, out=reply.stdout.strip().splitlines(), err=reply.stderr.strip()[-300:])
             result['resets_during_watch'] = qmp.cmd('qom-get', path='/machine', property='resets') - resets
+            result['lan_switch'] = hub_state(qmp)  # the rtl8309 model's registers and counters
             text = console.data.decode(errors='replace')
             lines = text.splitlines()
             start = next((i for i, l in enumerate(lines) if 'Starting kernel' in l), 0)
@@ -83,6 +141,26 @@ def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=
             result['kernel_first_lines'] = lines[start:start + 30]
             result['supervisor_lines'] = [l for l in lines if l.startswith(('info: supervisor', 'warning: supervisor', 'info: deck', 'info: disk'))][:40]
             result['uboot_banners'] = text.count('U-Boot 2026.10-xdj-xz-dev')
+        stamps = []
+        times = out / 'boot-1/console.times'
+        if times.exists():
+            for row in times.read_bytes().decode(errors='replace').split('\n'):  # no universal newlines: TFTP progress uses \r
+                if not row.strip():
+                    continue
+                seconds, _, line = row.strip().partition(' ')
+                stamps.append((float(seconds), line))
+
+        def first(pattern, after=0.0):
+            return next(((t, l) for t, l in stamps if t >= after and re.search(pattern, l)), None)
+
+        wdog = first(r'Watchdog: WDOG1 started')
+        handed = first(r'Freeing (initrd memory|unused kernel|init memory)')
+        later = [m for m in (first(r'Freeing (unused kernel|init memory)'), ) if m] or ([handed] if handed else [])
+        user = next(((t, l) for t, l in stamps if later and t > later[-1][0] and l.strip() and 'Freeing' not in l), None)
+        result['host_times'] = dict(
+            note="host seconds since the console opened; emulator time, not the unit's",
+            wdog1_started=wdog, starting_kernel=first(r'Starting kernel'), kernel_frees_init=later[-1] if later else None,
+            first_line_after=user, wdog1_to_first_user_line=round(user[0] - wdog[0], 3) if user and wdog else None)
         pcap = out / 'boot-1/net.pcap'
         if pcap.exists() and shutil.which('tcpdump'):
             dump = subprocess.run(['tcpdump', '-nvr', str(pcap), 'udp port 67 or udp port 68'], capture_output=True, text=True).stdout
