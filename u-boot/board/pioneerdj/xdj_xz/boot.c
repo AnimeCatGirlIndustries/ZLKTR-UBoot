@@ -219,6 +219,10 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 	ret = xz_stage_fdt(blob);
 	if (ret)
 		printf("Bootstage: records not added (%d)\n", ret);
+	/* The build beside U-Boot's own /chosen/u-boot,version, which names no build. */
+	chosen = fdt_path_offset(blob, "/chosen");
+	if (chosen >= 0 && fdt_setprop_string(blob, chosen, "xzii,u-boot-build", XZ_BUILD_ID))
+		puts("Build: /chosen/xzii,u-boot-build not added\n");
 	/* Upstream helper: completes the kernel tree's disabled simple-framebuffer
 	 * node and reserves the frame. Only for a lit panel: video_is_active() is
 	 * also true for a probed device whose scanout B refused to light.

@@ -51,6 +51,11 @@ def build(args):
     env.setdefault("SOURCE_DATE_EPOCH", "1791158400")  # upstream release date, 2026-10-05 UTC
     out = args.build.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    # The loader's own build name for /chosen/xzii,u-boot-build: the git tree of u-boot/
+    # (changes only with the loader's sources), "-dirty" when u-boot/ has uncommitted changes.
+    tree = output(["git", "-C", str(ROOT), "rev-parse", "HEAD:u-boot"], env).strip()[:8]
+    dirty = output(["git", "-C", str(ROOT), "status", "--porcelain", "--", "u-boot"], env).strip()
+    env["XZ_BUILD_ID"] = tree + ("-dirty" if dirty else "")
     command = [str(Path(make).resolve()), "-C", str(ROOT / "u-boot"), f"O={out}",
                f"CROSS_COMPILE={args.cross_compile}", f"HOSTCC={args.hostcc}",
                f"HOSTCFLAGS={hostflags}", f"HOSTLDFLAGS={hostldflags}"]
@@ -74,7 +79,7 @@ def build(args):
         "drivers/video/imx/mxc_ipuv3_fb.c", "drivers/video/imx/ipu_disp.c")]
     manifest = {
         "upstream": json.loads((ROOT / "reference/upstream.json").read_text()),
-        "command": command, "source_date_epoch": env["SOURCE_DATE_EPOCH"],
+        "command": command, "source_date_epoch": env["SOURCE_DATE_EPOCH"], "build_id": env["XZ_BUILD_ID"],
         "tools": {"make": output([make, "--version"]).splitlines()[0],
                   "bash": output([bash, "--version"]).splitlines()[0],
                   "compiler": output([args.cross_compile + "gcc", "--version"]).splitlines()[0],
