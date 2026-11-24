@@ -76,11 +76,27 @@ def break_at(stub, qmp, address, seconds):
     return record
 
 
+FEC_REGISTERS = dict(EIR=0x02188004, EIMR=0x02188008, RDAR=0x02188010, ECR=0x02188024, RCR=0x02188084, RDSR=0x02188180)
+
+
+def fec_state(qmp, entries=16):
+    """The FEC's receive state as the model holds it: key registers and the receive ring's
+    first `entries` descriptors (two words each; status halfword bit 15 = empty, the model's)."""
+    def word(address):
+        reply = qmp.cmd('human-monitor-command', **{'command-line': f'xp /1wx {address:#x}'})
+        return int(reply.split(':')[1].split()[0], 16)
+    state = {name: f'{word(address):#010x}' for name, address in FEC_REGISTERS.items()}
+    ring = int(state['RDSR'], 16)
+    if ring:
+        state['ring'] = qmp.cmd('human-monitor-command', **{'command-line': f'xp /{2 * entries}wx {ring:#x}'})
+    return state
+
+
 INSIDE = ('cat /proc/cmdline; ip -4 addr show 2>/dev/null | grep inet; echo deck_pid=$(pidof deck); cat /proc/uptime; '
           'grep /run/stick /proc/mounts; free; grep -E "VmRSS|VmSize" /proc/$(pidof deck)/status 2>/dev/null')
 
 
-def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=600, breakpoint=None):
+def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=600, breakpoint=None, stage=(), then=(), marker=None, fec=False, fec_entries=16, burst=0, link_after=None):
     fit = Path(fit).resolve()
     require(fit.is_file() and fit.read_bytes()[:4] == b'\xd0\x0d\xfe\xed', f'not a FIT: {fit}')
     out = Path(out) if out else ROOT / 'build/test' / ('fit-' + time.strftime('%Y%m%d-%H%M%S'))
@@ -98,12 +114,18 @@ def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=
         tftp_put(tftp, B_BOOT_FILE, fit)
         port = free_port()
         gdb = run.path / 'gdb' if breakpoint is not None else None
-        with guest(framework, args, nand, out / 'boot-1', tftp, port, gdb=gdb) as (console, qmp, void):
+        # Keep the whole capture up to 128 MB: a large FIT's own TFTP transfer would fill the
+        # suites' 8 MB start-only cap before the image's first frames.
+        with guest(framework, args, nand, out / 'boot-1', tftp, port, gdb=gdb, pcap_keep=128 * 1024 * 1024) as (console, qmp, void):
             resets = qmp.cmd('qom-get', path='/machine', property='resets')
             if breakpoint is not None:
                 result['breakpoint'] = break_at(Stub(gdb), qmp, breakpoint, 300)
             console.until(b'Starting kernel', 240)
             jump = time.monotonic()
+            if link_after is not None:
+                # The loader has used the link; drop it so the kernel's link-up restarts happen
+                # before any frame arrives, then raise it (the 3.0 FEC driver's cur_rx race).
+                qmp.cmd('qom-set', path='/machine/rtl8309', property='link-0', value=False)
             text = console.data.decode(errors='replace')
             result['loader'] = dict(fetched=f'Bytes transferred = {fit.stat().st_size}' in text, sha256_ok=text.count('sha256+ OK'),
                                     watchdog='Watchdog: WDOG1 started' in text,
@@ -121,10 +143,38 @@ def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=
                 qmp.cmd('device_add', driver='usb-storage', drive='stick0', id='stick', bus='usb-bus.1', port='1.1', removable=True)
                 result['stick'] = 'shared exFAT stick (a copy) at usb-bus.1 port 1.1, 8 s after the kernel command line'
             banner = None
+            marks = [watch * f for f in (0.4, 0.7)] if fec else []
+            burst_at = watch * 0.5 if burst else None
+            if fec:
+                result['fec'] = []
             while time.monotonic() - jump < watch:
                 if not (banner or '').startswith('SSH-'):
                     banner = ssh_banner(port, 3)
+                if link_after is not None and time.monotonic() - jump >= link_after:
+                    qmp.cmd('qom-set', path='/machine/rtl8309', property='link-0', value=True)
+                    result['link_raised_after_jump'] = round(time.monotonic() - jump, 1)
+                    link_after = None
+                if burst_at is not None and time.monotonic() - jump >= burst_at:
+                    # Frames toward the guest from outside: each connect to the forwarded SSH port makes
+                    # the user network ARP for the guest (a broadcast into the receive ring) or send a SYN.
+                    sent = 0
+                    for _ in range(burst):
+                        s = socket.socket()
+                        s.setblocking(False)
+                        try:
+                            s.connect_ex(('127.0.0.1', port))
+                            sent += 1
+                        finally:
+                            s.close()
+                        time.sleep(0.01)
+                    result['burst'] = dict(after_jump=round(time.monotonic() - jump, 1), connects=sent)
+                    burst_at = None
+                if marks and time.monotonic() - jump >= marks[0]:
+                    result['fec'].append(dict(after_jump=round(time.monotonic() - jump, 1), **fec_state(qmp, fec_entries)))
+                    marks.pop(0)
                 time.sleep(2)
+            if fec:
+                result['fec'].append(dict(after_jump=round(time.monotonic() - jump, 1), **fec_state(qmp, fec_entries)))
             result['ssh_banner'] = (banner or '').split('\r')[0]
             if result['ssh_banner'].startswith('SSH-'):
                 # The login's own key: the image's authorised key is its owner's, not a test key.
@@ -132,6 +182,25 @@ def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=
                                         '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10',
                                         'root@127.0.0.1', INSIDE], capture_output=True, text=True, timeout=60)
                 result['inside'] = dict(rc=reply.returncode, out=reply.stdout.strip().splitlines(), err=reply.stderr.strip()[-300:])
+                ssh = ['ssh', '-p', str(port), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
+                       '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10', 'root@127.0.0.1']
+                staged = []
+                for path in map(Path, stage):
+                    data = path.read_bytes()
+                    put = subprocess.run(ssh + [f'cat > /tmp/{path.name} && chmod 755 /tmp/{path.name} && sha256sum /tmp/{path.name}'],
+                                         input=data, capture_output=True, timeout=60)
+                    seen = put.stdout.decode(errors='replace').split()[:1]
+                    staged.append(dict(file=str(path), sha256=sha256(path), guest=f'/tmp/{path.name}',
+                                       guest_sha256=seen[0] if seen else None, matches=bool(seen) and seen[0] == sha256(path)))
+                if staged:
+                    result['staged'] = staged
+                if then:
+                    require(all(s['matches'] for s in staged), 'a staged file arrived altered; nothing run')
+                    runs = []
+                    for command in then:
+                        r = subprocess.run(ssh + [command], capture_output=True, text=True, timeout=60)
+                        runs.append(dict(command=command, rc=r.returncode, out=r.stdout.strip().splitlines(), err=r.stderr.strip()[-300:]))
+                    result['then'] = runs
             result['resets_during_watch'] = qmp.cmd('qom-get', path='/machine', property='resets') - resets
             result['lan_switch'] = hub_state(qmp)  # the rtl8309 model's registers and counters
             text = console.data.decode(errors='replace')
@@ -154,13 +223,11 @@ def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=
             return next(((t, l) for t, l in stamps if t >= after and re.search(pattern, l)), None)
 
         wdog = first(r'Watchdog: WDOG1 started')
-        handed = first(r'Freeing (initrd memory|unused kernel|init memory)')
-        later = [m for m in (first(r'Freeing (unused kernel|init memory)'), ) if m] or ([handed] if handed else [])
-        user = next(((t, l) for t, l in stamps if later and t > later[-1][0] and l.strip() and 'Freeing' not in l), None)
+        mark = first(marker) if marker else None
         result['host_times'] = dict(
-            note="host seconds since the console opened; emulator time, not the unit's",
-            wdog1_started=wdog, starting_kernel=first(r'Starting kernel'), kernel_frees_init=later[-1] if later else None,
-            first_line_after=user, wdog1_to_first_user_line=round(user[0] - wdog[0], 3) if user and wdog else None)
+            note="host seconds since the console opened (emulator time, not the unit's); every line is in boot-1/console.times",
+            wdog1_started=wdog, starting_kernel=first(r'Starting kernel'), kernel_frees_initrd=first(r'Freeing initrd memory'),
+            marker=dict(pattern=marker, line=mark, after_wdog1=round(mark[0] - wdog[0], 3) if mark and wdog else None) if marker else None)
         pcap = out / 'boot-1/net.pcap'
         if pcap.exists() and shutil.which('tcpdump'):
             dump = subprocess.run(['tcpdump', '-nvr', str(pcap), 'udp port 67 or udp port 68'], capture_output=True, text=True).stdout

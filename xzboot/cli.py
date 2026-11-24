@@ -39,6 +39,15 @@ def parser():
     bootfit.add_argument("--xzii", type=Path, default=ROOT / ".tmp/xzii-181cd7b1b8d3", help="emulator framework snapshot")
     bootfit.add_argument("--rom", type=Path, default=ROOT.parent / "xzii/unit/bench/unit-registers-04/bootrom.bin")
     bootfit.add_argument("--lease-wait", type=int, default=600)
+    bootfit.add_argument("--stage", action="append", default=[], type=Path, metavar="FILE",
+                         help="copy FILE to the guest's /tmp over SSH and check its sha256 there (repeat)")
+    bootfit.add_argument("--then", action="append", default=[], metavar="CMD",
+                         help="run CMD in the guest over SSH after the standard reads (repeat; needs staged files intact)")
+    bootfit.add_argument("--marker", metavar="REGEX", help="a console line to time from WDOG1's start (e.g. the root's first line)")
+    bootfit.add_argument("--fec", action="store_true", help="read the FEC's receive registers and ring three times during the watch")
+    bootfit.add_argument("--link-after", type=float, metavar="S", help="drop the switch port's link at the kernel's start and raise it S seconds later")
+    bootfit.add_argument("--burst", type=int, default=0, metavar="N", help="at the watch's midpoint, N connects to the forwarded SSH port (frames toward the guest)")
+    bootfit.add_argument("--fec-entries", type=int, default=16, metavar="N", help="receive-ring descriptors to dump with --fec (default 16)")
     bootfit.add_argument("--break", dest="breakpoint", type=lambda v: int(v, 0), metavar="ADDR",
                          help="stop at ADDR (hardware breakpoint) and record registers, 0x10000100 and IOMUXC")
     image = commands.add_parser("nand-image", help="an erased emulator NAND image with a U-Boot environment in the env partition",
@@ -94,7 +103,7 @@ def main(argv=None):
             check(args.build)
         elif args.command == "boot-fit":
             from .bootfit import boot_fit
-            path, result = boot_fit(args.fit, args.xzii, args.build, args.rom, stick=args.stick, watch=args.watch, lease_wait=args.lease_wait, breakpoint=args.breakpoint)
+            path, result = boot_fit(args.fit, args.xzii, args.build, args.rom, stick=args.stick, watch=args.watch, lease_wait=args.lease_wait, breakpoint=args.breakpoint, stage=args.stage, then=args.then, marker=args.marker, fec=args.fec, fec_entries=args.fec_entries, burst=args.burst, link_after=args.link_after)
             inside = result.get("inside", {})
             print(f"BOOT-FIT {result['status']}: {path}; fetched={result.get('loader', {}).get('fetched')} "
                   f"ssh={'yes' if inside.get('rc') == 0 else 'no'} resets={result.get('resets_during_watch')} "

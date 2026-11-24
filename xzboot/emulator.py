@@ -318,7 +318,7 @@ PCAP_KEEP = 8 * 1024 * 1024  # bytes of each SSH machine's network capture kept 
 
 
 @contextmanager
-def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True, gdb=None):
+def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True, gdb=None, pcap_keep=None):
     """A new CPU/RAM instance from the ROM reset vector, started by xz-emu; never restore VM state."""
     directory.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="xzb.", dir="/tmp"))  # Unix socket paths are short
@@ -388,6 +388,6 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
             # Keep the start only: recovery's SSH stall shows in the first sessions, while an
             # installation streams whole partitions (hundreds of MB). A reader stops at the cut.
             with (run / "net.pcap").open("rb") as source, (directory / "net.pcap").open("wb") as kept:
-                kept.write(source.read(PCAP_KEEP))
+                kept.write(source.read(pcap_keep or PCAP_KEEP))
         error.close()
         shutil.rmtree(run, ignore_errors=True)
