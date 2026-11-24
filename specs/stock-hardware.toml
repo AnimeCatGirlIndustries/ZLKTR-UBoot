@@ -2,20 +2,20 @@ schema = 2
 profile = "stock"
 target = "hardware"
 kernel_release = "3.0.101-2790-gc248ed7-xz-observe"
-provenance = "The stock-image session's capture image: the factory 3.0.101 kernel behind the tag shim (zImage-shim), the carrier tree and the capture root, from xzii-services stock.build at be8e1763 (root 6e678db99dc6). One form, the hardware one, booted as is in the emulator by `xzboot boot-fit` and on the unit by TFTP. Inputs copied to build/inputs/stock-23d6a5f40009."
+provenance = "The stock-image session's capture image: the factory 3.0.101 kernel behind the tag shim (zImage-shim), the carrier tree and the capture root, from xzii-services stock.build at xzii-services 1d249e1 (the capture root plus its DHCP rescue). One form, the hardware one, booted as is in the emulator by `xzboot boot-fit` and on the unit by TFTP. Inputs copied to build/inputs/stock-12b1340faac9."
 
 [inputs.kernel]
-path = "../build/inputs/stock-23d6a5f40009/zImage-shim"
+path = "../build/inputs/stock-12b1340faac9/zImage-shim"
 sha256 = "fb3fec0356bd22e552aea7f8a8cf7049a914ab879e94ef5f0ba9ede1bb3619c0"
 
 [inputs.dtb]
-path = "../build/inputs/stock-23d6a5f40009/carrier.dtb"
+path = "../build/inputs/stock-12b1340faac9/carrier.dtb"
 sha256 = "3f9681e246f645e6a64e5997839ea1dc4769febefbc8e603bfb6ac72f4029688"
 
 [inputs.initrd]
-path = "../build/inputs/stock-23d6a5f40009/initramfs.cpio.gz"
-sha256 = "23d6a5f400091689074d48dd3c936d1e9b96bd80ac655d7a1752d130531fa37e"
+path = "../build/inputs/stock-12b1340faac9/initramfs.cpio.gz"
+sha256 = "12b1340faac9cc9bf4fbb1d79114c553e9a9a77edd105ba445b97a018366fc08"
 
 [inputs.system_map]
-path = "../build/inputs/stock-23d6a5f40009/System.map"
+path = "../build/inputs/stock-12b1340faac9/System.map"
 sha256 = "19e075e5d5be57fe90a6b4afe7e2383d94cc46554634fd39821ce61aa1579837"

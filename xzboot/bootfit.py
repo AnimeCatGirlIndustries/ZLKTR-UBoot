@@ -13,6 +13,7 @@ stub) and the record keeps the registers, 512 bytes from 0x10000100 (where an AT
 sits) and the IOMUXC (0x020e0000-0x020e0900) at that moment.
 """
 import socket
+import hashlib
 import json
 import re
 import shutil
@@ -77,6 +78,7 @@ def break_at(stub, qmp, address, seconds):
 
 
 FEC_REGISTERS = dict(EIR=0x02188004, EIMR=0x02188008, RDAR=0x02188010, ECR=0x02188024, RCR=0x02188084, RDSR=0x02188180)
+# Not the GIC distributor: an `xp` of 0x00a01210 ended QEMU 40ae87d0172e silently (2026-11-24).
 
 
 def fec_state(qmp, entries=16):
@@ -86,8 +88,11 @@ def fec_state(qmp, entries=16):
         reply = qmp.cmd('human-monitor-command', **{'command-line': f'xp /1wx {address:#x}'})
         return int(reply.split(':')[1].split()[0], 16)
     state = {name: f'{word(address):#010x}' for name, address in FEC_REGISTERS.items()}
+    regs = qmp.cmd('human-monitor-command', **{'command-line': 'info registers -a'})
+    state['cpu_pc'] = re.findall(r'R15=([0-9a-f]{8})', regs)
+    state['cpu_psr'] = re.findall(r'PSR=([0-9a-f]{8})', regs)
     ring = int(state['RDSR'], 16)
-    if ring:
+    if ring and entries:
         state['ring'] = qmp.cmd('human-monitor-command', **{'command-line': f'xp /{2 * entries}wx {ring:#x}'})
     return state
 
@@ -96,7 +101,7 @@ INSIDE = ('cat /proc/cmdline; ip -4 addr show 2>/dev/null | grep inet; echo deck
           'grep /run/stick /proc/mounts; free; grep -E "VmRSS|VmSize" /proc/$(pidof deck)/status 2>/dev/null')
 
 
-def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=600, breakpoint=None, stage=(), then=(), marker=None, fec=False, fec_entries=16, burst=0, link_after=None):
+def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=600, breakpoint=None, stage=(), then=(), marker=None, fec=False, fec_entries=16, burst=0, link_after=None, burst_on=None):
     fit = Path(fit).resolve()
     require(fit.is_file() and fit.read_bytes()[:4] == b'\xd0\x0d\xfe\xed', f'not a FIT: {fit}')
     out = Path(out) if out else ROOT / 'build/test' / ('fit-' + time.strftime('%Y%m%d-%H%M%S'))
@@ -144,19 +149,30 @@ def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=
                 result['stick'] = 'shared exFAT stick (a copy) at usb-bus.1 port 1.1, 8 s after the kernel command line'
             banner = None
             marks = [watch * f for f in (0.4, 0.7)] if fec else []
-            burst_at = watch * 0.5 if burst else None
+            burst_at = watch * 0.5 if burst and not burst_on else None
+            seen = len(console.data)
             if fec:
                 result['fec'] = []
+            # No probe in the first 20 s after the jump: nothing should be on the wire toward the guest
+            # before its driver has enabled receive (an emulator once held such frames; the board drops them).
+            quiet = 20
             while time.monotonic() - jump < watch:
-                if not (banner or '').startswith('SSH-'):
+                if time.monotonic() - jump >= quiet and not (banner or '').startswith('SSH-'):
                     banner = ssh_banner(port, 3)
+                    if banner.startswith('SSH-'):
+                        result['ssh_first_answer_after_jump'] = round(time.monotonic() - jump, 1)
                 if link_after is not None and time.monotonic() - jump >= link_after:
                     qmp.cmd('qom-set', path='/machine/rtl8309', property='link-0', value=True)
                     result['link_raised_after_jump'] = round(time.monotonic() - jump, 1)
                     link_after = None
+                if burst and burst_on and burst_at is None and 'burst' not in result and \
+                        re.search(burst_on, console.data[seen:].decode(errors='replace')):
+                    burst_at = 0  # the marker line arrived: burst now
                 if burst_at is not None and time.monotonic() - jump >= burst_at:
                     # Frames toward the guest from outside: each connect to the forwarded SSH port makes
                     # the user network ARP for the guest (a broadcast into the receive ring) or send a SYN.
+                    if fec:
+                        result['fec'].append(dict(at='before burst', after_jump=round(time.monotonic() - jump, 1), **fec_state(qmp, fec_entries)))
                     sent = 0
                     for _ in range(burst):
                         s = socket.socket()
@@ -167,7 +183,13 @@ def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=
                         finally:
                             s.close()
                         time.sleep(0.01)
-                    result['burst'] = dict(after_jump=round(time.monotonic() - jump, 1), connects=sent)
+                    result['burst'] = dict(after_jump=round(time.monotonic() - jump, 1), connects=sent, on=burst_on)
+                    if fec:
+                        result['fec'].append(dict(at='after burst', after_jump=round(time.monotonic() - jump, 1), **fec_state(qmp, fec_entries)))
+                        # PCs a few times over a few seconds after the burst, for a running-or-dropped poll.
+                        for _ in range(3):
+                            time.sleep(1)
+                            result['fec'].append(dict(at='pcs', after_jump=round(time.monotonic() - jump, 1), **fec_state(qmp, 0)))
                     burst_at = None
                 if marks and time.monotonic() - jump >= marks[0]:
                     result['fec'].append(dict(after_jump=round(time.monotonic() - jump, 1), **fec_state(qmp, fec_entries)))
@@ -187,11 +209,17 @@ def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=
                 staged = []
                 for path in map(Path, stage):
                     data = path.read_bytes()
-                    put = subprocess.run(ssh + [f'cat > /tmp/{path.name} && chmod 755 /tmp/{path.name} && sha256sum /tmp/{path.name}'],
+                    # An old BusyBox (the stock image's 1.20) has md5sum but no sha256sum: check with what it has.
+                    put = subprocess.run(ssh + [f'cat > /tmp/{path.name} && chmod 755 /tmp/{path.name} && '
+                                                f'if which sha256sum >/dev/null 2>&1; then echo sha256:$(sha256sum /tmp/{path.name}); '
+                                                f'else echo md5:$(md5sum /tmp/{path.name}); fi'],
                                          input=data, capture_output=True, timeout=60)
-                    seen = put.stdout.decode(errors='replace').split()[:1]
+                    seen = put.stdout.decode(errors='replace').strip()
+                    kind, _, digest = seen.partition(':')
+                    digest = digest.split()[0] if digest else ''
+                    want = sha256(path) if kind == 'sha256' else hashlib.md5(data).hexdigest()
                     staged.append(dict(file=str(path), sha256=sha256(path), guest=f'/tmp/{path.name}',
-                                       guest_sha256=seen[0] if seen else None, matches=bool(seen) and seen[0] == sha256(path)))
+                                       guest_check=f'{kind}:{digest}' if digest else None, matches=bool(digest) and digest == want))
                 if staged:
                     result['staged'] = staged
                 if then:
