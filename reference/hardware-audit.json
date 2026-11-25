@@ -3,7 +3,7 @@
   "hardware_read_only": true,
   "hardware_changes_performed": false,
   "private_evidence": {
-    "directory": "unit/research/20261118-161313",
+    "directory": "../xz-vault/unit/xz-1/flash/20261118-physical-and-ecc-reads",
     "manifest_sha256": "ab8a6d48e5983d1f53df57665e5ffdc13c12f7d8db1908f32c2837c1014ea06f",
     "note": "Includes private device contents; keep under ignored unit/"
   },

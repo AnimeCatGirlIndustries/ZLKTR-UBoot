@@ -100,12 +100,12 @@
   "dated_hardware_audit": "reference/hardware-audit.json",
   "legacy_policy": "New U-Boot is FIT-only; explicit shared legacy packaging serves our recovery kernel through stock U-Boot/TFTP when needed.",
   "full_nand_baseline": {
-    "manifest": "unit/research/20261119-loader-nand-before/manifest.json",
+    "manifest": "../xz-vault/unit/xz-1/flash/20261119-loader-install-before/manifest.json",
     "sha256": "25d44220dc3340d0d710807b1c7b89cd29361fbcf63c32721401d16d228a39a1",
     "partitions": 14,
     "paired_reads_equal": true,
     "bad_block_cells_captured": false,
-    "raw_variation_audit": "unit/research/20261119-loader-nand-before/gui-read-audit.json"
+    "raw_variation_audit": "../xz-vault/unit/xz-1/flash/20261119-loader-install-before/gui-read-audit.json"
   },
   "physical_install": {
     "result": "/Volumes/PMD/Projects/xzii-services/store/bootloader/20261120-061424/result.json",
@@ -139,7 +139,7 @@
     "historical": true
   },
   "full_nand_readback": {
-    "manifest": "unit/research/20261119-loader-nand-after/manifest.json",
+    "manifest": "../xz-vault/unit/xz-1/flash/20261119-loader-install-after/manifest.json",
     "sha256": "44092b5c7298a06a8534f2eb2f9fde974c9e3b07d8dc7d2d302e36b078a090d0",
     "partitions": 14,
     "boot_matches_expected_update": true,

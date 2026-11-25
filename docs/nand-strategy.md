@@ -50,7 +50,7 @@ All 14 partition ranges were streamed to the host through existing BusyBox
 banks were read twice with identical raw hashes, then compared against separate
 ECC-enabled reads. NAND/UBI was unmounted in the running system during capture.
 Private captures, commands, stderr and analysis are under
-`unit/research/20261118-161313/`; they are ignored by version control.
+`../xz-vault/unit/xz-1/flash/20261118-physical-and-ecc-reads/`; they are ignored by version control.
 
 The newer installation baseline, all-partition readback and raw-read variation
 audit are indexed in [arming-readiness.json](../reference/arming-readiness.json).

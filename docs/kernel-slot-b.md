@@ -36,7 +36,7 @@ Sequence: (1) write a FIT into kernel_b, (2) boot it through installed loader B,
 - **Slot B now holds a second copy of the stock kernel** (uImage, Linux 3.0.101,
   4,359,916 bytes), identical after ECC to slot A. Slot A stays as the stock
   copy. A paired raw capture of mtd4 (0 bad blocks) is at
-  unit/research/20261119-loader-nand-before/mtd4.raw (sha256 `daf9f665…`), so
+  ../xz-vault/unit/xz-1/flash/20261119-loader-install-before/mtd4.raw (sha256 `daf9f665…`), so
   slot B can be restored.
 - **Installed B (6466dfd8) is TFTP-only.** `xz_boot_policy_init` sets a bootcmd
   of DHCP + `xdj/boot.itb` + `bootm #conf-xz`, otherwise `reset` (back to A).
@@ -118,7 +118,7 @@ throughout.
 ## Done on the unit (2026-11-22)
 
 Through xs main 65a3c8e's declared-bytes writer, each package bound to a fresh
-`xs bootloader capture` (unit/research/20261122-switchover-capture-{1,2,3}):
+`xs bootloader capture` (../xz-vault/unit/xz-1/flash/20261122-switchover-capture-{1,2,3}):
 
 1. **Loader B (copy 2)** = build 386283b6 (`unit/loader-copy2-386283b6`, 8 steps;
    boot region 9476b7d7 → 2da3a2c4). Warm secondary restart: B booted

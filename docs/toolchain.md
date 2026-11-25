@@ -18,8 +18,9 @@ lives elsewhere:
 - `../xzii`: unit/bench/unit-registers-04/bootrom.bin, the captured ROM.
 
 The emulator cases also need the framework snapshot under `.tmp/` and, for the
-unit-layout fixture, `unit/research/20261122-switchover-capture-1`. Both are
-ignored, so copy them read-only.
+unit-layout fixture, `unit/research/20261122-switchover-capture-1` (a copy of
+`../xz-vault/unit/xz-1/flash/20261122-switchover-capture-1`). Both are ignored,
+so copy them read-only.
 
 | Command | Flags and purpose |
 |---|---|

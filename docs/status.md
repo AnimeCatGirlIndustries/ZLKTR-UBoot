@@ -31,7 +31,7 @@ this build (boot region b7ccefe2), and kernel slot B holds the recovery FIT
 recovery-7.3.4-fit-4a53a99f715f (kernel_b ed33a047). Kernel slot A still holds
 the stock uImage. Power-on enters modern A: TFTP, then slot B. A cold start with
 the network cable out booted slot-B recovery. Stock A and the stock kernel_b
-are kept in unit/research/20261122-switchover-capture-1 and -3 for restore.
+are kept in ../xz-vault/unit/xz-1/flash/20261122-switchover-capture-1 and -3 for restore.
 
 The [secondary delivery](secondary-trial.md) describes the bounded installer,
 named restart and unattended FIT policy. Current physical state, readback and
