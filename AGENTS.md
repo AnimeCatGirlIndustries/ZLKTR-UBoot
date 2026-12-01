@@ -5,7 +5,8 @@ Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
 - One interface: `uv run xzboot`. New reusable Python functionality belongs in
   `xzboot/`, with a command in `cli.py` only when it needs a public entrypoint.
   Do not add parallel packaging scripts or a second project build frontend.
-- One boot package: a FIT containing the kernel, Linux DTB and initramfs. Input
+- One boot package: a FIT containing the kernel, Linux DTB and initramfs, or just
+  the kernel and DTB for a release that mounts its root from flash. Input
   paths and hashes belong in a TOML spec, and the command line in the kernel
   project's tree (/chosen/bootargs); do not infer a profile from
   filenames or silently substitute old test artifacts for a utility build.

@@ -30,6 +30,17 @@ bool xz_entered_secondary(void);
  */
 #define XZ_BOOT_FILE "xdj/boot.itb"
 
+/* Kernel slots in the order the boot command tries them after the network. */
+#ifdef XZ_SLOT_ORDER_AB
+#define XZ_SLOT_FIRST  "a"
+#define XZ_SLOT_SECOND "b"
+#else
+#define XZ_SLOT_FIRST  "b"
+#define XZ_SLOT_SECOND "a"
+#endif
+#define XZ_SLOT_STEP(s) "setenv xz_source nand-" s "; " \
+	"if xzslot " s " 18000000; then bootm 18000000#conf-xz; fi; "
+
 static int xz_identity_mac(const u8 *data, u8 *mac)
 {
 	const char *at = (const char *)data + 4;
@@ -107,17 +118,17 @@ void xz_boot_policy_init(void)
 			break;
 		env_set("bootdelay", "1");
 		/* Bounded, but long enough for the hub and the router's port to
-		 * come up after a warm restart: 60 s DHCP, 20 s TFTP stall.
+		 * come up after a warm restart: 60 s DHCP, 20 s TFTP stall. DHCP
+		 * resends at most 4 s apart: U-Boot checks the 60 s only when it
+		 * resends, and its doubling backoff could otherwise run to ~2 min.
 		 */
 		env_set("bootcmd", "setenv verify yes; setenv autoload yes; setenv netretry no; "
-			"setenv bootpretryperiod 60000; "
+			"setenv bootpretryperiod 60000; setenv bootpretransmitperiodmax 4000; "
 			"setenv tftptimeout 2000; setenv tftptimeoutcountmax 10; "
 			"setenv bootargs; setenv xz_source tftp; "
 			"if dhcp 18000000 " XZ_BOOT_FILE "; then bootm 18000000#conf-xz; fi; "
-			"echo XZ_NETWORK_BOOT_FAILED; setenv xz_source nand-b; "
-			"if xzslot b 18000000; then bootm 18000000#conf-xz; fi; "
-			"setenv xz_source nand-a; "
-			"if xzslot a 18000000; then bootm 18000000#conf-xz; fi; "
+			"echo XZ_NETWORK_BOOT_FAILED; "
+			XZ_SLOT_STEP(XZ_SLOT_FIRST) XZ_SLOT_STEP(XZ_SLOT_SECOND)
 			"echo XZ_SLOT_BOOT_FAILED; setenv xz_source; "
 			"if test $xz_entry = secondary; then reset; fi; "
 			"echo XZ_PRIMARY_STOPPED");
@@ -129,8 +140,8 @@ void xz_boot_policy_init(void)
 		 */
 		restart = xz_entered_secondary() && xz_primary_startable(mtd, block);
 		env_set("xz_entry", restart ? "secondary" : "primary");
-		printf("Boot: factory identity verified; DHCP/TFTP, then kernel slots B, A; failure %s\n",
-		       restart ? "restarts primary" :
+		printf("Boot: factory identity verified; DHCP/TFTP, then kernel slots %s, %s; failure %s\n",
+		       XZ_SLOT_FIRST, XZ_SLOT_SECOND, restart ? "restarts primary" :
 		       xz_entered_secondary() ? "stops at the console (primary header unusable)" : "stops at the console");
 		free(block);
 		return;

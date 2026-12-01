@@ -28,7 +28,9 @@ import json
 import tempfile
 from pathlib import Path
 
-from xzii_services.image.nand import BOOT_SIZE, COPY_SIZE, COPY_STARTS, ENV_SIZE, ERASE, FCB_PAGES, PAGE, RAW_PAGE, physical
+from .contract import PAGE
+from .nand import BOOT_SIZE, COPY_SIZE, COPY_STARTS, ERASE, FCB_PAGES, RAW_PAGE, physical
+from .published import ENV
 
 from .contract import ROOT, require, sha256, verify_build
 from .nand import RAW_BLOCK, check_fcb, driver_view, firmware_pages, firmware_payload, update_fcb
@@ -121,7 +123,7 @@ def load_snapshot(snapshot):
     require(record["layout"] == "mainline GPMI raw data then OOB per page" and record["repeated_reads_equal"], "invalid NAND capture")
     boot, env = (snapshot / "boot.raw").read_bytes(), (snapshot / "env.raw").read_bytes()
     require(len(boot) == RAW_BOOT and digest(boot) == record["boot_sha256"], "boot capture length or hash differs")
-    require(len(env) == ENV_SIZE // PAGE * RAW_PAGE and digest(env) == record["env_sha256"], "environment capture length or hash differs")
+    require(len(env) == ENV["size"] // PAGE * RAW_PAGE and digest(env) == record["env_sha256"], "environment capture length or hash differs")
     return boot, env, record
 
 
@@ -194,6 +196,7 @@ def install(framework, build, copy, snapshot, out, target, xzii):
             "copy BCH round trip failed")
     return write(out, "install", copy, target, before, driver_view(after_physical), env, ecc, record,
                  dict(firmware=dict(pages=pages, sha256=digest(firmware), build_manifest_sha256=sha256(build / "manifest.json")),
+                      contract=dict(build_id=info["manifest"]["build_id"], sha256=info["manifest"]["contract"]["sha256"]),
                       firmware_pages=pages, tools_sha256=tools(framework, xzii), other_copy=other))
 
 

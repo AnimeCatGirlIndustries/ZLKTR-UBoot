@@ -33,6 +33,16 @@ the stock uImage. Power-on enters modern A: TFTP, then slot B. A cold start with
 the network cable out booted slot-B recovery. Stock A and the stock kernel_b
 are kept in ../xz-vault/unit/xz-1/flash/20261122-switchover-capture-1 and -3 for restore.
 
+Network boot on the unit fell back to slot B intermittently from 2026-11-25: no
+read request reached the server. Its ARP timing, measured from the unit (Linux, ten
+tries), was at most 5.6 ms, so the loader's single 1 s ARP try was missing transients
+(link-up, or a stale mapping after an image with a random MAC). The next build gives
+ARP five tries; it is not on the unit yet (installing it needs the owner's word). That
+build also publishes `contract.json` (the loader's facts for xs), is proven to boot a
+kernel+DTB FIT with no ramdisk that mounts its root from flash (release suite), and has
+an A-first variant (`--slot-order ab`, suite recovery-ab) for when a release kernel is
+in slot A. The boot count with fallback to recovery is deferred (the owner, 2026-11-30).
+
 The [secondary delivery](secondary-trial.md) describes the bounded installer,
 named restart and unattended FIT policy. Current physical state, readback and
 authorization have one machine-readable home in

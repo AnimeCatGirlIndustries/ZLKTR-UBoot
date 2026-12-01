@@ -14,7 +14,8 @@ import struct
 import tempfile
 from pathlib import Path
 
-from xzii_services.image.nand import ERASE, PAGE, RAW_PAGE, physical
+from .contract import PAGE
+from .nand import ERASE, RAW_PAGE, physical
 
 from .contract import require, sha256
 from .nand import MARKER_PAGES, RAW_BLOCK, SLOTS, driver_view

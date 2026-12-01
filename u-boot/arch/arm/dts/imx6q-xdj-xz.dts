@@ -23,9 +23,10 @@
 		
 #ifdef XZ_UTILITY
 		
-		bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 dev rdinit=/init";
+		bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 dev ubi.mtd=ubi rdinit=/init";
 #else
-		bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 rdinit=/init";
+		
+		bootargs = "console=ttymxc0,115200 loglevel=7 isolcpus=3 nohz_full=3 irqaffinity=0-1 ubi.mtd=ubi root=ubi0:system rootfstype=ubifs ro rootwait init=/sbin/supervisor";
 #endif
 
 		framebuffer {
@@ -401,43 +402,8 @@
 			};
 
 			partition@1900000 {
-				label = "rootfs";
-				reg = <0x01900000 0x01e00000>;
-			};
-
-			partition@3700000 {
-				label = "settings";
-				reg = <0x03700000 0x00a00000>;
-			};
-
-			partition@4100000 {
-				label = "pdj";
-				reg = <0x04100000 0x00800000>;
-			};
-
-			partition@4900000 {
-				label = "bb2";
-				reg = <0x04900000 0x00500000>;
-			};
-
-			partition@4e00000 {
-				label = "core";
-				reg = <0x04e00000 0x01e00000>;
-			};
-
-			partition@6c00000 {
-				label = "gui";
-				reg = <0x06c00000 0x02800000>;
-			};
-
-			partition@9400000 {
-				label = "quickboot";
-				reg = <0x09400000 0x06600000>;
-			};
-
-			partition@fa00000 {
-				label = "bb2";
-				reg = <0x0fa00000 0x00500000>;
+				label = "ubi";
+				reg = <0x01900000 0x0e600000>;
 			};
 
 			partition@ff00000 {

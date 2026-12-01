@@ -80,7 +80,7 @@
     "emulator": "xz-emu 243cc9e (QEMU c2eb6b45: critical timers), no virtio display; the utility suite includes the display handover and B magenta screendump",
     "inputs": "kernels by store key: utility/diagnostic af718bc9 (utility suite b8c59330 display-on tree), recovery af718bc9, hang 4b5f27ca; roots from xzii main; command lines from the trees; framework snapshot xzii 181cd7b1"
   },
-  "publication": "xs serve two selections (xs list): xdj/boot.img for stock A, xdj/boot.itb for B; reference/tftp-publication.json is historical",
+  "publication": "xs serve selects the image served as xdj/boot.itb (the file named in the loader build's contract.json)",
   "remaining_software_work": [
     "loader-faults: resume with a changed environment (services request)",
     "DDR: B to report its calibration result (console and /bootstage); compare across boots and against stock A; sustained memory test",

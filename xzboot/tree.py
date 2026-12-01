@@ -8,6 +8,8 @@ from .contract import ROOT, require, sha256
 
 TARGET = ROOT / "u-boot/arch/arm/dts/imx6q-xdj-xz.dts"
 PIN = ROOT / "reference/device-tree.json"
+# Partitions the loader reads or writes: they must stay where the unit's capture has them.
+LOADER_REGIONS = ("boot", "env", "kernel_a", "kernel_b")
 HEADER = '''// SPDX-License-Identifier: GPL-2.0
 /* Complete board description from the kernel project (xz-linux); maintained by xzboot import-tree.
  * Provenance: reference/device-tree.json. U-Boot policy: companion -u-boot.dtsi.
@@ -99,13 +101,23 @@ def check_compiled(build):
     partitions = compiled_partitions(leaves)
     hardware = json.loads((ROOT / "reference/hardware-audit.json").read_text())["nand"]["partitions"]
     expected = [dict(name=p["name"], offset=int(p["offset"], 0), bytes=p["bytes"]) for p in hardware]
-    require(sorted(partitions, key=lambda p: p["offset"]) == expected, "compiled partitions differ from captured hardware")
+    # The loader's own regions must be the captured unit's; the kernel project owns the rest
+    # of the table (it may merge factory regions, e.g. into one UBI partition) but must tile
+    # the same span with no gap or overlap.
+    ordered = sorted(partitions, key=lambda p: p["offset"])
+    for name in LOADER_REGIONS:
+        require([p for p in ordered if p["name"] == name] == [p for p in expected if p["name"] == name],
+                f"compiled {name} partition differs from captured hardware")
+    span = lambda table: (table[0]["offset"], table[-1]["offset"] + table[-1]["bytes"])
+    require(span(ordered) == span(expected) and
+            all(a["offset"] + a["bytes"] == b["offset"] for a, b in zip(ordered, ordered[1:])),
+            "compiled partitions do not tile the captured flash")
     # /chosen's own properties, before any child node (the kernel tree's disabled
     # simple-framebuffer node lives under it).
     chosen = re.findall(r"\n\tchosen\s*\{([^{}]*)", text)
     uart = [body for name, body in leaves if name == "serial@2020000"]
     require(len(chosen) == 1 and "bootargs" not in chosen[0] and "serial@2020000" in chosen[0], "compiled console/bootargs policy differs")
     require(len(uart) == 1 and "bootph-all;" in uart[0], "UART unavailable before relocation")
-    print(f"PASS: compiled board DTB, {sum(pin_counts.values())} exact pad assignments and {len(partitions)} hardware partitions")
+    print(f"PASS: compiled board DTB, {sum(pin_counts.values())} exact pad assignments; {len(partitions)} partitions tile the captured flash, loader regions as captured")
     return dict(dtb_sha256=sha256(dtb), pin_groups=pin_counts, partitions=partitions,
                 hardware_audit_sha256=sha256(ROOT / "reference/hardware-audit.json"))

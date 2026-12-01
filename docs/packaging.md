@@ -39,29 +39,25 @@ it is not a clean revision merely because the last commit is named.
 
 The manifest records original input hashes separately from the packaged DTB,
 which receives the complete bootargs and derived `xzii.image` identity. Changing
-boot policy changes FIT bytes. `boot.txt` supplies the same arguments for a
-U-Boot environment that overrides `/chosen/bootargs`; it is a command reference,
-not an automatically executed script. The boot route supplies `xzii.source`.
-TFTP publication alone does not start the image or execute `boot.txt`.
+boot policy changes FIT bytes. The loader clears `bootargs`, so the DTB's line is
+the one Linux sees; the boot route adds `xzii.source`. TFTP publication alone does
+not start the image.
 
-The FIT uses
-the addresses below. Current names, hashes and selection live in
-[tftp-publication.json](../reference/tftp-publication.json).
+The FIT uses the addresses below. Each build publishes them, with the boot file,
+FIT configuration, boot order and NAND geometry, in `build/xdj-xz/contract.json`
+(see [toolchain](toolchain.md#the-loader-contract)); xs reads that file instead of
+restating them.
 
 The matched U-Boot build supplies mkimage and dtc. Services records all tool and
 packager hashes, checks the FIT twice for byte equality, and validates every
 component hash. The local manifest additionally pins the U-Boot build and this
 adapter. Verification uses `xs image inspect` before the ROM suite.
 
-| Memory | Contract |
-|---|---|
-| Unpacked kernel including BSS | 0x10008000 through 0x11ffffff |
-| zImage | 0x12000000 |
-| Linux DTB | 0x13000000, 1 MiB reserved for fixups |
-| Initramfs | 0x14000000, ends before 0x16000000 |
-| NAND scratch | 0x16000000, 256 KiB |
-| Complete FIT | 0x18000000, ends below 0x20000000 |
-| U-Boot/framebuffer | Reserved above the Linux allocation window; checked in each guest |
+The memory map's one home is `MEMORY` in [published.py](../xzboot/published.py),
+written into each build's `contract.json` as `{addr, size}` regions: the unpacked
+kernel, zImage, DTB (1 MiB for fixups), initramfs, NAND scratch and the whole FIT,
+all inside `bootm_size`. U-Boot and its framebuffer sit above that window; each guest
+checks it.
 
 The three SHA-256 hashes detect corruption; signed-configuration enforcement is
 not enabled. [Delivery](delivery.md) maps the handoffs and [NAND strategy](nand-strategy.md)

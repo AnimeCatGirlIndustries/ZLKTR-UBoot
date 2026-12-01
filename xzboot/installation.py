@@ -13,7 +13,8 @@ import traceback
 from pathlib import Path
 import zlib
 
-from xzii_services.image.nand import BOOT_SIZE, PAGE, RAW_PAGE
+from .contract import PAGE
+from .nand import BOOT_SIZE, RAW_PAGE, physical
 
 from .contract import ROOT, require, sha256
 from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, RunDir, free_port, guest, tftp_put
@@ -105,7 +106,7 @@ def unit_fixture(framework, args, info, nand):
     """Today's unit before a B update: modern U-Boot (this build) in copy 1, the previous loader B
     (6466dfd8, from the unit's 2026-11-22 boot capture) in copy 2, a synthetic environment and
     erased kernel slots. Modern A reaches recovery itself, also after a fault in copy 2."""
-    from xzii_services.image.nand import physical
+
     from . import bootcopy
     with tempfile.TemporaryDirectory(dir=ROOT / '.tmp') as tmp:
         package = Path(tmp) / 'copy1'
@@ -167,7 +168,7 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                     require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'protected write during interrupted install')
                 # Earlier steps may be complete, only the faulted block may be
                 # partial, and no later block or unrelated byte may change.
-                from xzii_services.image.nand import physical
+
                 expected = bytearray(before.read_bytes())
                 replacement = physical((update / 'boot-after.raw').read_bytes())
                 index = next(i for i, step in enumerate(manifest['steps']) if step['offset'] == fault['offset'])
@@ -185,7 +186,7 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                 qmp.cmd('stop')
                 require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'installer attempted a protected write')
                 expected = bytearray(before.read_bytes())
-                from xzii_services.image.nand import physical
+
                 expected[:BOOT_SIZE // PAGE * RAW_PAGE] = physical((update / 'boot-after.raw').read_bytes())
                 require(nand.read_bytes() == expected, 'installer changed other raw NAND bytes')
                 shutil.copyfile(nand, installed)
@@ -326,17 +327,31 @@ def hang_package(args, package, directory):
 
 # What each slot case stores in kernel_b and kernel_a ('fit', 'corrupt', 'oversize'),
 # and the source Linux must report (None: B must return to stock A).
+# Each slot's content; `tftp` serves the FIT too. Which source boots, and which slots are read
+# on the way, follow from the build's contract order (B then A, or A then B).
 SLOT_LAYOUTS = {
-    'auto-slot-b': dict(b='fit', source='nand-b'),
-    'auto-slot-b-bad-block': dict(b='fit', bad=True, source='nand-b'),
-    'auto-slot-b-corrupt': dict(b='corrupt', source=None),
-    'auto-slot-b-oversize': dict(b='oversize', source=None),
-    'auto-tftp-first': dict(b='fit', source='tftp'),
-    'auto-slot-a': dict(a='fit', source='nand-a'),
-    'auto-slot-a-fallback': dict(b='corrupt', a='fit', source='nand-a'),
+    'auto-slot-b': dict(b='fit'),
+    'auto-slot-b-bad-block': dict(b='fit', bad=True),
+    'auto-slot-b-corrupt': dict(b='corrupt'),
+    'auto-slot-b-oversize': dict(b='oversize'),
+    'auto-tftp-first': dict(b='fit', tftp=True),
+    'auto-slot-a': dict(a='fit'),
+    'auto-slot-a-fallback': dict(b='corrupt', a='fit'),
+    'auto-slot-b-fallback': dict(a='corrupt', b='fit'),
 }
 SLOT_CASES = tuple(SLOT_LAYOUTS)
-SLOT_BOOTS = tuple(c for c, layout in SLOT_LAYOUTS.items() if layout['source'])
+SLOT_BOOTS = tuple(c for c, layout in SLOT_LAYOUTS.items() if layout.get('tftp') or 'fit' in layout.values())
+
+
+def slot_order(info):
+    """Kernel slots in the order this build's boot command tries them (its contract)."""
+    return [step['source'].removeprefix('nand-') for step in info['contract']['boot']['order'] if step['source'].startswith('nand-')]
+
+
+def expected_source(layout, order):
+    if layout.get('tftp'):
+        return 'tftp'
+    return next((f'nand-{slot}' for slot in order if layout.get(slot) == 'fit'), None)
 
 
 def slot_payload(package, content):
@@ -411,20 +426,19 @@ def network_failure(framework, args, info, package, out, case):
             text = console.data[start:].decode(errors='replace')
             size = package[0].stat().st_size
             if case in SLOT_BOOTS:
-                source = layout['source']
+                order = slot_order(info)
+                source = expected_source(layout, order)
+                result['slot_order'], result['source'] = order, source
                 require('Starting kernel' in text and text.count('sha256+ OK') == 3, 'B did not verify and start the FIT')
                 require(f'xzii.source={source}' in text, f'Linux command line does not name source {source}')
-                if source == 'tftp':
-                    require('XZ_NETWORK_BOOT_FAILED' not in text and 'Slot B:' not in text, 'slot B was read although TFTP succeeded')
-                else:
-                    require('XZ_NETWORK_BOOT_FAILED' in text and slot_outcome(layout, 'b', size) in text,
-                            'B did not fall from TFTP to slot B as expected')
-                    if source == 'nand-a':
-                        require(slot_outcome(layout, 'a', size) in text, 'B did not fall from slot B to the exact slot-A FIT')
-                    else:
-                        require('Slot A:' not in text, 'slot A was read although slot B booted')
-                if layout.get('b') == 'corrupt':
-                    require('Bad Data Hash' in text, 'corrupt slot-B FIT was not rejected by its hash')
+                tried = [] if source == 'tftp' else order[:order.index(source.removeprefix('nand-')) + 1]
+                require(('XZ_NETWORK_BOOT_FAILED' in text) == bool(tried), 'the network step outcome differs')
+                for slot in tried:
+                    require(slot_outcome(layout, slot, size) in text, f'slot {slot.upper()} was not read as expected before the boot')
+                for slot in order[len(tried):]:
+                    require(f'Slot {slot.upper()}:' not in text, f'slot {slot.upper()} was read after {source} booted')
+                if any(layout.get(slot) == 'corrupt' for slot in tried):
+                    require('Bad Data Hash' in text, 'a corrupt slot FIT was not rejected by its hash')
                 require('U-Boot 2009.08' not in text, 'stock A ran after the slot boot')
             elif case == 'auto-linux-hang':
                 require('Watchdog: WDOG1 started' in text and 'Starting kernel' in text,
@@ -441,7 +455,7 @@ def network_failure(framework, args, info, package, out, case):
                 require('Starting kernel' not in text, 'failed network payload entered Linux')
                 require('XZ_SLOT_BOOT_FAILED' in text and 'XZ_PRIMARY_STOPPED' not in text,
                         'B did not try both slots, then restart the primary')
-                for slot in ('b', 'a'):
+                for slot in slot_order(info):
                     expected = slot_outcome(layout, slot, size)
                     require(expected in text, f'slot {slot.upper()} outcome differs: expected "{expected}"')
             # Stock A's reset into B, then B's failure reset or WDOG1's, back into A.
@@ -518,7 +532,7 @@ LOCKED = 'clear;fail program 0-131071 times=always;fail erase 0-131071 times=alw
 def slot_fixture(framework, args, info, package, nand):
     """Stock A primary, modern B secondary (installed), synthetic env, and both kernel slots
     as the unit's raw captures, so the install replaces real stock cells."""
-    from xzii_services.image.nand import physical
+
     from .nand import SLOTS, make_fixture
     make_fixture(framework, nand, args.boot_raw, args.build, info, package, 'secondary-cycle')
     with nand.open('r+b') as stream:
@@ -531,7 +545,7 @@ def slot_fixture(framework, args, info, package, nand):
 
 
 def slot_case(framework, args, info, recovery, out, case, fault=None):
-    from xzii_services.image.nand import physical
+
     from .nand import SLOTS
     from .rehearse import stock_prompt
     from . import bootcopy, slot
@@ -713,6 +727,9 @@ def primary_stop(framework, args, info, package, out, case):
             require('failure stops at the console' in text, 'B did not see a primary entry')
             require('XZ_NETWORK_BOOT_FAILED' in text and 'Slot B: no bootable FIT' in text and 'Slot A: no bootable FIT' in text
                     and 'XZ_SLOT_BOOT_FAILED' in text, 'B did not try TFTP and both slots before stopping')
+            at = [text.index(f'Slot {slot.upper()}: no bootable FIT') for slot in slot_order(info)]
+            require(at == sorted(at), "the slots were not tried in the build's contract order")
+            result['slot_order'] = slot_order(info)
             resets = qmp.cmd('qom-get', path='/machine', property='resets')
             reply = console.command('printenv xz_entry')
             require('xz_entry=primary' in reply, 'entry not recorded as primary')
@@ -766,7 +783,7 @@ def apply_steps(image, steps, sources, count):
 
 def package_sources(package):
     """A boot package's step sources, physical layout."""
-    from xzii_services.image.nand import physical
+
     names = dict(after='boot-after.raw', redirect='boot-redirect.raw')
     return {name: physical((package / file).read_bytes()) for name, file in names.items() if (package / file).is_file()}
 

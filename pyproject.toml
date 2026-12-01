@@ -3,9 +3,7 @@ name = "xzboot"
 version = "0.1.0"
 description = "Build, package and rehearse the XDJ-XZ boot chain"
 requires-python = ">=3.12"
-dependencies = [
-    "xzii-services",
-]
+dependencies = []
 
 [project.scripts]
 xzboot = "xzboot.cli:main"
@@ -17,6 +15,4 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-root = ""
 
-[tool.uv.sources]
-xzii-services = { path = "../xzii-services", editable = true }
 

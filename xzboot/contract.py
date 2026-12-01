@@ -114,5 +114,6 @@ def verify_build(root, build):
                    "CMD_SAVEENV", "BOOTCOUNT_LIMIT", "LEGACY_IMAGE_FORMAT", "WATCHDOG_AUTOSTART",
                    "CMD_ELF", "BOOTM_ELF", "BOOTM_PLAN9", "BOOTM_RTEMS", "BOOTM_VXWORKS"):
         require(f"CONFIG_{option}=y" not in config, f"unexpected development setting: {option}")
+    from .published import read
     return {"entry": entry, "binary_bytes": len(binary), "plugin_bytes": len(plugin),
-            "image": image, "manifest": manifest}
+            "image": image, "manifest": manifest, "contract": read(build)}

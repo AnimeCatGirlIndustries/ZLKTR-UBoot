@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from .contract import ROOT, FDT, FIT, INITRD, KERNEL, SCRATCH, check_ranges, require, sha256, verify_build
+from .published import FIT_CONFIG
 
 # XZ_SERVICES names another services checkout (a read-only clone of a branch under
 # qualification); suites record its source hashes either way.
@@ -37,8 +38,8 @@ def package(spec, build, out):
     check_ranges(load_regions(info, artifacts))
     for relative in ('tools/mkimage', 'scripts/dtc/dtc'):
         require(relative in info['manifest']['artifacts'], 'build lacks packaging tools')
-    result = xs('package', spec, '--out', out, '--mkimage', build / 'tools/mkimage',
-                '--dtc', build / 'scripts/dtc/dtc', '--epoch', info['manifest']['source_date_epoch'])
+    # xs reads this build's contract.json (addresses, configuration) and its mkimage and dtc.
+    result = xs('package', spec, '--out', out, '--loader', build, '--epoch', info['manifest']['source_date_epoch'])
     check_ranges(load_regions(info, artifacts) + [('FIT', FIT, result['image']['bytes'])])
     result['uboot'] = dict(build_manifest_sha256=sha256(build / 'manifest.json'),
                           sources_sha256={str(p.relative_to(ROOT)): sha256(p) for p in (Path(__file__), ROOT / 'xzboot/contract.py')})
@@ -58,8 +59,10 @@ def verify_package(directory, build, inputs):
     packager = XS.parents[2] / 'src/xzii_services/image'
     require({p.name: sha256(p) for p in packager.glob('*.py')} == manifest['packager_sha256'], 'canonical packager changed; repackage')
     require(admitted['bootargs'] == inputs['bootargs'] and admitted['target'] == inputs['target'], 'package boot policy differs')
-    require(manifest['image']['load'] == FIT and manifest['image']['configuration'] == 'conf-xz'
-            and manifest['boot_command'] == f'bootm {FIT:x}#conf-xz', 'unexpected FIT contract')
+    require(manifest['image']['load'] == FIT and manifest['image']['configuration'] == FIT_CONFIG, 'unexpected FIT contract')
+    loader = json.loads((build / 'manifest.json').read_text())
+    require(manifest.get('loader', {}).get('build_id') == loader['build_id'] and
+            manifest['loader'].get('contract_sha256') == loader['contract']['sha256'], 'package made for another loader contract; repackage')
     for name, address in (('kernel', KERNEL), ('dtb', FDT), ('initrd', INITRD)):
         require(admitted['components'][name]['load'] == address, f'wrong FIT load address: {name}')
     for name in ('kernel', 'initrd'):

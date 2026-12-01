@@ -3,7 +3,8 @@ import unittest
 
 from xzboot.nand import SLOTS
 from xzboot.slot import MTD, RAW_SLOT, SIZE, actions, markers_clear
-from xzii_services.image.nand import ERASE, PAGE, RAW_PAGE
+from xzboot.contract import PAGE
+from xzboot.nand import ERASE, RAW_PAGE
 
 RAW_BLOCK = ERASE // PAGE * RAW_PAGE
 START = SLOTS['b'][0]

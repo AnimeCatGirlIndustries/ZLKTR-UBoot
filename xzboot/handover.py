@@ -14,6 +14,7 @@ import traceback
 from .contract import ROOT, require, sha256
 from .emulator import RunDir, free_port, guest, tftp_put
 from .nand import make_fixture
+from .published import BOOTM
 
 KEPT_CLOCK = b"ccm: an LDB clock runs from the video PLL as assigned: kept running"
 KEPT_IPU = b"imx-ipuv3 2400000.ipu: a display is scanning out: kept until the first mode set"
@@ -62,7 +63,7 @@ def run_case(framework, args, info, package, out, case):
             result["kernel_delivery"] = "tftp via modeled FEC"
             console.command("setenv verify yes")
             console.command("setenv bootargs " + package[1]["bootargs"])
-            start = len(console.data); console.send(package[1]["boot_command"])
+            start = len(console.data); console.send(BOOTM)
             linux = console.until(READY, args.seconds, start)
             # B's side: the frame handed over and the node filled.
             require(b"frame handed over" in linux and b"no simple-framebuffer handover" not in linux,

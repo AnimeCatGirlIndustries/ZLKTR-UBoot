@@ -11,10 +11,42 @@ from pathlib import Path
 
 from .contract import PAGE, ROM_OFFSET, require, sha256
 
-from xzii_services.image.nand import (
-    RAW_PAGE, ERASE, COPY_STARTS, COPY_SIZE, FCB_PAGES,
-    parity_13_8, physical,
-)
+# The ROM's and this loader port's NAND facts; contract.json publishes them.
+RAW_PAGE = 2112                # 2048 data + 64 OOB
+OOB = RAW_PAGE - PAGE
+ERASE = 0x20000                # 64 pages
+BCH = dict(chunks=4, data=512, ecc=13, metadata=10)   # BCH8 per 512 bytes
+BOOT_SIZE = 0x300000           # the boot partition: control area and both copies
+COPY_STARTS = (0x100000, 0x200000)
+COPY_SIZE = 0x100000
+FCB_PAGES = (0, 64, 128, 192)
+DBBT_PAGES = (256, 320, 384, 448)
+
+
+def physical(driver):
+    """Reverse mainline GPMI's raw data/OOB separation and bad-marker swap."""
+    require(len(driver) % RAW_PAGE == 0, "raw input is not complete pages")
+    out = bytearray(len(driver))
+    for off in range(0, len(driver), RAW_PAGE):
+        page = driver[off:off + RAW_PAGE]
+        p = bytearray(RAW_PAGE)
+        p[:10] = page[PAGE:PAGE + 10]
+        for i in range(4):
+            at = 10 + i * 525
+            p[at:at + 512] = page[i * 512:(i + 1) * 512]
+            p[at + 512:at + 525] = page[PAGE + 10 + i * 13:PAGE + 23 + i * 13]
+        p[-2:] = page[-2:]
+        p[0], p[PAGE] = p[PAGE], p[0]
+        out[off:off + RAW_PAGE] = p
+    return bytes(out)
+
+
+def parity_13_8(byte):
+    """FCB's per-byte Hamming parity, as upstream cmd_nandbcb.c specifies."""
+    rows = ((6, 5, 3, 2), (7, 5, 4, 2, 1), (7, 6, 5, 1, 0),
+            (7, 4, 3, 0), (6, 4, 3, 2, 1, 0))
+    return sum((sum((byte >> bit) & 1 for bit in row) % 2) << i
+               for i, row in enumerate(rows))
 
 SLOTS = {"a": (0x500000, 0xa00000), "b": (0xf00000, 0xa00000)}
 RAW_BLOCK = ERASE // PAGE * RAW_PAGE
@@ -45,6 +77,13 @@ def driver_view(physical_pages):
 
 
 COPY_PAGES = tuple(start // PAGE for start in COPY_STARTS)  # 512, 1024
+# Fixed FCB words (byte offsets into the FCB) the ROM and this port rely on. Word 104
+# (firmware-1 start page) is COPY_PAGES[0], or COPY_PAGES[1] while copy 1 is rewritten;
+# words 112/116 are the two firmware page counts.
+FCB_FIELDS = {8: 0x01000000, 20: PAGE, 24: RAW_PAGE, 28: 64,
+              44: 4, 48: 512, 52: 512, 56: 4, 60: 10, 64: 3,
+              108: COPY_PAGES[1], 120: 256, 124: 1999, 128: 0, 132: PAGE}
+FCB_START_WORD, FCB_COUNT_WORDS = 104, (112, 116)
 
 
 def fcb_fields(page):
@@ -59,10 +98,7 @@ def fcb_fields(page):
         return struct.unpack_from("<I", fcb, offset)[0]
     require(word(0) == (~sum(fcb[4:]) & 0xffffffff), "FCB checksum mismatch")
     require(page[524:1036] == bytes(map(parity_13_8, fcb)), "FCB Hamming mismatch")
-    for offset, expected in {8: 0x01000000, 20: PAGE, 24: RAW_PAGE, 28: 64,
-                             44: 4, 48: 512, 52: 512, 56: 4, 60: 10, 64: 3,
-                             108: COPY_PAGES[1], 120: 256, 124: 1999,
-                             128: 0, 132: PAGE}.items():
+    for offset, expected in FCB_FIELDS.items():
         require(word(offset) == expected, f"unsupported FCB field at {offset:#x}")
     require(word(104) in COPY_PAGES, "firmware 1 starts at neither copy")
     require(word(104) == COPY_PAGES[0] or word(112) == word(116), "a redirected FCB must name copy 2 twice")

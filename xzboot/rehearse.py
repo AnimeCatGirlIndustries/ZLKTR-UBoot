@@ -14,6 +14,7 @@ from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
 from .emulator import (COUNTERS, EMU, PROMPT, SHELL_PROMPTS, RunDir, display_registers, display_tree, emulator_build, free_port, xzii_commit, xzii_snapshot,
                        guest, hub_state, load_framework, tftp_put)
 from .fit import XS, load_spec, load_regions, verify_package
+from .published import BOOTM
 from .nand import SLOTS, make_fixture
 from pathlib import Path
 
@@ -25,10 +26,15 @@ UTILITY_CASES = ("utility-tftp", "utility-recovery")
 DISPLAY_CASES = ("utility-display",)  # a utility package whose tree keeps the display path on
 RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-tftp-missing", "auto-fit-corrupt", "auto-linux-hang",
                   "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize", "auto-tftp-first",
-                  "auto-slot-a", "auto-slot-a-fallback", "primary-stop",
+                  "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "primary-stop",
                   "loader-install", "loader-faults", "kernel-install", "kernel-install-a", "kernel-faults",
                   "loader-a-install", "loader-a-faults")
-CASES = DIAGNOSTIC_CASES + UTILITY_CASES + DISPLAY_CASES + RECOVERY_CASES
+RELEASE_CASES = ("release-tftp", "release-slot-a")  # xzboot/release.py
+# What a non-default slot order (xzboot build --slot-order ab) changes: the unattended slot cases
+# and the stop after every source fails.
+ORDER_CASES = ("auto-dhcp-missing", "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize",
+               "auto-tftp-first", "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "primary-stop")
+CASES = DIAGNOSTIC_CASES + UTILITY_CASES + DISPLAY_CASES + RECOVERY_CASES + RELEASE_CASES
 RAMOOPS_END = 0x4d100000  # xzii recovery pstore: 0x4d000000, 1 MiB
 
 STOCK_PROMPT = b"U-Boot(NAND) > "
@@ -186,7 +192,7 @@ def nand_read(console, slot, size):
 def boot_linux(console, package, seconds, fallback=False, utility=False, recovery=False, lit=False):
     console.command("setenv verify yes")
     console.command("setenv bootargs " + package[1]["bootargs"])
-    command = package[1]["boot_command"]
+    command = BOOTM
     if fallback:
         size = package[0].stat().st_size
         command = (f"if nand read {FIT:x} 500000 {size:x}; then {command}; fi; echo XZ_SLOT_FALLBACK_B; "
@@ -223,7 +229,7 @@ def boot_linux(console, package, seconds, fallback=False, utility=False, recover
 
 def reject_fit(console, package):
     console.command("setenv verify yes")
-    text = console.command(package[1]["boot_command"])
+    text = console.command(BOOTM)
     require("Bad Data Hash" in text and "Starting kernel" not in text, "corrupt FIT was accepted")
 
 
@@ -475,82 +481,64 @@ def run_case(framework, args, info, package, out, case):
     return result
 
 
-def run(args):
+def suite_setup(args, suite):
+    """The results directory and report every suite starts with; captures checked."""
     captures = ROOT.parent / "xzii/unit/bench"
     args.rom = (args.rom or captures / "unit-registers-04/bootrom.bin").resolve()
     args.boot_raw = (args.boot_raw or captures / "nand-raw-01/mtd0.raw").resolve()
     require(5 <= args.seconds <= 300 and 0 <= args.lease_wait <= 600, "invalid timeout bounds")
     out = args.out or ROOT / "build/test" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=False)
-    report = dict(status="failed", profile="captured ROM -> NAND U-Boot -> FIT", cases=[],
+    report = dict(status="failed", suite=suite, profile="captured ROM -> NAND U-Boot -> FIT", cases=[],
                   host_preloads="SoC ROM only", normal_init_tested=False, display_scanout_tested=False,
                   hardware_qualified=False, production_boot_policy=False, automatic_loader_body_fallback=False)
+    for p in (args.rom, args.boot_raw):
+        if not p.is_file():
+            report.update(status="blocked", error=f"missing private capture: {p}; supply --rom/--boot-raw")
+            return out, report, False
+    if args.rom.stat().st_size != 0x18000:
+        report["error"] = "expected 96 KiB ROM capture"
+        return out, report, False
+    return out, report, True
+
+
+def source_record(args, framework):
+    """Every input a suite's result depends on, by hash, to check unchanged at its end."""
+    emulator = emulator_build()
+    services = XS.parents[2]
+    return dict(build_manifest_sha256=sha256(args.build / "manifest.json"),
+                rom=dict(path=str(args.rom), sha256=sha256(args.rom), capture_limit="last 4 KiB unreadable/zero-filled in known capture"),
+                boot_template=dict(path=str(args.boot_raw), sha256=sha256(args.boot_raw)),
+                qemu_sha256=emulator["qemu_sha256"],
+                emulator=dict(checkout=str(EMU), commit=emulator["commit"], build_record_sha256=emulator["record_sha256"],
+                              launcher_sha256={str(p.relative_to(EMU)): sha256(p) for p in sorted((EMU / "src/xz_emu").glob("*.py"))}),
+                xzii_checkout=str(args.xzii), xzii_commit=xzii_commit(args.xzii),
+                framework_sha256={str(Path(m.__file__).relative_to(args.xzii)): sha256(m.__file__)
+                                  for key, m in framework.items() if key != "nandpack"},
+                sources_sha256={str(p.relative_to(ROOT)): sha256(p) for p in sorted((ROOT / "xzboot").glob("*.py")) +
+                                sorted((ROOT / "xzboot/codec").glob("*.c"))},
+                services_sha256={str(p.relative_to(services)): sha256(p) for p in
+                                 sorted((services / 'src/xzii_services').rglob('*.py')) +
+                                 sorted((services / 'tests/emulator').glob('*.py'))})
+
+
+def suite_finish(args, out, report):
+    """End checks (no input moved during the suite), result.json, and on a full pass the
+    suite's entry in reference/validation.json."""
     try:
-        for p in (args.rom, args.boot_raw):
-            if not p.is_file():
-                raise BlockingIOError(f"missing private capture: {p}; supply --rom/--boot-raw")
-        require(args.rom.stat().st_size == 0x18000, "expected 96 KiB ROM capture")
-        info = verify_build(ROOT, args.build)
-        artifacts, inputs = load_spec(args.spec)
-        words = inputs["bootargs"].split()
-        require(inputs["target"] == "emulator" and sum(w in words for w in ("rdinit=/bin/sh", "rdinit=/init")) == 1,
-                "suite requires an emulator spec with explicit diagnostic shell or utility init")
-        recovery = inputs["profile"] == "recovery"
-        utility = inputs["profile"] == "utility"
-        display = utility and display_tree(inputs["artifacts"]["dtb"]["path"])
-        # Every utility emulator tree now keeps the display path on (the machine has no
-        # virtio display): its suite is the utility cases and the display handover.
-        require(not utility or display, "utility suite needs a tree with the display path on (IPU1 enabled)")
-        cases = RECOVERY_CASES if recovery else UTILITY_CASES + DISPLAY_CASES if utility else DIAGNOSTIC_CASES
-        require(not args.only or set(args.only) <= set(cases), "selected cases do not match the spec's init program")
-        report["suite"] = "recovery" if recovery else "utility" if utility else "diagnostic"
-        package = verify_package(args.package, args.build, inputs)
-        check_ranges(load_regions(info, artifacts) + [("FIT", FIT, package[0].stat().st_size)])
-        args.xzii = xzii_snapshot(args.xzii)
-        framework = load_framework(args.xzii)
-        shutil.copyfile(args.build / "manifest.json", out / "build-manifest.json")
-        shutil.copyfile(args.package / "manifest.json", out / "package-manifest.json")
-        emulator = emulator_build()
-        shutil.copyfile(EMU / "build/qemu/build.json", out / "qemu-build.json")
-        report.update(build_manifest_sha256=sha256(args.build / "manifest.json"),
-                      package_manifest_sha256=sha256(args.package / "manifest.json"), inputs=inputs,
-                      rom=dict(path=str(args.rom), sha256=sha256(args.rom), capture_limit="last 4 KiB unreadable/zero-filled in known capture"),
-                      boot_template=dict(path=str(args.boot_raw), sha256=sha256(args.boot_raw)),
-                      qemu_sha256=emulator["qemu_sha256"],
-                      emulator=dict(checkout=str(EMU), commit=emulator["commit"], build_record_sha256=emulator["record_sha256"],
-                                    launcher_sha256={str(p.relative_to(EMU)): sha256(p) for p in sorted((EMU / "src/xz_emu").glob("*.py"))}),
-                      xzii_checkout=str(args.xzii),
-                      xzii_commit=xzii_commit(args.xzii),
-                      framework_sha256={str(Path(m.__file__).relative_to(args.xzii)): sha256(m.__file__)
-                                        for key, m in framework.items() if key != "nandpack"},
-                      sources_sha256={str(p.relative_to(ROOT)): sha256(p) for p in sorted((ROOT / "xzboot").glob("*.py")) +
-                                      sorted((ROOT / "xzboot/codec").glob("*.c"))})
-        services = XS.parents[2]
-        report['services_sha256'] = {str(p.relative_to(services)): sha256(p) for p in
-                                    sorted((services / 'src/xzii_services').rglob('*.py')) +
-                                    sorted((services / 'tests/emulator').glob('*.py'))}
-        for case in args.only or cases:
-            result = run_case(framework, args, info, package, out, case)
-            report["cases"].append(result)
-            if result["status"] != "passed":
-                break
-        for name, digest in report["sources_sha256"].items():
-            require(sha256(ROOT / name) == digest, f"tooling changed during suite: {name}")
-        for name, digest in report["framework_sha256"].items():
-            require(sha256(args.xzii / name) == digest, f"framework changed during suite: {name}")
-        for name, digest in report['services_sha256'].items():
-            require(sha256(services / name) == digest, f"services changed during suite: {name}")
-        require(emulator_build()["record_sha256"] == report["emulator"]["build_record_sha256"] and
-                all(sha256(EMU / n) == d for n, d in report["emulator"]["launcher_sha256"].items()), "emulator changed during suite")
-        require(sha256(args.build / "manifest.json") == report["build_manifest_sha256"] and
-                sha256(args.package / "manifest.json") == report["package_manifest_sha256"], "build/package changed during suite")
-        report["status"] = ("blocked" if any(c["status"] == "blocked" for c in report["cases"]) else
-                            "passed" if all(c["status"] == "passed" for c in report["cases"]) else "failed")
-        report["normal_init_tested"] = (utility or recovery) and report["status"] == "passed"
-    except BlockingIOError as exc:
-        report.update(status="blocked", error=str(exc))
+        if report["status"] in ("passed", "failed") and "sources_sha256" in report:
+            services = XS.parents[2]
+            for name, digest in report["sources_sha256"].items():
+                require(sha256(ROOT / name) == digest, f"tooling changed during suite: {name}")
+            for name, digest in report["framework_sha256"].items():
+                require(sha256(args.xzii / name) == digest, f"framework changed during suite: {name}")
+            for name, digest in report['services_sha256'].items():
+                require(sha256(services / name) == digest, f"services changed during suite: {name}")
+            require(emulator_build()["record_sha256"] == report["emulator"]["build_record_sha256"] and
+                    all(sha256(EMU / n) == d for n, d in report["emulator"]["launcher_sha256"].items()), "emulator changed during suite")
+            require(sha256(args.build / "manifest.json") == report["build_manifest_sha256"], "build changed during suite")
     except Exception as exc:
-        report["error"] = f"{type(exc).__name__}: {exc}"
+        report.update(status="failed", error=f"{type(exc).__name__}: {exc}")
         print(report["error"], flush=True)
     finally:
         (out / "result.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -568,3 +556,51 @@ def run(args):
         index_path.write_text(json.dumps(index, indent=2) + "\n")
     return 0 if report["status"] == "passed" else 75 if report["status"] == "blocked" else 1
 
+
+def run(args):
+    out, report, ok = suite_setup(args, None)
+    if not ok:
+        return suite_finish(args, out, report)
+    try:
+        info = verify_build(ROOT, args.build)
+        artifacts, inputs = load_spec(args.spec)
+        words = inputs["bootargs"].split()
+        require(inputs["target"] == "emulator" and sum(w in words for w in ("rdinit=/bin/sh", "rdinit=/init")) == 1,
+                "suite requires an emulator spec with explicit diagnostic shell or utility init")
+        recovery = inputs["profile"] == "recovery"
+        utility = inputs["profile"] == "utility"
+        display = utility and display_tree(inputs["artifacts"]["dtb"]["path"])
+        # Every utility emulator tree now keeps the display path on (the machine has no
+        # virtio display): its suite is the utility cases and the display handover.
+        require(not utility or display, "utility suite needs a tree with the display path on (IPU1 enabled)")
+        cases = RECOVERY_CASES if recovery else UTILITY_CASES + DISPLAY_CASES if utility else DIAGNOSTIC_CASES
+        report["suite"] = "recovery" if recovery else "utility" if utility else "diagnostic"
+        if info["manifest"]["slot_order"] != "ba":
+            # A build with another slot order is qualified on the cases that order changes.
+            require(recovery, "a non-default slot order is qualified by the recovery spec's order cases")
+            cases, report["suite"] = ORDER_CASES, f"recovery-{info['manifest']['slot_order']}"
+        require(not args.only or set(args.only) <= set(cases), "selected cases do not match the spec's init program")
+        package = verify_package(args.package, args.build, inputs)
+        check_ranges(load_regions(info, artifacts) + [("FIT", FIT, package[0].stat().st_size)])
+        args.xzii = xzii_snapshot(args.xzii)
+        framework = load_framework(args.xzii)
+        shutil.copyfile(args.build / "manifest.json", out / "build-manifest.json")
+        shutil.copyfile(args.package / "manifest.json", out / "package-manifest.json")
+        shutil.copyfile(EMU / "build/qemu/build.json", out / "qemu-build.json")
+        report.update(source_record(args, framework), inputs=inputs,
+                      package_manifest_sha256=sha256(args.package / "manifest.json"))
+        for case in args.only or cases:
+            result = run_case(framework, args, info, package, out, case)
+            report["cases"].append(result)
+            if result["status"] != "passed":
+                break
+        require(sha256(args.package / "manifest.json") == report["package_manifest_sha256"], "package changed during suite")
+        report["status"] = ("blocked" if any(c["status"] == "blocked" for c in report["cases"]) else
+                            "passed" if all(c["status"] == "passed" for c in report["cases"]) else "failed")
+        report["normal_init_tested"] = (utility or recovery) and report["status"] == "passed"
+    except BlockingIOError as exc:
+        report.update(status="blocked", error=str(exc))
+    except Exception as exc:
+        report["error"] = f"{type(exc).__name__}: {exc}"
+        print(report["error"], flush=True)
+    return suite_finish(args, out, report)

@@ -1,8 +1,10 @@
 # Toolchain and ownership
 
 The project command is `uv run xzboot`. Python 3.12+ and uv are required.
-The editable sibling `xzii-services` dependency owns shared payload and NAND contracts. The pinned uv build backend installs the
-console entrypoint; `uv.lock` records the project environment.
+xzboot imports nothing from another project: it owns the loader's NAND, FCB and memory
+facts and publishes them (below). It runs the sibling `xs` executable for FIT packaging.
+The pinned uv build backend installs the console entrypoint; `uv.lock` records the
+project environment.
 
 U-Boot needs GNU make 4+, Bash 4.2+, an ARM bare-metal GNU toolchain, a native C
 compiler, pkg-config and OpenSSL development files. This checkout detects the
@@ -13,7 +15,7 @@ timestamp and is recorded in the build.
 A fresh clone runs `uv run xzboot bootstrap` (GNU make 4+) before `build`, and
 expects three siblings beside it, read as `../NAME`. Link them in if the clone
 lives elsewhere:
-- `../xzii-services`: the editable dependency, and `xs`.
+- `../xzii-services`: `xs`, the FIT packager and the lease holder.
 - `../xz-emu`: machine/bch.c for the NAND codec, plus the QEMU build and launcher.
 - `../xzii`: unit/bench/unit-registers-04/bootrom.bin, the captured ROM.
 
@@ -25,7 +27,8 @@ so copy them read-only.
 | Command | Flags and purpose |
 |---|---|
 | `xzboot bootstrap` | Build hash-pinned GNU make 4.4.1 under `.tmp/tools/` if needed |
-| `xzboot build` | `--build DIR` output; `--make PATH`; `--cross-compile PREFIX` (default arm-none-eabi-); `--hostcc CC` (default clang); `--jobs N` |
+| `xzboot build` | `--build DIR` output; `--make PATH`; `--cross-compile PREFIX` (default arm-none-eabi-); `--hostcc CC` (default clang); `--jobs N`; `--slot-order ba/ab`: kernel slots after the network, B then A (default) or A then B (build id gains `-ab`). Writes `contract.json` beside `manifest.json` |
+| `xzboot publish` | `--build DIR`. Copies a verified build whose id is the committed `u-boot/` to `/Volumes/PMD/build/loader/<build_id>/` (`XZ_LOADER_STORE` overrides): manifest.json, contract.json, u-boot-dtb.imx, tools/mkimage, scripts/dtc/dtc, at the build directory's relative paths. Write-once and read-only; xs reads loaders from there |
 | `xzboot import-tree` | `--source DTS`, default xzii's complete XZ board DTS; refresh the imported tree and provenance, then rebuild |
 | `xzboot check` | `--build DIR`; host tests, vendor/upstream comparisons, full-tree import, image contracts and local documentation links |
 | `xzboot package` | `--spec TOML` (default specs/emulator.toml); `--build DIR`; `--out DIR` (default build/packages/spec-stem) |
@@ -72,6 +75,31 @@ process it starts becomes QEMU and holds the lease. Its QEMU must match
 build/qemu/build.json there; the runner refuses a modified or mismatched build.
 Private captures default to the sibling main xzii/unit directory.
 UART capture continues while SSH/QMP checks run, preserving the complete console.
+
+## The loader contract
+
+A build's id (`build_id`, and `/chosen/xzii,u-boot-build`) is the first 8 hex digits of the git
+tree object `u-boot/`'s working content would commit as, so it does not change when that
+content is committed: the evidence names the committed bytes. `-ab` marks an A-first build.
+
+Each build writes `contract.json` (schema `xz-uboot.contract/1`), referenced from
+`manifest.json` by path and sha256, for xs to read instead of restating the loader's
+facts. [published.py](../xzboot/published.py) composes it from contract.py and nand.py
+and refuses to write it unless the compiled loader agrees: the environment addresses and
+boot command strings in `u-boot.bin`, `.config`, the board source's constants and the
+compiled tree's partitions. `verify_build` recomposes it, so a stale file fails.
+
+| Section | Contents |
+|---|---|
+| `boot` | `file` (`xdj/boot.itb`), `fit_config` (`conf-xz`), `ramdisk` (`required` until a no-ramdisk FIT is proven in the suite), `order` (a list of `{source, …}` objects in the order the boot command tries them), `source_word`, `build_property`, `network` timeouts and ARP tries |
+| `memory` | `ram` and each load region as `{addr, size}` in bytes; `bootm_size` |
+| `nand` | page, raw page, OOB, erase, BCH; `boot` and `env` as `{label, offset, size}`; FCB and DBBT pages; both copies; fixed FCB words as `[{word, value}]`, the start word and the two count words |
+| `slots` | `a`, `b` as `{label, offset, size}`: the offsets this loader compiles in, which xs compares with the image's tree |
+
+nand-boot install packages record the contract's sha256 and build id. FITs are made by
+`xs package --loader BUILD`, which takes the addresses, configuration, mkimage and dtc from
+this contract and records the build id and contract hash; `verify_package` checks them. Integers are JSON
+numbers. A change of meaning bumps the schema.
 
 Generated outputs have one home: build/xdj-xz, build/packages, build/checks and
 build/test. Source provenance is under reference; private captures remain under

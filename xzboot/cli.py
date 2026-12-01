@@ -1,6 +1,7 @@
 """The command surface for building, packaging and testing the boot chain."""
 import argparse
 import os
+import tomllib
 import subprocess
 from pathlib import Path
 
@@ -18,6 +19,9 @@ def parser():
     b.add_argument("--cross-compile", default=os.environ.get("CROSS_COMPILE", "arm-none-eabi-"))
     b.add_argument("--hostcc", default=os.environ.get("HOSTCC", "clang"))
     b.add_argument("--jobs", type=int, default=min(os.cpu_count() or 2, 8))
+    b.add_argument("--slot-order", default="ba", choices=("ba", "ab"),
+                   help="kernel slots after the network: ba (B, then A; default) or ab (A first, for a release kernel in A)")
+    pub = commands.add_parser("publish", help="copy a committed build to the loader store (write-once): manifest, contract, ROM image, mkimage, dtc")
     c = commands.add_parser("check", help="host tests, source provenance, build contract and documentation")
     slot = commands.add_parser("slot-package", help="declared-bytes package for a kernel slot: install a FIT or restore a capture")
     slot.add_argument("--slot", choices=("a", "b"), required=True)
@@ -77,7 +81,7 @@ def parser():
     t.add_argument("--out", type=Path, help="new results directory; default build/test/<timestamp>")
     t.add_argument("--seconds", type=int, default=90, help="per boot deadline (5..300 seconds)")
     t.add_argument("--lease-wait", type=int, default=30, help="seconds to wait for the shared emulator (0..600)")
-    for sub in (b, c, k, t, boot, image, bootfit):
+    for sub in (b, c, k, t, boot, image, bootfit, pub):
         sub.add_argument("--build", type=Path, default=ROOT / "build/xdj-xz", help="U-Boot build directory")
     for sub in (k, t):
         sub.add_argument("--spec", type=Path, default=ROOT / "specs/emulator.toml", help="input/target/bootargs specification")
@@ -96,6 +100,9 @@ def main(argv=None):
         elif args.command == "import-tree":
             from .tree import import_tree
             import_tree(args.source)
+        elif args.command == "publish":
+            from .published import publish
+            print(f"PUBLISHED: {publish(args.build)}")
         elif args.command == "build":
             from .build import build
             build(args)
@@ -135,6 +142,9 @@ def main(argv=None):
                     raise ValueError("--restore needs --target")
                 result = slot.restore(framework, args.slot, args.restore, args.snapshot, args.out, args.target)
             print(f"PACKAGED: {args.out}; {result['operation']} {result['partition']['name']}; {len(result['actions'])} erase blocks to write")
+        elif args.command == "test" and tomllib.loads(args.spec.read_text()).get("profile") == "release":
+            from .release import run
+            return run(args)
         else:
             from .fit import package
             directory = ROOT / "build/packages" / args.spec.stem

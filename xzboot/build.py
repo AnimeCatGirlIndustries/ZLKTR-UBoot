@@ -5,14 +5,25 @@ import os
 import shutil
 import subprocess
 import tarfile
+import tempfile
 import urllib.request
 from pathlib import Path
 
+from . import published
 from .contract import ROOT, require, sha256
 
 
 def output(argv, env=None):
     return subprocess.check_output(argv, text=True, env=env).strip()
+
+
+def content_tree(env=None):
+    """8 hex of the git tree object u-boot/'s working content would commit as."""
+    with tempfile.TemporaryDirectory() as tmp:
+        index = dict(env or os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"))
+        subprocess.run(["git", "-C", str(ROOT), "read-tree", "HEAD"], env=index, check=True)
+        subprocess.run(["git", "-C", str(ROOT), "add", "-A", "--", "u-boot"], env=index, check=True)
+        return output(["git", "-C", str(ROOT), "write-tree", "--prefix=u-boot/"], index)[:8]
 
 
 def build(args):
@@ -51,11 +62,14 @@ def build(args):
     env.setdefault("SOURCE_DATE_EPOCH", "1791158400")  # upstream release date, 2026-10-05 UTC
     out = args.build.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    # The loader's own build name for /chosen/xzii,u-boot-build: the git tree of u-boot/
-    # (changes only with the loader's sources), "-dirty" when u-boot/ has uncommitted changes.
-    tree = output(["git", "-C", str(ROOT), "rev-parse", "HEAD:u-boot"], env).strip()[:8]
-    dirty = output(["git", "-C", str(ROOT), "status", "--porcelain", "--", "u-boot"], env).strip()
-    env["XZ_BUILD_ID"] = tree + ("-dirty" if dirty else "")
+    # The loader's own build name for /chosen/xzii,u-boot-build: the git tree hash of u-boot/'s
+    # current content (through a temporary index, so it is the same before and after that
+    # content is committed). `xzboot publish` accepts only an id equal to HEAD:u-boot.
+    tree = content_tree(env)
+    # The slot order is a build input (see the board Makefile); a non-default order names itself.
+    require(args.slot_order in ("ba", "ab"), "--slot-order is ba or ab")
+    env["XZ_SLOT_ORDER"] = args.slot_order
+    env["XZ_BUILD_ID"] = tree + ("" if args.slot_order == "ba" else "-" + args.slot_order)
     command = [str(Path(make).resolve()), "-C", str(ROOT / "u-boot"), f"O={out}",
                f"CROSS_COMPILE={args.cross_compile}", f"HOSTCC={args.hostcc}",
                f"HOSTCFLAGS={hostflags}", f"HOSTLDFLAGS={hostldflags}"]
@@ -79,7 +93,7 @@ def build(args):
         "drivers/video/imx/mxc_ipuv3_fb.c", "drivers/video/imx/ipu_disp.c")]
     manifest = {
         "upstream": json.loads((ROOT / "reference/upstream.json").read_text()),
-        "command": command, "source_date_epoch": env["SOURCE_DATE_EPOCH"], "build_id": env["XZ_BUILD_ID"],
+        "command": command, "slot_order": args.slot_order, "source_date_epoch": env["SOURCE_DATE_EPOCH"], "build_id": env["XZ_BUILD_ID"],
         "tools": {"make": output([make, "--version"]).splitlines()[0],
                   "bash": output([bash, "--version"]).splitlines()[0],
                   "compiler": output([args.cross_compile + "gcc", "--version"]).splitlines()[0],
@@ -89,8 +103,9 @@ def build(args):
         "port_sources": {str(p.relative_to(ROOT)): sha256(p) for p in source_paths if p.is_file()},
         "artifacts": {p: {"bytes": (out / p).stat().st_size, "sha256": sha256(out / p)} for p in paths},
     }
+    manifest["contract"] = published.write(out, env["XZ_BUILD_ID"])
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print(f"built: {out / 'u-boot-dtb.imx'}")
+    print(f"built: {out / 'u-boot-dtb.imx'} (build {env['XZ_BUILD_ID']}; {out / published.FILE})")
 
 
 def bootstrap():

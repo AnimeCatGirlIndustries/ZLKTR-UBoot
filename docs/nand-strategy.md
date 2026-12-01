@@ -156,8 +156,7 @@ separate work; [kernel-slot-b.md](kernel-slot-b.md) plans it.
 The utility hardware FIT is described by [its input spec](../specs/utility-hardware.toml).
 Consult its manifest for the exact current length; it occupies 79 of 80 erase
 blocks. It is delivered through TFTP, with erased kernel slots in the emulator
-fixture. Nominal fit does not qualify a NAND installer. Published immutable
-bytes are identified separately in [tftp-publication.json](../reference/tftp-publication.json).
+fixture. Nominal fit does not qualify a NAND installer.
 
 Recommended policy to evaluate: a compact NAND payload capped at 9 MiB (72
 blocks, reserving eight), with the larger utility image delivered to RAM for

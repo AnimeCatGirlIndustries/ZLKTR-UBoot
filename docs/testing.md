@@ -10,7 +10,20 @@ The spec chooses the suite explicitly: `rdinit=/bin/sh` runs the diagnostic case
 below; the utility profile with `rdinit=/init` runs `utility-tftp` and
 `utility-recovery` and the display handover `utility-display`; its tree must keep
 the display path on (IPU1 enabled), since the machine has no other display. The
-recovery profile runs its delivery and installer cases.
+recovery profile runs its delivery and installer cases. The release profile
+([release-emulator.toml](../specs/release-emulator.toml), [release.py](../xzboot/release.py))
+runs `release-tftp` and `release-slot-a`: xzboot builds a kernel+DTB FIT with no ramdisk
+(xs cannot yet) and packs this build's loader into both copies of a laid-out chip with a UBI
+system volume. Modern A, entered as primary, boots the FIT by its own DHCP/TFTP, or from
+kernel_a when the server has no file (in the build's slot order: an A-first build reads A at
+once); the kernel must mount `ubi0:system` read-only and start `/sbin/supervisor`, with the
+write guard on. It is what lets the contract say `ramdisk: optional`. An A-first build's run
+is suite `release-ab`.
+
+A build with `--slot-order ab` is qualified as suite `recovery-ab`, which runs the cases
+that order changes (`ORDER_CASES` in rehearse.py: the unattended slot cases and
+`primary-stop`). Those cases take their expectations from the build's contract order:
+which source boots, which slots are read first and which are not read at all.
 
 The machine has no virtio display, so imx-drm's card is the guest's only display
 and the program's first mode set is the takeover. Every lit B prompt must give an
@@ -81,8 +94,8 @@ doubles. Those doubles test ordering/calculations and have no role in guest boot
 
 Full-run evidence is indexed by [validation.json](../reference/validation.json).
 Detailed manifests, UART, QMP registers, exact argv and result files live in the
-referenced build/test directory. The index holds separate diagnostic, utility and recovery
-suites; each is updated only after all its cases pass.
+referenced build/test directory. The index holds separate diagnostic, utility, recovery,
+release, recovery-ab and release-ab suites; each is updated only after all its cases pass.
 Partial runs remain useful diagnostics but do not replace full-suite evidence.
 xz-emu's QEMU must match its build record (build/qemu/build.json, unmodified
 sources), and that record, the launcher sources and the framework sources must

@@ -1,8 +1,8 @@
 {
   "source": "/Volumes/PMD/Projects/xz-linux/arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz.dts",
-  "source_sha256": "c4842768e517ec8cff2456991d09e9a18d7464efb54496eb925fadf113ef5c0d",
+  "source_sha256": "87a24ad34e5e7b9f9923719435d032f76237bad5a1c7a7e88f0f926361981515",
   "destination": "u-boot/arch/arm/dts/imx6q-xdj-xz.dts",
-  "destination_sha256": "093a3843067b7ec6f0391041a7811c4bd9cf9905f07bc2eaf4a1f4bc0298eb56",
+  "destination_sha256": "4411888b560cc81021d0cba1d0e16ffa4075a86092d644666a50a83475ec06fc",
   "transformation": "remove comments only; all board definitions retained",
   "inventory": {
     "overrides": [
@@ -48,7 +48,7 @@
       "pinctrl_usbh1",
       "pinctrl_usdhc3"
     ],
-    "partitions": 14,
+    "partitions": 7,
     "pin_assignments": 197
   }
 }
