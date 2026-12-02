@@ -81,7 +81,7 @@ def parser():
     t.add_argument("--out", type=Path, help="new results directory; default build/test/<timestamp>")
     t.add_argument("--seconds", type=int, default=90, help="per boot deadline (5..300 seconds)")
     t.add_argument("--lease-wait", type=int, default=30, help="seconds to wait for the shared emulator (0..600)")
-    for sub in (b, c, k, t, boot, image, bootfit, pub):
+    for sub in (b, c, k, t, boot, image, bootfit, pub, slot):
         sub.add_argument("--build", type=Path, default=ROOT / "build/xdj-xz", help="U-Boot build directory")
     for sub in (k, t):
         sub.add_argument("--spec", type=Path, default=ROOT / "specs/emulator.toml", help="input/target/bootargs specification")
@@ -127,7 +127,7 @@ def main(argv=None):
             from . import bootcopy
             framework = load_framework(args.xzii)
             if args.restore:
-                result = bootcopy.restore(framework, args.copy, args.restore, args.snapshot, args.out, args.target, args.xzii)
+                result = bootcopy.restore(framework, args.build, args.copy, args.restore, args.snapshot, args.out, args.target, args.xzii)
             else:
                 result = bootcopy.install(framework, args.build, args.copy, args.snapshot, args.out, args.target, args.xzii)
             print(f"PACKAGED: {args.out}; {result['operation']} loader copy {args.copy}; {len(result['steps'])} block steps")
@@ -136,11 +136,11 @@ def main(argv=None):
             from . import slot
             framework = load_framework(args.xzii)
             if args.fit_package:
-                result = slot.install(framework, args.slot, args.fit_package, args.snapshot, args.out)
+                result = slot.install(framework, args.build, args.slot, args.fit_package, args.snapshot, args.out)
             else:
                 if not args.target:
                     raise ValueError("--restore needs --target")
-                result = slot.restore(framework, args.slot, args.restore, args.snapshot, args.out, args.target)
+                result = slot.restore(framework, args.build, args.slot, args.restore, args.snapshot, args.out, args.target)
             print(f"PACKAGED: {args.out}; {result['operation']} {result['partition']['name']}; {len(result['actions'])} erase blocks to write")
         elif args.command == "test" and tomllib.loads(args.spec.read_text()).get("profile") == "release":
             from .release import run

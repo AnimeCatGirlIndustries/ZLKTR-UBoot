@@ -1,0 +1,6 @@
+# The release suite's emulator chip, read only by xzboot (xs specs admit no extra keys):
+# linux's laid-out chip (UBI with a trial system root, blank env and kernel slots, no
+# identity). The suite packs this build's loader into both copies of a copy of it.
+[chip]
+path = "/Volumes/PMD/build/flashroot-trial/nand-laid.cells"
+sha256 = "ce5f138d67f1086a0974704bf80a90ba323f9e245b0ad0f7198a383d751cb8f7"

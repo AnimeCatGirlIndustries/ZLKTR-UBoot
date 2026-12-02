@@ -30,7 +30,7 @@ from pathlib import Path
 
 from .contract import PAGE
 from .nand import BOOT_SIZE, COPY_SIZE, COPY_STARTS, ERASE, FCB_PAGES, RAW_PAGE, physical
-from .published import ENV
+from .published import ENV, binding
 
 from .contract import ROOT, require, sha256, verify_build
 from .nand import RAW_BLOCK, check_fcb, driver_view, firmware_pages, firmware_payload, update_fcb
@@ -151,7 +151,7 @@ def tools(framework, xzii):
     return {name: sha256(xzii / "build/app/sbin" / tool) for name, tool in (("writer", "mtd-block-write"), ("reboot", "recovery-reboot"))}
 
 
-def write(out, operation, copy, target, before, after, env, ecc, record, extra):
+def write(out, build, operation, copy, target, before, after, env, ecc, record, extra):
     out = Path(out)
     require(not out.exists(), "boot package directory already exists")
     redirect = driver_view(redirected(physical(before))) if copy == 1 else None
@@ -169,7 +169,8 @@ def write(out, operation, copy, target, before, after, env, ecc, record, extra):
                     files={name: dict(file=FILES[name], bytes=len(data), sha256=digest(data)) for name, data in blobs.items()},
                     ecc=dict(offset=COPY_STARTS[copy - 1], bytes=len(ecc), file=FILES["ecc"]),
                     steps=plan,
-                    producer_sha256={p.name: sha256(p) for p in sorted(Path(__file__).parent.glob("*.py"))}, **extra)
+                    producer_sha256={p.name: sha256(p) for p in sorted(Path(__file__).parent.glob("*.py"))},
+                    contract=binding(Path(build)), **extra)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
 
@@ -194,13 +195,12 @@ def install(framework, build, copy, snapshot, out, target, xzii):
     ecc, counts = decode(codec, after_physical, copy, COPY_SIZE)
     require(ecc == firmware.ljust(COPY_SIZE, b"\xff") and counts["uncorrectable-blocks"] == counts["corrected-bits"] == 0,
             "copy BCH round trip failed")
-    return write(out, "install", copy, target, before, driver_view(after_physical), env, ecc, record,
+    return write(out, build, "install", copy, target, before, driver_view(after_physical), env, ecc, record,
                  dict(firmware=dict(pages=pages, sha256=digest(firmware), build_manifest_sha256=sha256(build / "manifest.json")),
-                      contract=dict(build_id=info["manifest"]["build_id"], sha256=info["manifest"]["contract"]["sha256"]),
                       firmware_pages=pages, tools_sha256=tools(framework, xzii), other_copy=other))
 
 
-def restore(framework, copy, capture, snapshot, out, target, xzii):
+def restore(framework, build, copy, capture, snapshot, out, target, xzii):
     """One copy, and its FCB count, back to a captured boot partition's. Other blocks stay as the snapshot has them."""
     require(copy in (1, 2), "copy is 1 (loader A) or 2 (loader B)")
     codec = framework["nandpack"]
@@ -215,7 +215,7 @@ def restore(framework, copy, capture, snapshot, out, target, xzii):
     ecc, counts = decode(codec, after_physical, copy, COPY_SIZE)
     require(counts["uncorrectable-blocks"] == 0 and ecc[:pages * PAGE] == decode(codec, source, copy, pages * PAGE)[0],
             "restored copy does not read back as the capture's")
-    return write(out, "restore", copy, target, before, driver_view(after_physical), env, ecc, record,
+    return write(out, build, "restore", copy, target, before, driver_view(after_physical), env, ecc, record,
                  dict(capture=dict(path=str(Path(capture).resolve()), sha256=digest(stock), pages=pages,
                                    corrected_bits=counts["corrected-bits"]),
                       firmware_pages=pages, tools_sha256=tools(framework, xzii), other_copy=other))

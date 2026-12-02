@@ -11,7 +11,7 @@ from .fit import XS, load_spec, verify_package
 
 def handoff(framework, args, run, directory, port, console, qmp):
     """Exercise a disconnected mount held open in the app cgroup, then the real loader."""
-    _, inputs = load_spec(ROOT / 'specs/recovery-emulator.toml')
+    _, inputs = load_spec(ROOT / 'specs/recovery-emulator.toml', args.build)
     target = verify_package(ROOT / 'build/packages/recovery-emulator', args.build, inputs)
     machine = framework['monitor'].Machine(str(run), port)
     machine.qmp = qmp

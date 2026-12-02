@@ -2,7 +2,7 @@ schema = 2
 profile = "release"
 target = "emulator"
 kernel_release = "7.3.4"
-provenance = "xz-linux kernel store key 66e1116b7ddf (zlktr-xz kernel.lock): release zImage and imx6q-xdj-xz-emu.dtb, whose line mounts the root from flash (ubi.mtd=ubi root=ubi0:system ... init=/sbin/supervisor) with no ramdisk. The chip is linux's laid-out emulator chip (UBI with a trial system root, blank env, no identity); the suite packs this build's loader into both copies of a copy of it. xzboot builds the kernel+fdt FIT with this build's mkimage: xs package does not yet make a FIT without an initrd. Release suite."
+provenance = "xz-linux kernel store key 66e1116b7ddf (zlktr-xz kernel.lock): release zImage and imx6q-xdj-xz-emu.dtb, whose line mounts the root from flash (ubi.mtd=ubi root=ubi0:system ... init=/sbin/supervisor) with no ramdisk. xs package makes the kernel+fdt FIT (no initrd, which the loader contract allows). The emulator chip is in release-emulator.chip.toml. Release suite."
 
 [inputs.kernel]
 path = "/Volumes/PMD/build/kernel/66e1116b7ddf4d869324256011854bfbc2fb6fb4d680f1d37b9a6213b4b4d919/release/zImage"
@@ -16,6 +16,3 @@ sha256 = "16c42546966294d5dcfcdae661ff7ee190d1ba06dab156b4e7e41ccd9f974e98"
 path = "/Volumes/PMD/build/kernel/66e1116b7ddf4d869324256011854bfbc2fb6fb4d680f1d37b9a6213b4b4d919/release/System.map"
 sha256 = "4bb0f66c848f5611b02b2d88b20238ff03038eba983695e59e106bc24abb0e26"
 
-[inputs.chip]
-path = "/Volumes/PMD/build/flashroot-trial/nand-laid.cells"
-sha256 = "ce5f138d67f1086a0974704bf80a90ba323f9e245b0ad0f7198a383d751cb8f7"

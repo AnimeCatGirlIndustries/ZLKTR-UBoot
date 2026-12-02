@@ -35,7 +35,7 @@ so copy them read-only.
 | `xzboot boot-fit` | `--fit BOOT.ITB` (an emulator FIT), `--stick`, `--watch S`. Boots it by the unit's route (modern U-Boot as primary, its own DHCP/TFTP, no typed commands) and records the loader's fetch, kernel line, DHCP hostnames, WDOG1 resets, SSH and reads from inside in build/test/fit-<stamp>/result.json. Not suite evidence: a check of an image, for whoever packages it |
 | `xzboot nand-image` | `--out IMG`, `--env NAME=VALUE` (repeat). An erased emulator NAND image (xz-emu raw page layout) with one environment sector at the start of the `env` partition, which is read from the compiled board tree. Made-up values only |
 | `xzboot boot-package` | `--copy 1/2` (loader A/B); `--snapshot DIR` from `xs bootloader capture`; `--out DIR`; `--target hardware/emulator`; `--restore CAPTURE` puts a captured copy back instead of this build; `--xzii DIR` selects the current recovery tools. Declared-bytes nand-boot package for `xs bootloader plan/install/restore` |
-| `xzboot slot-package` | `--slot a/b`; `--snapshot DIR`; `--out DIR`; `--fit-package DIR` or `--restore CAPTURE --target T`. Declared-bytes nand-slot package for `xs kernel plan/install/restore` |
+| `xzboot slot-package` | `--slot a/b`; `--build DIR` (the loader whose contract the package records); `--snapshot DIR`; `--out DIR`; `--fit-package DIR` or `--restore CAPTURE --target T`. Declared-bytes nand-slot package for `xs kernel plan/install/restore` |
 | `xzboot test` | Same `--spec` and `--build`; packages first, then runs the ROM suite for the spec's explicit init program. `--case NAME` repeats to select cases |
 | Test input overrides | `--xzii DIR` selects the xzii checkout or pinned snapshot supplying the NAND packer, recovery tools and deck cases (the BCH codec is xz-emu's machine/bch.c); `XZ_EMU` selects the emulator project. `--rom FILE`, `--boot-raw FILE` override private captures; missing captures or a stale emulator return blocked status 75 |
 | Test limits/output | `--seconds N` per boot (5–300, default 90); `--lease-wait N` (0–600, default 30); `--out DIR` must be a new result directory |
@@ -96,7 +96,7 @@ compiled tree's partitions. `verify_build` recomposes it, so a stale file fails.
 | `nand` | page, raw page, OOB, erase, BCH; `boot` and `env` as `{label, offset, size}`; FCB and DBBT pages; both copies; fixed FCB words as `[{word, value}]`, the start word and the two count words |
 | `slots` | `a`, `b` as `{label, offset, size}`: the offsets this loader compiles in, which xs compares with the image's tree |
 
-nand-boot install packages record the contract's sha256 and build id. FITs are made by
+Every nand-boot and nand-slot package, install or restore, records `contract: {build_id, sha256}` of the build it was made with (`--build`), so xs reads the layout from that published loader. FITs are made by
 `xs package --loader BUILD`, which takes the addresses, configuration, mkimage and dtc from
 this contract and records the build id and contract hash; `verify_package` checks them. Integers are JSON
 numbers. A change of meaning bumps the schema.

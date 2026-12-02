@@ -19,22 +19,24 @@ def xs(*args):
     return json.loads(result.stdout)
 
 
-def load_spec(path):
-    inputs = xs('package', Path(path).resolve(), '--plan')
+def load_spec(path, build):
+    # The plan checks the kernel against this loader's contract (unpack room, ramdisk policy).
+    inputs = xs('package', Path(path).resolve(), '--plan', '--loader', Path(build).resolve())
     return {name: Path(record['path']) for name, record in inputs['artifacts'].items()}, inputs
 
 
 def load_regions(info, artifacts):
     return [('kernel including BSS', UNPACK_START, UNPACK_SIZE),
             ('kernel', KERNEL, artifacts['kernel'].stat().st_size), ('DTB', FDT, 0x100000),
-            ('initrd', INITRD, artifacts['initrd'].stat().st_size), ('NAND scratch', SCRATCH, 0x40000),
+            *([('initrd', INITRD, artifacts['initrd'].stat().st_size)] if 'initrd' in artifacts else []),
+            ('NAND scratch', SCRATCH, 0x40000),
             ('U-Boot', info['entry'], info['binary_bytes'])]
 
 
 def package(spec, build, out):
     spec, build, out = Path(spec).resolve(), Path(build).resolve(), Path(out).resolve()
     info = verify_build(ROOT, build)
-    artifacts, inputs = load_spec(spec)
+    artifacts, inputs = load_spec(spec, build)
     check_ranges(load_regions(info, artifacts))
     for relative in ('tools/mkimage', 'scripts/dtc/dtc'):
         require(relative in info['manifest']['artifacts'], 'build lacks packaging tools')
@@ -63,8 +65,13 @@ def verify_package(directory, build, inputs):
     loader = json.loads((build / 'manifest.json').read_text())
     require(manifest.get('loader', {}).get('build_id') == loader['build_id'] and
             manifest['loader'].get('contract_sha256') == loader['contract']['sha256'], 'package made for another loader contract; repackage')
+    # A release that mounts its root from flash has no initrd (the contract allows it).
+    expected = ('kernel', 'dtb', 'initrd') if 'initrd' in inputs['artifacts'] else ('kernel', 'dtb')
+    require(sorted(admitted['components']) == sorted(expected), f'FIT components differ: {sorted(admitted["components"])}')
     for name, address in (('kernel', KERNEL), ('dtb', FDT), ('initrd', INITRD)):
-        require(admitted['components'][name]['load'] == address, f'wrong FIT load address: {name}')
-    for name in ('kernel', 'initrd'):
-        require(admitted['components'][name]['sha256'] == inputs['artifacts'][name]['sha256'], f'input {name} differs')
+        if name in expected:
+            require(admitted['components'][name]['load'] == address, f'wrong FIT load address: {name}')
+    for name in expected:
+        if name != 'dtb':
+            require(admitted['components'][name]['sha256'] == inputs['artifacts'][name]['sha256'], f'input {name} differs')
     return directory / manifest['image']['file'], manifest

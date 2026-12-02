@@ -106,6 +106,13 @@ def write(build, build_id):
     return dict(path=FILE, sha256=sha256(build / FILE))
 
 
+def binding(build):
+    """{build_id, sha256} of a verified build's contract, which every NAND package records."""
+    contract = read(build)
+    manifest = json.loads((build / "manifest.json").read_text())
+    return dict(build_id=contract["build_id"], sha256=manifest["contract"]["sha256"])
+
+
 def read(build):
     """The published contract of a verified build, recomposed and compared."""
     from .tree import compiled_leaves, compiled_partitions

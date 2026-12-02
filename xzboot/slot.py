@@ -18,6 +18,7 @@ from .contract import PAGE
 from .nand import ERASE, RAW_PAGE, physical
 
 from .contract import require, sha256
+from .published import binding
 from .nand import MARKER_PAGES, RAW_BLOCK, SLOTS, driver_view
 
 SIZE = SLOTS["b"][1]
@@ -83,7 +84,7 @@ def load_before(snapshot, slot):
     return before, record
 
 
-def write(out, slot, kind, target, before, after, ecc, record, extra):
+def write(out, build, slot, kind, target, before, after, ecc, record, extra):
     out = Path(out)
     require(not out.exists(), "slot package directory already exists")
     require(len(before) == len(after) == RAW_SLOT and len(ecc) == SIZE, "slot package lengths differ")
@@ -97,12 +98,12 @@ def write(out, slot, kind, target, before, after, ecc, record, extra):
                     snapshot={k: record[k] for k in ("boot_sha256", "env_sha256", "kernel_a_sha256", "kernel_b_sha256") if k in record},
                     files={name: dict(file=names[name], bytes=len(data), sha256=digest(data)) for name, data in blobs.items()},
                     actions=actions(before, after, start), producer_sha256={p.name: sha256(p) for p in sorted(Path(__file__).parent.glob("*.py"))},
-                    **extra)
+                    contract=binding(Path(build)), **extra)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
 
 
-def install(framework, slot, fit_package, snapshot, out):
+def install(framework, build, slot, fit_package, snapshot, out):
     """A kernel slot holding exactly one FIT, then erased pages to the end of the slot."""
     fit_package = Path(fit_package)
     fit_manifest = json.loads((fit_package / "manifest.json").read_text())
@@ -119,13 +120,13 @@ def install(framework, slot, fit_package, snapshot, out):
     expected = fit.ljust(SIZE, b"\xff")
     require(ecc == expected and counts["uncorrectable-blocks"] == counts["corrected-bits"] == 0, "slot BCH round trip failed")
     used = -(-len(fit) // ERASE)
-    return write(out, slot, "install", fit_manifest["target"], before, after, ecc, record,
+    return write(out, build, slot, "install", fit_manifest["target"], before, after, ecc, record,
                  dict(fit=dict(sha256=digest(fit), bytes=len(fit), image_id=fit_manifest.get("image_id"),
                                profile=fit_manifest.get("profile"), package_manifest_sha256=sha256(fit_package / "manifest.json")),
                       erase_blocks=dict(fit=used, slot=SIZE // ERASE, reserve=SIZE // ERASE - used)))
 
 
-def restore(framework, slot, capture, snapshot, out, target):
+def restore(framework, build, slot, capture, snapshot, out, target):
     """A kernel slot back to a captured stock copy, raw bytes exactly, including its correctable cells."""
     capture = Path(capture)
     after = capture.read_bytes()
@@ -140,7 +141,7 @@ def restore(framework, slot, capture, snapshot, out, target):
     plain = header[:4] + b"\0\0\0\0" + header[8:]
     require(zlib.crc32(plain) == struct.unpack_from(">I", header, 4)[0] and
             zlib.crc32(ecc[64:64 + length]) == struct.unpack_from(">I", header, 24)[0], "stock uImage CRCs fail")
-    return write(out, slot, "restore", target, before, after, ecc, record,
+    return write(out, build, slot, "restore", target, before, after, ecc, record,
                  dict(stock=dict(capture=str(capture.resolve()), capture_sha256=digest(after), uimage_bytes=length,
                                  uimage_name=header[32:64].rstrip(b"\0").decode(errors="replace"),
                                  corrected_bits=counts["corrected-bits"])))

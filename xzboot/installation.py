@@ -137,7 +137,7 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
         port = free_port()
         tftp = run.path / 'tftp'
         (tftp / 'xdj').mkdir(parents=True)
-        _, utility_inputs = load_spec(ROOT / 'specs/utility-emulator.toml')
+        _, utility_inputs = load_spec(ROOT / 'specs/utility-emulator.toml', args.build)
         utility = verify_package(ROOT / 'build/packages/utility-emulator', args.build, utility_inputs)
         with guest(framework, args, nand, directory / 'boot-1', tftp, port) as (console, qmp, void):
             to_recovery(framework, args, console, void.parent, port, tftp, recovery)
@@ -573,7 +573,7 @@ def slot_case(framework, args, info, recovery, out, case, fault=None):
             loader_manifest = bootcopy.install(framework, args.build, 2, snapshot, loader, 'emulator', args.xzii)
             require(not loader_manifest['steps'], 'fixture B is not the installed build')
             package = directory / 'install'
-            manifest = slot.install(framework, which, ROOT / 'build/packages/recovery-emulator', snapshot, package)
+            manifest = slot.install(framework, args.build, which, ROOT / 'build/packages/recovery-emulator', snapshot, package)
             result['install_actions'] = manifest['actions']
             result['fit_bytes'] = manifest['fit']['bytes']
             guard = guard_rows(manifest['actions'], start)
@@ -623,7 +623,7 @@ def slot_case(framework, args, info, recovery, out, case, fault=None):
                 snapshot2 = directory / 'snapshot-installed'
                 delivery(port, 'capture', snapshot2, directory / 'capture-installed.json')
                 restore = directory / 'restore'
-                slot.restore(framework, which, STOCK_SLOTS / ('mtd3.raw' if which == 'a' else 'mtd4.raw'), snapshot2, restore, 'emulator')
+                slot.restore(framework, args.build, which, STOCK_SLOTS / ('mtd3.raw' if which == 'a' else 'mtd4.raw'), snapshot2, restore, 'emulator')
                 r = json.loads((restore / 'manifest.json').read_text())
                 qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard_rows(r['actions'], start))
                 result['restore'] = slot_delivery(port, 'restore', restore, directory / 'restore.json')
@@ -859,7 +859,7 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
                 snapshot2 = directory / 'snapshot-installed'
                 delivery(port, 'capture', snapshot2, directory / 'capture-installed.json')
                 restore = directory / 'restore'
-                r = bootcopy.restore(framework, 1, snapshot / 'boot.raw', snapshot2, restore, 'emulator', args.xzii)
+                r = bootcopy.restore(framework, args.build, 1, snapshot / 'boot.raw', snapshot2, restore, 'emulator', args.xzii)
                 qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard_rows(r['steps'], 0))
                 result['restore'] = delivery(port, 'restore', restore, directory / 'restore.json', timeout=600)
                 qmp.cmd('stop')

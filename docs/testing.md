@@ -12,9 +12,10 @@ below; the utility profile with `rdinit=/init` runs `utility-tftp` and
 the display path on (IPU1 enabled), since the machine has no other display. The
 recovery profile runs its delivery and installer cases. The release profile
 ([release-emulator.toml](../specs/release-emulator.toml), [release.py](../xzboot/release.py))
-runs `release-tftp` and `release-slot-a`: xzboot builds a kernel+DTB FIT with no ramdisk
-(xs cannot yet) and packs this build's loader into both copies of a laid-out chip with a UBI
-system volume. Modern A, entered as primary, boots the FIT by its own DHCP/TFTP, or from
+runs `release-tftp` and `release-slot-a`: `xs package --loader` makes the kernel+DTB FIT
+with no ramdisk, and the suite packs this build's loader into both copies of a laid-out chip
+with a UBI system volume (named in [release-emulator.chip.toml](../specs/release-emulator.chip.toml),
+since xs specs admit no extra keys). Modern A, entered as primary, boots the FIT by its own DHCP/TFTP, or from
 kernel_a when the server has no file (in the build's slot order: an A-first build reads A at
 once); the kernel must mount `ubi0:system` read-only and start `/sbin/supervisor`, with the
 write guard on. It is what lets the contract say `ramdisk: optional`. An A-first build's run

@@ -563,7 +563,7 @@ def run(args):
         return suite_finish(args, out, report)
     try:
         info = verify_build(ROOT, args.build)
-        artifacts, inputs = load_spec(args.spec)
+        artifacts, inputs = load_spec(args.spec, args.build)
         words = inputs["bootargs"].split()
         require(inputs["target"] == "emulator" and sum(w in words for w in ("rdinit=/bin/sh", "rdinit=/init")) == 1,
                 "suite requires an emulator spec with explicit diagnostic shell or utility init")
