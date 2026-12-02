@@ -138,17 +138,17 @@ def require_other_copy(codec, before_physical, copy):
     return dict(copy=other, pages=pages, corrected_bits=counts["corrected-bits"], banner=b"U-Boot 2026" in data)
 
 
-def tools(framework, xzii):
-    """The recovery tools the writer and the named restart run, bound as the loader package binds them."""
-    xzii = Path(xzii)
-    app = xzii / ".xzii-app.json"
-    if app.is_file():  # a suite's snapshot: tools copied from a build checked current at copy time
-        record = json.loads(app.read_text())
-        require(all(sha256(xzii / "build" / name) == digest for name, digest in record["tools"].items()), "snapshot recovery tools changed")
-    else:
-        stamps = framework["stamps"]
-        require(not stamps.unfit(stamps.status(xzii, xzii / "build"), ["app"]), "recovery tools need a current app build")
-    return {name: sha256(xzii / "build/app/sbin" / tool) for name, tool in (("writer", "mtd-block-write"), ("reboot", "recovery-reboot"))}
+def tools(target):
+    """The writer and named-restart tools a loader package binds: their sha256 by command from the
+    manifest of the recovery root that target's recovery spec boots (they run from it)."""
+    import tomllib
+    spec = tomllib.loads((ROOT / f"specs/recovery-{target}.toml").read_text())
+    initrd = Path(spec["inputs"]["initrd"]["path"])
+    manifest = json.loads((initrd.parent / "manifest.json").read_text())
+    require(manifest.get("kind") == "recovery" and manifest["sha256"] == spec["inputs"]["initrd"]["sha256"] == sha256(initrd),
+            f"recovery root for {target} differs from its manifest")
+    by_command = {tool["command"]: tool for tool in manifest["tools"]}
+    return {name: by_command[command]["sha256"] for name, command in (("writer", "mtd-block-write"), ("reboot", "recovery-reboot"))}
 
 
 def write(out, build, operation, copy, target, before, after, env, ecc, record, extra):
@@ -175,7 +175,7 @@ def write(out, build, operation, copy, target, before, after, env, ecc, record, 
     return manifest
 
 
-def install(framework, build, copy, snapshot, out, target, xzii):
+def install(framework, build, copy, snapshot, out, target):
     """Modern U-Boot (this build) into one copy."""
     require(copy in (1, 2), "copy is 1 (loader A) or 2 (loader B)")
     info = verify_build(ROOT, build)
@@ -197,10 +197,10 @@ def install(framework, build, copy, snapshot, out, target, xzii):
             "copy BCH round trip failed")
     return write(out, build, "install", copy, target, before, driver_view(after_physical), env, ecc, record,
                  dict(firmware=dict(pages=pages, sha256=digest(firmware), build_manifest_sha256=sha256(build / "manifest.json")),
-                      firmware_pages=pages, tools_sha256=tools(framework, xzii), other_copy=other))
+                      firmware_pages=pages, tools_sha256=tools(target), other_copy=other))
 
 
-def restore(framework, build, copy, capture, snapshot, out, target, xzii):
+def restore(framework, build, copy, capture, snapshot, out, target):
     """One copy, and its FCB count, back to a captured boot partition's. Other blocks stay as the snapshot has them."""
     require(copy in (1, 2), "copy is 1 (loader A) or 2 (loader B)")
     codec = framework["nandpack"]
@@ -218,4 +218,4 @@ def restore(framework, build, copy, capture, snapshot, out, target, xzii):
     return write(out, build, "restore", copy, target, before, driver_view(after_physical), env, ecc, record,
                  dict(capture=dict(path=str(Path(capture).resolve()), sha256=digest(stock), pages=pages,
                                    corrected_bits=counts["corrected-bits"]),
-                      firmware_pages=pages, tools_sha256=tools(framework, xzii), other_copy=other))
+                      firmware_pages=pages, tools_sha256=tools(target), other_copy=other))

@@ -110,7 +110,7 @@ def unit_fixture(framework, args, info, nand):
     from . import bootcopy
     with tempfile.TemporaryDirectory(dir=ROOT / '.tmp') as tmp:
         package = Path(tmp) / 'copy1'
-        bootcopy.install(framework, args.build, 1, UNIT_BOOT, package, 'emulator', args.xzii)
+        bootcopy.install(framework, args.build, 1, UNIT_BOOT, package, 'emulator')
         boot = physical((package / 'boot-after.raw').read_bytes())
     require(len(boot) == BOOT_SIZE // PAGE * RAW_PAGE, 'unit boot capture length differs')
     with nand.open('wb') as stream:
@@ -147,7 +147,7 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
             delivery(port, 'capture', snapshot, directory / 'capture.json')
             update = directory / 'update'
             from . import bootcopy
-            manifest = bootcopy.install(framework, args.build, 2, snapshot, update, 'emulator', args.xzii)
+            manifest = bootcopy.install(framework, args.build, 2, snapshot, update, 'emulator')
             result['update_steps'] = manifest['steps']
             result['update_manifest_sha256'] = sha256(update / 'manifest.json')
             # Allow only the declared erase blocks; all other NAND still traps
@@ -570,7 +570,7 @@ def slot_case(framework, args, info, recovery, out, case, fault=None):
             snapshot = directory / 'snapshot'
             delivery(port, 'capture', snapshot, directory / 'capture.json')
             loader = directory / 'loader'
-            loader_manifest = bootcopy.install(framework, args.build, 2, snapshot, loader, 'emulator', args.xzii)
+            loader_manifest = bootcopy.install(framework, args.build, 2, snapshot, loader, 'emulator')
             require(not loader_manifest['steps'], 'fixture B is not the installed build')
             package = directory / 'install'
             manifest = slot.install(framework, args.build, which, ROOT / 'build/packages/recovery-emulator', snapshot, package)
@@ -812,7 +812,7 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
             snapshot = directory / 'snapshot'
             delivery(port, 'capture', snapshot, directory / 'capture.json')
             package = directory / 'install'
-            manifest = bootcopy.install(framework, args.build, 1, snapshot, package, 'emulator', args.xzii)
+            manifest = bootcopy.install(framework, args.build, 1, snapshot, package, 'emulator')
             steps = manifest['steps']
             result['steps'] = steps
             guard = guard_rows(steps, 0)
@@ -859,7 +859,7 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
                 snapshot2 = directory / 'snapshot-installed'
                 delivery(port, 'capture', snapshot2, directory / 'capture-installed.json')
                 restore = directory / 'restore'
-                r = bootcopy.restore(framework, args.build, 1, snapshot / 'boot.raw', snapshot2, restore, 'emulator', args.xzii)
+                r = bootcopy.restore(framework, args.build, 1, snapshot / 'boot.raw', snapshot2, restore, 'emulator')
                 qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard_rows(r['steps'], 0))
                 result['restore'] = delivery(port, 'restore', restore, directory / 'restore.json', timeout=600)
                 qmp.cmd('stop')

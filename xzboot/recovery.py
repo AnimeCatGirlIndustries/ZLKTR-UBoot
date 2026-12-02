@@ -101,9 +101,11 @@ STAGES = ('magenta visible', 'handover', 'ipu running', 'kernel jump')
 def bootstage(machine, directory):
     """B's /bootstage records as Linux sees them. The emulator has no panel, so
     the magenta record stays empty; the three handoff records must be ordered."""
-    rc, text = machine.ssh('cd /proc/device-tree/bootstage && od -An -tx1 -v snvs-lpcr && '
-                           'for n in 0 1 2 3; do echo; cat stage@$n/name; echo; '
-                           'od -An -tx1 -v stage@$n/mark stage@$n/snvs-lp-srtc; done')
+    # hexdump, not od: the recovery root's BusyBox has no od applet.
+    hexbytes = "hexdump -v -e '1/1 \"%02x \"'"
+    rc, text = machine.ssh(f'cd /proc/device-tree/bootstage && {hexbytes} snvs-lpcr && echo && '
+                           f'for n in 0 1 2 3; do echo; cat stage@$n/name; echo; '
+                           f'{hexbytes} stage@$n/mark stage@$n/snvs-lp-srtc; echo; done')
     (directory / 'bootstage.log').write_text(text)
     require(rc == 0, 'B /bootstage records missing in Linux')
     blocks = text.split('\n\n')

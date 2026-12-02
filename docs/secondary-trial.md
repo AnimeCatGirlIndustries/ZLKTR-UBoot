@@ -4,8 +4,10 @@ The current qualification and physical state are recorded in
 [arming-readiness.json](../reference/arming-readiness.json); complete emulator
 suites and exact source hashes are indexed by
 [validation.json](../reference/validation.json). Results apply to those bytes.
-The recovery tools and deck cases come from xzii main; the suites read a pinned
-snapshot of it, recorded as `xzii_commit` in each report.
+The recovery kernel and root come from the stores (specs/recovery-*.toml: kernel
+667da933's recovery variant, root ad46b23d from zlktr-xz), and loader packages pin the
+writer and restart tools by the root manifest's hashes. The deck cases and monitor
+library still come from a pinned xzii snapshot, recorded as `xzii_commit`.
 
 ## Layout and persistence
 

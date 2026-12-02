@@ -2,20 +2,20 @@ schema = 2
 profile = "recovery"
 target = "hardware"
 kernel_release = "7.3.4"
-provenance = "xz-linux kernel store key 560f20c5eba4 (named by xzii main d717dca4 kernel.lock): recovery zImage and imx6q-xdj-xz.dtb with the recovery root. Root recovery-root-c88d169e84e7 from xzii main (see its provenance.json)."
+provenance = "xz-linux kernel store key 667da933 (zlktr-xz kernel.lock, main caafeb1): UBI and UBIFS in every variant, the recovery variant attaching nothing at boot. Recovery root ad46b23d from the root store (kind recovery, zlktr-xz 1347f22): mtd-block-write and recovery-reboot ported from xzii, their sha256 in its manifest's tools, which loader packages pin. The unit's recovery: the NAND writers run from it."
 
 [inputs.kernel]
-path = "/Volumes/PMD/build/kernel/560f20c5eba4dff74bcf48861108d01f12b5375738c2f2ff3b7ebe47083d429c/recovery/zImage"
-sha256 = "5f7bdca247fe3690d1a489f2d9da97cb4c4b59fb906d4de9232f02ca9cbc3dd0"
+path = "/Volumes/PMD/build/kernel/667da93315fd21456edd4f003c1d1ef6c2e80a4b383fcad43ed2c6178c2ce6f1/recovery/zImage"
+sha256 = "cf9c620142792ff35bafa1a0f29e90286f69720b150541e821e3182f47d0237d"
 
 [inputs.dtb]
-path = "/Volumes/PMD/build/kernel/560f20c5eba4dff74bcf48861108d01f12b5375738c2f2ff3b7ebe47083d429c/recovery/imx6q-xdj-xz.dtb"
-sha256 = "8578c9f00b05f136b53dda56b3957408150fb6d7ba55f6a8bf3cb3cbb21809e8"
+path = "/Volumes/PMD/build/kernel/667da93315fd21456edd4f003c1d1ef6c2e80a4b383fcad43ed2c6178c2ce6f1/recovery/imx6q-xdj-xz.dtb"
+sha256 = "922b015d1920dad0463649a28e3a3d8fdd189cf0e4de78845ec8d20011eacf3a"
 
 [inputs.initrd]
-path = "../build/inputs/recovery-root-c88d169e84e7/initramfs.cpio.gz"
-sha256 = "c88d169e84e778e159dcaf8943d2200f2e865d17960f6fc7144916728305044b"
+path = "/Volumes/PMD/build/root/ad46b23da5f12ec7cc9654446f961d025af5ebfa8935c5ba11af77d1d348c1d2/initramfs.cpio.gz"
+sha256 = "ad46b23da5f12ec7cc9654446f961d025af5ebfa8935c5ba11af77d1d348c1d2"
 
 [inputs.system_map]
-path = "/Volumes/PMD/build/kernel/560f20c5eba4dff74bcf48861108d01f12b5375738c2f2ff3b7ebe47083d429c/recovery/System.map"
-sha256 = "9784c950733235d7a5e388a1b8d942cfbffffd7ce13d750f2543a5dafb2d787c"
+path = "/Volumes/PMD/build/kernel/667da93315fd21456edd4f003c1d1ef6c2e80a4b383fcad43ed2c6178c2ce6f1/recovery/System.map"
+sha256 = "9607c3765128f05230582f7695b2028ee20c1e5313f71d3445cadceb4dda1673"

@@ -127,9 +127,9 @@ def main(argv=None):
             from . import bootcopy
             framework = load_framework(args.xzii)
             if args.restore:
-                result = bootcopy.restore(framework, args.build, args.copy, args.restore, args.snapshot, args.out, args.target, args.xzii)
+                result = bootcopy.restore(framework, args.build, args.copy, args.restore, args.snapshot, args.out, args.target)
             else:
-                result = bootcopy.install(framework, args.build, args.copy, args.snapshot, args.out, args.target, args.xzii)
+                result = bootcopy.install(framework, args.build, args.copy, args.snapshot, args.out, args.target)
             print(f"PACKAGED: {args.out}; {result['operation']} loader copy {args.copy}; {len(result['steps'])} block steps")
         elif args.command == "slot-package":
             from .emulator import load_framework
