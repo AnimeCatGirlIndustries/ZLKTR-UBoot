@@ -101,12 +101,14 @@ INSIDE = ('cat /proc/cmdline; ip -4 addr show 2>/dev/null | grep inet; echo deck
           'grep /run/stick /proc/mounts; free; grep -E "VmRSS|VmSize" /proc/$(pidof deck)/status 2>/dev/null')
 
 
-def boot_fit(fit, xzii, build, rom, out=None, stick=False, watch=90, lease_wait=600, breakpoint=None, stage=(), then=(), marker=None, fec=False, fec_entries=16, burst=0, link_after=None, burst_on=None):
+def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=600, breakpoint=None, stage=(), then=(), marker=None, fec=False, fec_entries=16, burst=0, link_after=None, burst_on=None):
     fit = Path(fit).resolve()
     require(fit.is_file() and fit.read_bytes()[:4] == b'\xd0\x0d\xfe\xed', f'not a FIT: {fit}')
     out = Path(out) if out else ROOT / 'build/test' / ('fit-' + time.strftime('%Y%m%d-%H%M%S'))
     out.mkdir(parents=True, exist_ok=False)
-    args = Namespace(build=build, xzii=xzii, rom=rom, lease_wait=lease_wait, seconds=120)
+    run_file.check()
+    xzii, rom = run_file.tools['framework'], run_file.captures['rom']
+    args = Namespace(build=build, xzii=xzii, rom=rom, run=run_file, lease_wait=lease_wait, seconds=120)
     result = dict(fit=str(fit), fit_sha256=sha256(fit), fit_bytes=fit.stat().st_size,
                   route='ROM -> modern U-Boot (copy 1, primary) -> DHCP/TFTP xdj/boot.itb', status='failed')
     run = RunDir()

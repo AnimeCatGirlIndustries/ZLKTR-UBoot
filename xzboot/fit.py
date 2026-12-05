@@ -51,6 +51,22 @@ def package(spec, build, out):
     return result
 
 
+def package_dir(build, spec):
+    """Where a spec's package for one loader build lives: never shared between builds."""
+    build_id = json.loads((Path(build) / 'manifest.json').read_text())['build_id']
+    return ROOT / 'build/packages' / build_id / Path(spec).stem
+
+
+def ensure(spec, build):
+    """(FIT path, manifest) of a spec's package for this build, packaging it if absent or stale."""
+    directory = package_dir(build, spec)
+    try:
+        return verify_package(directory, build, load_spec(spec, build)[1])
+    except (ValueError, OSError):
+        package(spec, build, directory)
+        return verify_package(directory, build, load_spec(spec, build)[1])
+
+
 def verify_package(directory, build, inputs):
     manifest = json.loads((directory / 'manifest.json').read_text())
     admitted = xs('image', 'inspect', directory)

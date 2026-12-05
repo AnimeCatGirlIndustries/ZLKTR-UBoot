@@ -8,17 +8,22 @@ packager makes nothing else, and specs carry no `format`. The new loader has no
 legacy image support.
 
 ```sh
-uv run xzboot package --spec specs/recovery-hardware.toml
-uv run xzboot test --spec specs/recovery-emulator.toml --xzii PATH_TO_XZII_CHECKOUT --seconds 180
-uv run xzboot test --spec specs/utility-emulator.toml --seconds 180
+uv run xzboot package --image recovery-hardware
+uv run xzboot test --image recovery --seconds 180
+uv run xzboot test --image utility --seconds 180
 uv run xzboot test
 ```
 
-| Specs | Purpose |
+| Images of the run file | Purpose |
 |---|---|
-| `recovery-hardware.toml`, `recovery-emulator.toml` | Minimal Linux 7.3.4 recovery kernel/root: supervisor, DHCP, key-only SSH, raw MTD, kexec and debugging; no deck, graphics/audio, USB storage or UBI |
-| `utility-hardware.toml`, `utility-emulator.toml` | Full deck application and supervisor, with development tools; the emulator tree keeps the display path on for the display handover |
-| `hardware.toml`, `emulator.toml` | Utility kernel with the kernel project's diagnostic trees (`rdinit=/bin/sh`) for ROM/NAND fault tests |
+| `recovery`, `recovery-hardware` | The recovery system the NAND writers run from (its contents are ZLKTR-XZ's) |
+| `utility`, `utility-hardware` | The utility image: the deck program and supervisor with development tools |
+| `release`, `release-hardware` | The release kernel and device tree with no ramdisk; its root is on flash |
+| `diagnostic`, `recovery-hang` | The kernel project's diagnostic trees (a console shell as init) for the loader's own cases and the watchdog fault |
+
+The run file names each image by kernel store key, variant, device tree and root store
+key; the spec `xs package` reads is generated from those and the stores' manifests
+(`build/specs/`). Only `specs/stock-hardware.toml`, the factory kernel, is kept by hand.
 
 Each spec pins standalone zImage, target DTB, initramfs and matching System.map by
 SHA-256. Kernel and tree come from the kernel project's store by key (the key xzii's

@@ -31,13 +31,13 @@ so copy them read-only.
 | `xzboot publish` | `--build DIR`. Copies a verified build whose id is the committed `u-boot/` to `/Volumes/PMD/build/loader/<build_id>/` (`XZ_LOADER_STORE` overrides): manifest.json, contract.json, u-boot-dtb.imx, tools/mkimage, scripts/dtc/dtc, at the build directory's relative paths. Write-once and read-only; xs reads loaders from there |
 | `xzboot import-tree` | `--source DTS`, default xzii's complete XZ board DTS; refresh the imported tree and provenance, then rebuild |
 | `xzboot check` | `--build DIR`; host tests, vendor/upstream comparisons, full-tree import, image contracts and local documentation links |
-| `xzboot package` | `--spec TOML` (default specs/emulator.toml); `--build DIR`; `--out DIR` (default build/packages/spec-stem) |
+| `xzboot package` | `--image NAME`, an image of the run file (default `diagnostic`), or `--spec TOML` for a hand-kept spec; `--build DIR`; `--out DIR` (default build/packages/spec-stem) |
 | `xzboot boot-fit` | `--fit BOOT.ITB` (an emulator FIT), `--stick`, `--watch S`. Boots it by the unit's route (modern U-Boot as primary, its own DHCP/TFTP, no typed commands) and records the loader's fetch, kernel line, DHCP hostnames, WDOG1 resets, SSH and reads from inside in build/test/fit-<stamp>/result.json. Not suite evidence: a check of an image, for whoever packages it |
 | `xzboot nand-image` | `--out IMG`, `--env NAME=VALUE` (repeat). An erased emulator NAND image (xz-emu raw page layout) with one environment sector at the start of the `env` partition, which is read from the compiled board tree. Made-up values only |
 | `xzboot boot-package` | `--copy 1/2` (loader A/B); `--snapshot DIR` from `xs bootloader capture`; `--out DIR`; `--target hardware/emulator`; `--restore CAPTURE` puts a captured copy back instead of this build; the writer and restart tools' sha256 come from the manifest of the recovery root that `specs/recovery-<target>.toml` boots. Declared-bytes nand-boot package for `xs bootloader plan/install/restore` |
 | `xzboot slot-package` | `--slot a/b`; `--build DIR` (the loader whose contract the package records); `--snapshot DIR`; `--out DIR`; `--fit-package DIR` or `--restore CAPTURE --target T`. Declared-bytes nand-slot package for `xs kernel plan/install/restore` |
 | `xzboot test` | Same `--spec` and `--build`; packages first, then runs the ROM suite for the spec's explicit init program. `--case NAME` repeats to select cases |
-| Test input overrides | `--xzii DIR` selects the xzii checkout or pinned snapshot supplying the monitor library and deck cases (the BCH codec is xz-emu's machine/bch.c); `XZ_EMU` selects the emulator project. `--rom FILE`, `--boot-raw FILE` override private captures; missing captures or a stale emulator return blocked status 75 |
+| Run file | `--run FILE` (default [runs/default.toml](../runs/default.toml)) on `test`, `package`, `boot-fit`, `boot-package` and `slot-package`: names the emulator, services and framework checkouts, the loader build (`--build` overrides it), each image's spec and every capture by path and sha256 ([runfile.py](../xzboot/runfile.py)). A missing input or a stale emulator returns blocked status 75 |
 | Test limits/output | `--seconds N` per boot (5–300, default 90); `--lease-wait N` (0–600, default 30); `--out DIR` must be a new result directory |
 
 `--build` defaults to `build/xdj-xz`. A changed board source requires a rebuild.
@@ -62,9 +62,12 @@ No xzboot command publishes a package or contacts the physical controller.
 | [bootfit.py](../xzboot/bootfit.py) | `boot-fit`: an image through the unit's boot route in the emulator |
 | [bootcopy.py](../xzboot/bootcopy.py) | ROM/BCH admission and snapshot-bound loader-copy packages (copy 1 or 2), step order |
 | [slot.py](../xzboot/slot.py) | Snapshot-bound kernel-slot packages (slot A or B) |
-| [installation.py](../xzboot/installation.py) | Production Linux MTD install, warm/cold handoff and interrupted-install campaign |
-| [recovery.py](../xzboot/recovery.py) | Recovery FIT kexec and disconnected-media handoff checks |
-| [utility.py](../xzboot/utility.py) | Normal supervisor/deck/SSH startup, using xzii's device, frame and display checks |
+| [runfile.py](../xzboot/runfile.py) | The run file: every input of a run, images generated from store keys |
+| [installation.py](../xzboot/installation.py) | The writers end to end (loader copies and kernel slots through the services writer), unattended boot cases, one cut and one refused write per kind |
+| [states.py](../xzboot/states.py) | Every interrupted loader-write state, checked on the host by the boot ROM's rules |
+| [rollout.py](../xzboot/rollout.py) | The rollout rehearsal: loader, slots, release boot, and the way back |
+| [release.py](../xzboot/release.py) | A release image (no ramdisk) from TFTP and from a kernel slot |
+| [recovery.py](../xzboot/recovery.py) | The loader's side of a recovery boot: the given kernel on its command line, the loader's boot records |
 | [checks.py](../xzboot/checks.py) | Host validation and evidence |
 
 The emulator project owns machine construction and leasing: every start is

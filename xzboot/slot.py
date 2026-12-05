@@ -127,21 +127,27 @@ def install(framework, build, slot, fit_package, snapshot, out):
 
 
 def restore(framework, build, slot, capture, snapshot, out, target):
-    """A kernel slot back to a captured stock copy, raw bytes exactly, including its correctable cells."""
+    """A kernel slot back to a captured copy, raw bytes exactly, including its correctable cells.
+    The capture must read cleanly and hold what a slot holds: the stock uImage (CRCs checked)
+    or a whole FIT."""
+    import zlib
     capture = Path(capture)
     after = capture.read_bytes()
-    require(len(after) == RAW_SLOT, "stock capture is not a whole kernel slot")
+    require(len(after) == RAW_SLOT, "capture is not a whole kernel slot")
     before, record = load_before(snapshot, slot)
     ecc, counts = decode(framework["nandpack"], after)
-    require(counts["uncorrectable-blocks"] == 0, "stock capture has uncorrectable pages")
+    require(counts["uncorrectable-blocks"] == 0, "slot capture has uncorrectable pages")
     header = ecc[:64]
-    require(header[:4] == b"\x27\x05\x19\x56", "stock capture does not start with a legacy uImage")
-    import zlib
-    length = struct.unpack_from(">I", header, 12)[0]
-    plain = header[:4] + b"\0\0\0\0" + header[8:]
-    require(zlib.crc32(plain) == struct.unpack_from(">I", header, 4)[0] and
-            zlib.crc32(ecc[64:64 + length]) == struct.unpack_from(">I", header, 24)[0], "stock uImage CRCs fail")
-    return write(out, build, slot, "restore", target, before, after, ecc, record,
-                 dict(stock=dict(capture=str(capture.resolve()), capture_sha256=digest(after), uimage_bytes=length,
-                                 uimage_name=header[32:64].rstrip(b"\0").decode(errors="replace"),
-                                 corrected_bits=counts["corrected-bits"])))
+    held = dict(capture=str(capture.resolve()), capture_sha256=digest(after), corrected_bits=counts["corrected-bits"])
+    if header[:4] == b"\x27\x05\x19\x56":
+        length = struct.unpack_from(">I", header, 12)[0]
+        plain = header[:4] + b"\0\0\0\0" + header[8:]
+        require(zlib.crc32(plain) == struct.unpack_from(">I", header, 4)[0] and
+                zlib.crc32(ecc[64:64 + length]) == struct.unpack_from(">I", header, 24)[0], "stock uImage CRCs fail")
+        held.update(uimage_bytes=length, uimage_name=header[32:64].rstrip(b"\0").decode(errors="replace"))
+    else:
+        require(header[:4] == b"\xd0\x0d\xfe\xed", "slot capture holds neither a stock uImage nor a FIT")
+        length = struct.unpack_from(">I", header, 4)[0]
+        require(0x1000 <= length <= FIT_LIMIT, "captured FIT's declared size does not fit the slot")
+        held.update(fit_bytes=length, fit_sha256=digest(ecc[:length]))
+    return write(out, build, slot, "restore", target, before, after, ecc, record, dict(stock=held))

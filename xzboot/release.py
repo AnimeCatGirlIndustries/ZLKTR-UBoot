@@ -2,7 +2,7 @@
 
 The release kernel's line (`ubi.mtd=ubi root=ubi0:system ... init=/sbin/supervisor`) has no
 rdinit and needs no initramfs; `xs package --loader` makes the kernel+fdt FIT, as for any spec.
-The chip is a laid-out emulator chip named beside the spec (UBI with a system root); the suite packs this
+The chip is the run file's release_chip, a laid-out emulator chip (UBI with a system root); the suite packs this
 build's loader into both copies and an identity record into env, then lets the loader boot by
 its own DHCP/TFTP of xdj/boot.itb, no typed commands. Passing proves `boot.ramdisk = optional`.
 """
@@ -11,29 +11,19 @@ import re
 import shutil
 import struct
 import time
-import tomllib
 import traceback
 import zlib
-from pathlib import Path
 
 from .contract import PAGE, ROOT, require, sha256, verify_build
 from .emulator import B_BOOT_FILE, EMU, RunDir, guest, load_framework, tftp_put, xzii_snapshot
 from .nand import BOOT_SIZE, RAW_PAGE, SLOTS, make_fixture, put_payload
 from .fit import load_spec, package, verify_package
+from .fit import package_dir as fit_package_dir
 from .published import BOOTM, ENV
 
 MOUNTED = b"VFS: Mounted root (ubifs filesystem) readonly"
 INIT = b"Run /sbin/supervisor as init process"
 IDENTITY = b"bootdelay=-1\0bootcmd=echo STOCK_PRIMARY\0baudrate=115200\0ethaddr=02:00:00:00:00:01\0\0"
-
-
-def load_chip(spec):
-    """The emulator chip named beside the spec (release-emulator.chip.toml), checked by hash."""
-    path = Path(spec).with_suffix(".chip.toml")
-    entry = tomllib.loads(path.read_text())["chip"]
-    chip = Path(entry["path"])
-    require(chip.is_file() and sha256(chip) == entry["sha256"], f"release chip missing or changed: {chip}")
-    return dict(path=str(chip), sha256=entry["sha256"], bytes=chip.stat().st_size, spec=str(path.relative_to(ROOT)))
 
 
 def chip(framework, args, info, fit, nand):
@@ -47,14 +37,14 @@ def chip(framework, args, info, fit, nand):
         boot = fixture.read_bytes()[:BOOT_SIZE // PAGE * RAW_PAGE]
     finally:
         scratch.close(True)
-    shutil.copyfile(args.chip["path"], nand)
+    shutil.copyfile(args.run.captures["release_chip"], nand)
     nand.chmod(0o644)
     with nand.open("r+b") as stream:
         stream.write(boot)
     env = IDENTITY.ljust(0x20000 - 4, b"\0")
     put_payload(framework["nandpack"], nand, ENV["offset"], ENV["size"], struct.pack("<I", zlib.crc32(env)) + env)
     return dict(boot_template_sha256=made["boot_template_sha256"], firmware_sha256=made["firmware_sha256"],
-                fcb_page_counts=made["fcb_page_counts"], chip_sha256=args.chip["sha256"])
+                fcb_page_counts=made["fcb_page_counts"], chip_sha256=args.run.record["release_chip"])
 
 
 def release_boot(framework, args, info, package, out, case):
@@ -130,8 +120,7 @@ def run(args):
         return suite_finish(args, out, report)
     try:
         info = verify_build(ROOT, args.build)
-        args.chip = load_chip(args.spec)
-        package_dir = ROOT / "build/packages" / Path(args.spec).stem
+        package_dir = fit_package_dir(args.build, args.spec)
         package(args.spec, args.build, package_dir)
         artifacts, inputs = load_spec(args.spec, args.build)
         words = inputs["bootargs"].split()
@@ -140,7 +129,7 @@ def run(args):
         fit, manifest = verify_package(package_dir, args.build, inputs)
         args.xzii = xzii_snapshot(args.xzii)
         framework = load_framework(args.xzii)
-        report.update(inputs=inputs, chip=args.chip, package_manifest_sha256=sha256(package_dir / "manifest.json"))
+        report.update(inputs=inputs, package_manifest_sha256=sha256(package_dir / "manifest.json"))
         report.update(source_record(args, framework))
         for name, path in (("build-manifest.json", args.build / "manifest.json"), ("package-manifest.json", package_dir / "manifest.json"),
                            ("qemu-build.json", EMU / "build/qemu/build.json")):

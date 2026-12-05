@@ -11,9 +11,9 @@ each section; this page says how the pieces fit.
 | Board port | [u-boot/board/pioneerdj/xdj_xz/](../u-boot/board/pioneerdj/xdj_xz/) | DDR set-up, board start, display, Ethernet hub, boot policy and the kernel-slot reader |
 | Board device tree | [u-boot/arch/arm/dts/imx6q-xdj-xz.dts](../u-boot/arch/arm/dts/imx6q-xdj-xz.dts) | Imported whole from the kernel project; U-Boot's differences are in `imx6q-xdj-xz-u-boot.dtsi` ([device-tree.md](device-tree.md)) |
 | `xzboot` | [xzboot/](../xzboot/) | Builds the loader, publishes its facts, makes NAND packages and runs the emulator suites ([toolchain.md](toolchain.md)) |
-| Specs | [specs/](../specs/) | Each image's inputs by path and SHA-256 |
+| Run file | [runs/default.toml](../runs/default.toml) | Every input of a test run: images by kernel and root store key, captures by SHA-256, the sibling projects |
 | Packager and writers | ZLKTR-Services (`xs`) | Makes the FIT from a spec; writes NAND on the unit from a package |
-| Kernels | ZLKTR-Linux | The kernels and device trees the specs name |
+| Kernels | ZLKTR-Linux | The kernels and device trees the run file names |
 | Emulator | ZLKTR-Emulation (`xz-emu`) | A QEMU machine of the XDJ-XZ that starts from the SoC's captured boot ROM |
 
 ## From power-on to Linux

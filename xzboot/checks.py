@@ -3,7 +3,6 @@ import json
 import re
 import subprocess
 import sys
-from pathlib import Path
 
 from . import source, tree
 from .contract import ROOT, require, sha256, verify_build

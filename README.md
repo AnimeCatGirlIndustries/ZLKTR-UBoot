@@ -30,7 +30,7 @@ what is proven only in the emulator.
 |---|---|
 | [u-boot/](u-boot/) | Pinned upstream U-Boot with the board port in `board/pioneerdj/xdj_xz/` |
 | [xzboot/](xzboot/) | The project command, `xzboot`: build, package, check and emulator tests |
-| [specs/](specs/) | The inputs of each image (kernel, device tree, root) by path and hash |
+| [runs/](runs/) | The run file: every input of a test run (images by store key, captures by hash, sibling projects) |
 | [tests/](tests/) | Host tests for the image, memory, DDR, display and package rules |
 | [reference/](reference/) | Evidence and provenance: `validation.json` holds the current test results |
 | [docs/](docs/) | Design and procedure documents |
@@ -58,7 +58,7 @@ tests expect beside this one.
 uv run xzboot bootstrap   # pinned GNU make, if the system's is too old
 uv run xzboot build       # the loader, in build/xdj-xz, with manifest.json and contract.json
 uv run xzboot check       # host tests, source provenance, image rules, document links
-uv run xzboot test --spec specs/recovery-emulator.toml   # one emulator suite
+uv run xzboot test --image recovery   # one emulator suite, inputs from runs/default.toml
 ```
 
 The emulator suites need the emulator project with a QEMU build, a captured boot ROM

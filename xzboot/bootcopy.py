@@ -138,11 +138,15 @@ def require_other_copy(codec, before_physical, copy):
     return dict(copy=other, pages=pages, corrected_bits=counts["corrected-bits"], banner=b"U-Boot 2026" in data)
 
 
+# The recovery image's spec per target, set from the run file (cli): the writers run from it.
+RECOVERY = {}
+
+
 def tools(target):
     """The writer and named-restart tools a loader package binds: their sha256 by command from the
     manifest of the recovery root that target's recovery spec boots (they run from it)."""
     import tomllib
-    spec = tomllib.loads((ROOT / f"specs/recovery-{target}.toml").read_text())
+    spec = tomllib.loads(Path(RECOVERY[target]).read_text())
     initrd = Path(spec["inputs"]["initrd"]["path"])
     manifest = json.loads((initrd.parent / "manifest.json").read_text())
     require(manifest.get("kind") == "recovery" and manifest["sha256"] == spec["inputs"]["initrd"]["sha256"] == sha256(initrd),

@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from .contract import ROOT
+from .runfile import DEFAULT, Run
 
 
 def parser():
@@ -31,7 +32,6 @@ def parser():
     what.add_argument("--fit-package", type=Path, help="a FIT package directory (manifest.json, boot.itb)")
     what.add_argument("--restore", type=Path, help="a whole-slot raw capture to put back")
     slot.add_argument("--target", choices=("hardware", "emulator"), help="required with --restore")
-    slot.add_argument("--xzii", type=Path, default=ROOT.parent / "xzii")
     bootfit = commands.add_parser("boot-fit", help="boot a packaged FIT in the emulator by the unit's route and record it",
                                   description="ROM reset, modern U-Boot as primary (the unit's layout), its own DHCP/TFTP of "
                                   "xdj/boot.itb, no typed commands. Writes build/test/fit-<stamp>/result.json with the loader's "
@@ -40,8 +40,6 @@ def parser():
     bootfit.add_argument("--fit", type=Path, required=True, help="an emulator-target FIT (boot.itb)")
     bootfit.add_argument("--stick", action="store_true", help="plug a copy of the shared exFAT stick in at 1-1.1 after the kernel starts")
     bootfit.add_argument("--watch", type=int, default=90, help="seconds to watch after the kernel starts (default 90)")
-    bootfit.add_argument("--xzii", type=Path, default=ROOT / ".tmp/xzii-181cd7b1b8d3", help="emulator framework snapshot")
-    bootfit.add_argument("--rom", type=Path, default=ROOT.parent / "xzii/unit/bench/unit-registers-04/bootrom.bin")
     bootfit.add_argument("--lease-wait", type=int, default=600)
     bootfit.add_argument("--stage", action="append", default=[], type=Path, metavar="FILE",
                          help="copy FILE to the guest's /tmp over SSH and check its sha256 there (repeat)")
@@ -69,22 +67,23 @@ def parser():
     boot.add_argument("--out", type=Path, required=True)
     boot.add_argument("--target", choices=("hardware", "emulator"), required=True)
     boot.add_argument("--restore", type=Path, help="a whole boot-partition raw capture whose copy to put back; default installs this build")
-    boot.add_argument("--xzii", type=Path, default=ROOT.parent / "xzii")
     k = commands.add_parser("package", help="create a reproducible FIT from a TOML specification")
-    k.add_argument("--out", type=Path, help="output directory; default build/packages/<spec stem>")
+    k.add_argument("--out", type=Path, help="output directory; default build/packages/<build id>/<spec stem>")
     t = commands.add_parser("test", help="package inputs and test from captured ROM through NAND/TFTP")
     from .rehearse import CASES
     t.add_argument("--case", dest="only", choices=CASES, action="append", help="repeat to select cases; default all")
-    t.add_argument("--xzii", type=Path, default=ROOT.parent / "xzii", help="shared emulator framework checkout")
-    t.add_argument("--rom", type=Path, help="96 KiB SoC ROM capture; default xzii unit/bench/unit-registers-04/bootrom.bin")
-    t.add_argument("--boot-raw", type=Path, help="physical-page boot capture; default xzii unit/bench/nand-raw-01/mtd0.raw")
     t.add_argument("--out", type=Path, help="new results directory; default build/test/<timestamp>")
     t.add_argument("--seconds", type=int, default=90, help="per boot deadline (5..300 seconds)")
     t.add_argument("--lease-wait", type=int, default=30, help="seconds to wait for the shared emulator (0..600)")
-    for sub in (b, c, k, t, boot, image, bootfit, pub, slot):
+    for sub in (b, c, image, pub):
         sub.add_argument("--build", type=Path, default=ROOT / "build/xdj-xz", help="U-Boot build directory")
+    # Commands that use captures, sibling projects or images take them from a run file.
+    for sub in (k, t, boot, bootfit, slot):
+        sub.add_argument("--run", type=Path, default=DEFAULT, help="the run file naming every input (default runs/default.toml)")
+        sub.add_argument("--build", type=Path, help="U-Boot build directory; default the run file's")
     for sub in (k, t):
-        sub.add_argument("--spec", type=Path, default=ROOT / "specs/emulator.toml", help="input/target/bootargs specification")
+        sub.add_argument("--image", default="diagnostic", help="the run file's image to package or test (default diagnostic)")
+        sub.add_argument("--spec", type=Path, help="a spec file instead of a run-file image")
     return p
 
 
@@ -94,6 +93,17 @@ def main(argv=None):
         if isinstance(value, Path):
             setattr(args, name, value.resolve())
     try:
+        if hasattr(args, "run"):
+            # Before any module that starts the emulator or services is imported.
+            args.run = Run(args.run)
+            args.run.environment()
+            args.build = args.build or args.run.build
+            args.xzii = args.run.tools["framework"]
+            if hasattr(args, "image"):
+                args.spec = args.spec or args.run.image(args.image)
+            from . import bootcopy
+            bootcopy.RECOVERY.update({target: args.run.image(name) for target, name in
+                                      (("emulator", "recovery"), ("hardware", "recovery-hardware")) if name in args.run.images})
         if args.command == "bootstrap":
             from .build import bootstrap
             bootstrap()
@@ -111,7 +121,7 @@ def main(argv=None):
             check(args.build)
         elif args.command == "boot-fit":
             from .bootfit import boot_fit
-            path, result = boot_fit(args.fit, args.xzii, args.build, args.rom, stick=args.stick, watch=args.watch, lease_wait=args.lease_wait, breakpoint=args.breakpoint, stage=args.stage, then=args.then, marker=args.marker, fec=args.fec, fec_entries=args.fec_entries, burst=args.burst, link_after=args.link_after, burst_on=args.burst_on)
+            path, result = boot_fit(args.fit, args.run, args.build, stick=args.stick, watch=args.watch, lease_wait=args.lease_wait, breakpoint=args.breakpoint, stage=args.stage, then=args.then, marker=args.marker, fec=args.fec, fec_entries=args.fec_entries, burst=args.burst, link_after=args.link_after, burst_on=args.burst_on)
             inside = result.get("inside", {})
             print(f"BOOT-FIT {result['status']}: {path}; fetched={result.get('loader', {}).get('fetched')} "
                   f"ssh={'yes' if inside.get('rc') == 0 else 'no'} resets={result.get('resets_during_watch')} "
@@ -146,8 +156,8 @@ def main(argv=None):
             from .release import run
             return run(args)
         else:
-            from .fit import package
-            directory = ROOT / "build/packages" / args.spec.stem
+            from .fit import package, package_dir
+            directory = package_dir(args.build, args.spec)
             package(args.spec, args.build, args.out if args.command == "package" and args.out else directory)
             if args.command == "test":
                 from .rehearse import run

@@ -4,14 +4,13 @@ import hashlib
 import json
 import re
 import shutil
-import subprocess
 import tempfile
 import time
 import traceback
 import zlib
 
 from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
-from .emulator import (COUNTERS, EMU, PROMPT, SHELL_PROMPTS, RunDir, display_registers, display_tree, emulator_build, free_port, xzii_commit, xzii_snapshot,
+from .emulator import (COUNTERS, EMU, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, xzii_commit, xzii_snapshot,
                        guest, hub_state, load_framework, tftp_put)
 from .fit import XS, load_spec, load_regions, verify_package
 from .published import BOOTM
@@ -22,11 +21,14 @@ DIAGNOSTIC_CASES = ("slot-a", "slot-b", "slot-bad-block", "slot-ecc-correctable"
          "slot-hash-invalid", "fit-components", "slot-fallback", "environment", "loader-header-fallback",
          "fcb-fallback", "fcb-missing", "fcb-redirect", "loader-headers-missing", "loader-body-fault",
          "tftp-cycle", "tftp-missing", "tftp-corrupt", "secondary-cycle", "hub-no-link")
-UTILITY_CASES = ("utility-tftp", "utility-recovery")
-DISPLAY_CASES = ("utility-display",)  # a utility package whose tree keeps the display path on
+# The utility image through the loader: fetched, verified, started, its init run. What the
+# image then does (the deck, the display takeover, loading recovery) is its own projects' test.
+UTILITY_CASES = ("utility-tftp",)
+INIT_STARTED = b" as init process"  # the kernel's "Run /init as init process"
 RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-tftp-missing", "auto-fit-corrupt", "auto-linux-hang",
                   "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize", "auto-tftp-first",
                   "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "primary-stop",
+                  "loader-states", "loader-a-states", "rollout",
                   "loader-install", "loader-faults", "kernel-install", "kernel-install-a", "kernel-faults",
                   "loader-a-install", "loader-a-faults")
 RELEASE_CASES = ("release-tftp", "release-slot-a")  # xzboot/release.py
@@ -34,7 +36,7 @@ RELEASE_CASES = ("release-tftp", "release-slot-a")  # xzboot/release.py
 # and the stop after every source fails.
 ORDER_CASES = ("auto-dhcp-missing", "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize",
                "auto-tftp-first", "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "primary-stop")
-CASES = DIAGNOSTIC_CASES + UTILITY_CASES + DISPLAY_CASES + RECOVERY_CASES + RELEASE_CASES
+CASES = DIAGNOSTIC_CASES + UTILITY_CASES + RECOVERY_CASES + RELEASE_CASES
 RAMOOPS_END = 0x4d100000  # xzii recovery pstore: 0x4d000000, 1 MiB
 
 STOCK_PROMPT = b"U-Boot(NAND) > "
@@ -198,7 +200,7 @@ def boot_linux(console, package, seconds, fallback=False, utility=False, recover
         command = (f"if nand read {FIT:x} 500000 {size:x}; then {command}; fi; echo XZ_SLOT_FALLBACK_B; "
                    f"if nand read {FIT:x} f00000 {size:x}; then {command}; fi")
     start = len(console.data); console.send(command)
-    linux = console.until((b"Not backgrounding", PROMPT) if recovery else (b"deck: ready", PROMPT) if utility else SHELL_PROMPTS + (PROMPT,), seconds, start)
+    linux = console.until((b"Not backgrounding", PROMPT) if recovery else (INIT_STARTED, PROMPT) if utility else SHELL_PROMPTS + (PROMPT,), seconds, start)
     expected_version = ("Linux version " + package[1]["inputs"]["kernel_release"] + " ").encode()
     require(b"Starting kernel" in linux and expected_version in linux, "expected Linux banner missing")
     require(b"smp: Brought up 1 node, 4 CPUs" in linux, "four CPUs did not start")
@@ -219,7 +221,7 @@ def boot_linux(console, package, seconds, fallback=False, utility=False, recover
     if fallback:
         require(b"Bad Data Hash" in linux and re.search(rb"[\r\n]XZ_SLOT_FALLBACK_B\r?\n", linux), "A was not rejected before B")
     if utility:
-        require(b"deck: ready" in linux, "normal utility startup did not reach readiness")
+        require(INIT_STARTED in linux and b"Kernel panic" not in linux, "the utility image's kernel did not reach its init")
     elif not recovery:
         start = len(console.data); console.send("echo XZ_BOOT_OK")
         reply = console.until(SHELL_PROMPTS, 15, start)
@@ -241,10 +243,14 @@ def transfer(console, filename, seconds):
     return console.command(f"tftpboot {FIT:x} {filename}", seconds)
 
 
-def readback(qmp, nand, baseline):
+def readback(qmp, nand, baseline, attaches_ubi=False):
+    """The flash is byte-for-byte what it was. A loader never programs or erases. A kernel whose
+    line says ubi.mtd= lays out a chip that has no UBI yet: the write guard refuses those, and
+    they are counted, not failed (`attaches_ubi`)."""
     qmp.cmd("stop")
     counts = {n: qmp.cmd("qom-get", path="/machine/gpmi", property=n) for n in COUNTERS}
-    require(counts["bch-stat-pages-encoded"] == counts["fault-fired-fail"] == 0, "guest attempted NAND program/erase")
+    require(counts["bch-stat-pages-encoded"] == 0, "guest programmed NAND")
+    require(attaches_ubi or counts["fault-fired-fail"] == 0, "guest attempted NAND program/erase")
     filecmp.clear_cache()
     require(filecmp.cmp(nand, baseline, shallow=False), "raw NAND data/OOB changed")
     return dict(counters=counts, nand_sha256=sha256(nand), raw_byte_compare=True)
@@ -317,9 +323,6 @@ def hub_no_link(framework, args, info, package, out, case):
 
 
 def run_case(framework, args, info, package, out, case):
-    if case in DISPLAY_CASES:
-        from .handover import run_case as display_case
-        return display_case(framework, args, info, package, out, case)
     if case == 'hub-no-link':
         return hub_no_link(framework, args, info, package, out, case)
     if case == 'primary-stop':
@@ -328,6 +331,12 @@ def run_case(framework, args, info, package, out, case):
     if case.startswith('auto-'):
         from .installation import network_failure
         return network_failure(framework, args, info, package, out, case)
+    if case == 'rollout':
+        from .rollout import rollout
+        return rollout(framework, args, info, package, out)
+    if case in ('loader-states', 'loader-a-states'):
+        from .installation import copy_states
+        return copy_states(framework, args, info, package, out, case)
     if case == 'loader-faults':
         from .installation import fault_campaign
         return fault_campaign(framework, args, info, package, out)
@@ -404,12 +413,6 @@ def run_case(framework, args, info, package, out, case):
                         else:
                             result["boot_command"] = boot_linux(console, package, args.seconds, utility=utility, recovery=recovery,
                                                                  lit=result["display"]["lit"])
-                            if utility:
-                                from .utility import verify
-                                result["utility"] = verify(framework, void.parent, directory / "boot-1", port, package, args.seconds, console, qmp)
-                                if case == "utility-recovery":
-                                    from .recovery import handoff
-                                    result["recovery_handoff"] = handoff(framework, args, void.parent, directory / "boot-1", port, console, qmp)
                             if recovery:
                                 from .recovery import verify
                                 result["recovery"] = verify(framework, void.parent, directory / "boot-1", port, package, args.seconds, console)
@@ -439,7 +442,10 @@ def run_case(framework, args, info, package, out, case):
                     result["display"]["ipu_after_linux"] = ipu_model(qmp)  # Linux owns it now; recorded
                 else:
                     require(not display_registers(qmp)["gpio5_dr"] & (1 << 19), "backlight enabled at handoff")
-            result["cold_boots"].append(readback(qmp, nand, baseline))
+            ubi = "ubi.mtd=" in package[1]["bootargs"] and result.get("boot_command") is not None
+            result["cold_boots"].append(readback(qmp, nand, baseline, attaches_ubi=ubi))
+            if ubi:
+                result["nand_writes_refused"] = result["cold_boots"][-1]["counters"]["fault-fired-fail"]
             if secondary:
                 qmp.cmd("cont")
                 start = len(console.data)
@@ -483,19 +489,21 @@ def run_case(framework, args, info, package, out, case):
 
 def suite_setup(args, suite):
     """The results directory and report every suite starts with; captures checked."""
-    captures = ROOT.parent / "xzii/unit/bench"
-    args.rom = (args.rom or captures / "unit-registers-04/bootrom.bin").resolve()
-    args.boot_raw = (args.boot_raw or captures / "nand-raw-01/mtd0.raw").resolve()
+    args.rom, args.boot_raw = args.run.captures["rom"], args.run.captures["boot_template"]
     require(5 <= args.seconds <= 300 and 0 <= args.lease_wait <= 600, "invalid timeout bounds")
     out = args.out or ROOT / "build/test" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=False)
-    report = dict(status="failed", suite=suite, profile="captured ROM -> NAND U-Boot -> FIT", cases=[],
+    report = dict(status="failed", suite=suite, run=args.run.report(), profile="captured ROM -> NAND U-Boot -> FIT", cases=[],
                   host_preloads="SoC ROM only", normal_init_tested=False, display_scanout_tested=False,
                   hardware_qualified=False, production_boot_policy=False, automatic_loader_body_fallback=False)
-    for p in (args.rom, args.boot_raw):
-        if not p.is_file():
-            report.update(status="blocked", error=f"missing private capture: {p}; supply --rom/--boot-raw")
-            return out, report, False
+    try:
+        args.run.check()
+    except BlockingIOError as exc:
+        report.update(status="blocked", error=str(exc))
+        return out, report, False
+    except ValueError as exc:
+        report["error"] = str(exc)
+        return out, report, False
     if args.rom.stat().st_size != 0x18000:
         report["error"] = "expected 96 KiB ROM capture"
         return out, report, False
@@ -522,6 +530,22 @@ def source_record(args, framework):
                                  sorted((services / 'tests/emulator').glob('*.py'))})
 
 
+def prune(out, report):
+    """A passed case keeps its logs and records, not its bulk: flash captures, package images
+    and network captures are reproducible from the inputs the report names. A failed case
+    keeps everything."""
+    for case in report["cases"]:
+        if case.get("status") == "passed":
+            for path in (out / case["case"]).rglob("*"):
+                if path.is_file() and path.suffix in (".raw", ".pcap", ".bin", ".img", ".itb") and path.stat().st_size > 1 << 20:
+                    path.unlink()
+    for trial in out.glob("*-*/result.json"):
+        if json.loads(trial.read_text()).get("status") == "passed":
+            for path in trial.parent.rglob("*"):
+                if path.is_file() and path.suffix in (".raw", ".pcap", ".bin", ".img", ".itb") and path.stat().st_size > 1 << 20:
+                    path.unlink()
+
+
 def suite_finish(args, out, report):
     """End checks (no input moved during the suite), result.json, and on a full pass the
     suite's entry in reference/validation.json."""
@@ -542,6 +566,7 @@ def suite_finish(args, out, report):
         print(report["error"], flush=True)
     finally:
         (out / "result.json").write_text(json.dumps(report, indent=2) + "\n")
+        prune(out, report)
         print(f"evidence: {out}", flush=True)
     if report["status"] == "passed" and not args.only:
         evidence = out / "result.json"
@@ -569,11 +594,7 @@ def run(args):
                 "suite requires an emulator spec with explicit diagnostic shell or utility init")
         recovery = inputs["profile"] == "recovery"
         utility = inputs["profile"] == "utility"
-        display = utility and display_tree(inputs["artifacts"]["dtb"]["path"])
-        # Every utility emulator tree now keeps the display path on (the machine has no
-        # virtio display): its suite is the utility cases and the display handover.
-        require(not utility or display, "utility suite needs a tree with the display path on (IPU1 enabled)")
-        cases = RECOVERY_CASES if recovery else UTILITY_CASES + DISPLAY_CASES if utility else DIAGNOSTIC_CASES
+        cases = RECOVERY_CASES if recovery else UTILITY_CASES if utility else DIAGNOSTIC_CASES
         report["suite"] = "recovery" if recovery else "utility" if utility else "diagnostic"
         if info["manifest"]["slot_order"] != "ba":
             # A build with another slot order is qualified on the cases that order changes.

@@ -18,7 +18,7 @@ from .nand import BOOT_SIZE, RAW_PAGE, physical
 
 from .contract import ROOT, require, sha256
 from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, RunDir, free_port, guest, tftp_put
-from .fit import XS, load_spec, verify_package
+from .fit import XS, ensure
 from .nand import put_payload
 
 
@@ -73,7 +73,6 @@ def wait_ssh(framework, run, port, seconds):
     raise TimeoutError(f'recovery SSH unavailable; banner probe: {ssh_banner(port)}')
 
 
-UNIT_BOOT = ROOT / 'unit/research/20261122-switchover-capture-1'  # boot.raw: stock A + loader B 6466dfd8, as on the unit before 2026-11-22
 
 
 def to_recovery(framework, args, console, run, port, tftp, recovery, start=0):
@@ -110,7 +109,7 @@ def unit_fixture(framework, args, info, nand):
     from . import bootcopy
     with tempfile.TemporaryDirectory(dir=ROOT / '.tmp') as tmp:
         package = Path(tmp) / 'copy1'
-        bootcopy.install(framework, args.build, 1, UNIT_BOOT, package, 'emulator')
+        bootcopy.install(framework, args.build, 1, args.run.captures['unit_boot'], package, 'emulator')
         boot = physical((package / 'boot-after.raw').read_bytes())
     require(len(boot) == BOOT_SIZE // PAGE * RAW_PAGE, 'unit boot capture length differs')
     with nand.open('wb') as stream:
@@ -124,7 +123,6 @@ def unit_fixture(framework, args, info, nand):
 
 
 def run_case(framework, args, info, recovery, out, case, fault=None):
-    from .utility import verify as verify_utility
     directory = out / case
     directory.mkdir()
     run = RunDir()
@@ -137,8 +135,6 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
         port = free_port()
         tftp = run.path / 'tftp'
         (tftp / 'xdj').mkdir(parents=True)
-        _, utility_inputs = load_spec(ROOT / 'specs/utility-emulator.toml', args.build)
-        utility = verify_package(ROOT / 'build/packages/utility-emulator', args.build, utility_inputs)
         with guest(framework, args, nand, directory / 'boot-1', tftp, port) as (console, qmp, void):
             to_recovery(framework, args, console, void.parent, port, tftp, recovery)
             # After a cut, modern A must find no FIT and stop, not boot recovery again unseen.
@@ -193,25 +189,19 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                 result['installed_nand_sha256'] = sha256(nand)
                 qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value='clear;fail program 0-131071 times=always;fail erase 0-131071 times=always')
                 qmp.cmd('cont')
-                tftp_put(tftp, B_BOOT_FILE, utility[0])
+                tftp_put(tftp, B_BOOT_FILE, recovery[0])
                 start = len(console.data)
                 result['restart_secondary'] = delivery(port, 'restart', update, directory / 'restart-secondary.json')
-                console.until(b'deck: ready', args.seconds, start)
+                console.until(b'Not backgrounding', args.seconds, start)
                 boot = console.data[start:].decode(errors='replace')
                 require('U-Boot 2026.10-xdj-xz-dev' in boot and 'DHCP client bound' in boot and boot.count('sha256+ OK') == 3, 'unattended B/DHCP/FIT path failed')
                 require(f"Filename '{B_BOOT_FILE}'" in boot, 'B did not request its own boot file')
-                result['utility'] = verify_utility(framework, void.parent, directory / 'boot-1', port, utility, args.seconds, console, qmp)
                 machine = wait_ssh(framework, void.parent, port, args.seconds)
                 rc, line = machine.ssh('cat /proc/cmdline')
                 require(rc == 0 and 'xzii.source=tftp' in line.split(), 'automatic delivery source absent')
-                result_path = directory / 'return-recovery.json'
-                handoff = subprocess.run([str(XS.parent / 'python'), str(XS.parents[2] / 'tests/emulator/load.py'), '--port', str(port), '--out', str(result_path),
-                                          '--stop-deck', str(recovery[0])], cwd=XS.parents[2], capture_output=True, text=True, timeout=args.seconds + 120)
-                (directory / 'return-recovery.log').write_text(handoff.stdout + handoff.stderr)
-                require(handoff.returncode == 0, 'utility return to recovery failed')
                 start = len(console.data)
                 result['restart_primary'] = delivery(port, 'restart', update, directory / 'restart-primary.json', mode='normal')
-                console.until(b'deck: ready', args.seconds, start)
+                console.until(b'Not backgrounding', args.seconds, start)
                 boot = console.data[start:].decode(errors='replace')
                 require(boot.count('U-Boot 2026.10-xdj-xz-dev') == 1 and 'failure stops at the console' in boot and boot.count('sha256+ OK') == 3,
                         'the primary restart did not enter modern A and boot the TFTP FIT')
@@ -260,8 +250,17 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
     return result
 
 
+
+def representative(tests, firmware_from=0):
+    """One power cut the writer resumes from and one refused write: the writer's own stop and
+    resume, end to end. Which flash states a cut can leave is states.py's job (every state, on
+    the host), and the writer's full fault matrix is the services project's own test."""
+    cut = next(t for t in tests if t['kind'] == 'cut' and t['operation'] == 'program' and t.get('resume') and t['offset'] >= firmware_from)
+    fail = next(t for t in tests if t['kind'] == 'fail' and t['operation'] == 'erase')
+    return [cut, fail]
+
 def fault_campaign(framework, args, info, recovery, out):
-    """Every changed block: torn erase/program; program-end and explicit I/O failures."""
+    """The writer under one power cut (resumed) and one refused write, on loader copy 2."""
     prerequisite = out / 'loader-install/result.json'
     if prerequisite.is_file():
         normal = json.loads(prerequisite.read_text())
@@ -282,6 +281,7 @@ def fault_campaign(framework, args, info, recovery, out):
     for step in (plans[0], plans[-1]):
         for operation in ('erase', 'program'):
             tests.append(dict(kind='fail', operation=operation, offset=step['offset'], rule=f"fail {operation} {step['offset'] // PAGE} keep=64"))
+    tests = representative(tests)
     result = dict(case='loader-faults', status='failed', trials=[])
     for fault in tests:
         name = f"loader-{fault['kind']}-{fault['operation']}-{fault['offset']:06x}"
@@ -320,9 +320,7 @@ def hang_package(args, package, directory):
     """Named fault input: the recovery kernel and root with the kernel project's
     recovery diagnostic tree, whose own line runs an idle console shell as init.
     Nothing services the watchdog."""
-    from .fit import package as build_package
-    result = build_package(ROOT / 'specs/recovery-hang-emulator.toml', args.build, directory / 'auto-linux-hang')
-    return directory / 'auto-linux-hang' / result['image']['file']
+    return ensure(args.run.image('recovery-hang'), args.build)[0]
 
 
 # What each slot case stores in kernel_b and kernel_a ('fit', 'corrupt', 'oversize'),
@@ -486,7 +484,6 @@ def network_failure(framework, args, info, package, out, case):
 
 
 SLOT_RUNNER = 'tests/emulator/slot.py'
-STOCK_SLOTS = ROOT / 'unit/research/20261119-loader-nand-before'  # mtd3.raw, mtd4.raw: mainline raw captures
 
 
 def slot_delivery(port, operation, path, out, timeout=600, check=True, cut_console=None):
@@ -536,9 +533,10 @@ def slot_fixture(framework, args, info, package, nand):
     from .nand import SLOTS, make_fixture
     make_fixture(framework, nand, args.boot_raw, args.build, info, package, 'secondary-cycle')
     with nand.open('r+b') as stream:
-        for name, slot in (('mtd3.raw', 'a'), ('mtd4.raw', 'b')):
+        for slot in ('a', 'b'):
             start, size = SLOTS[slot]
-            data = physical((STOCK_SLOTS / name).read_bytes())
+            name = f'stock_kernel_{slot}'
+            data = physical(args.run.captures[name].read_bytes())
             require(len(data) == size // PAGE * RAW_PAGE, f'{name} is not a whole slot')
             stream.seek(start // PAGE * RAW_PAGE)
             stream.write(data)
@@ -573,7 +571,7 @@ def slot_case(framework, args, info, recovery, out, case, fault=None):
             loader_manifest = bootcopy.install(framework, args.build, 2, snapshot, loader, 'emulator')
             require(not loader_manifest['steps'], 'fixture B is not the installed build')
             package = directory / 'install'
-            manifest = slot.install(framework, args.build, which, ROOT / 'build/packages/recovery-emulator', snapshot, package)
+            manifest = slot.install(framework, args.build, which, args.package, snapshot, package)
             result['install_actions'] = manifest['actions']
             result['fit_bytes'] = manifest['fit']['bytes']
             guard = guard_rows(manifest['actions'], start)
@@ -609,7 +607,7 @@ def slot_case(framework, args, info, recovery, out, case, fault=None):
                 result['restart_secondary'] = delivery(port, 'restart', loader, directory / 'restart-secondary.json')
                 console.until(b'Not backgrounding', args.seconds, at)
                 text = console.data[at:].decode(errors='replace')
-                size = (ROOT / 'build/packages/recovery-emulator/boot.itb').stat().st_size
+                size = (args.package / 'boot.itb').stat().st_size
                 # The other slot holds the stock uImage: no FIT there.
                 expected = [f'Slot {which.upper()}: FIT of {size} bytes read from kernel_{which}']
                 if which == 'a':
@@ -623,7 +621,7 @@ def slot_case(framework, args, info, recovery, out, case, fault=None):
                 snapshot2 = directory / 'snapshot-installed'
                 delivery(port, 'capture', snapshot2, directory / 'capture-installed.json')
                 restore = directory / 'restore'
-                slot.restore(framework, args.build, which, STOCK_SLOTS / ('mtd3.raw' if which == 'a' else 'mtd4.raw'), snapshot2, restore, 'emulator')
+                slot.restore(framework, args.build, which, args.run.captures[f'stock_kernel_{which}'], snapshot2, restore, 'emulator')
                 r = json.loads((restore / 'manifest.json').read_text())
                 qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard_rows(r['actions'], start))
                 result['restore'] = slot_delivery(port, 'restore', restore, directory / 'restore.json')
@@ -686,6 +684,7 @@ def slot_faults(framework, args, info, recovery, out):
         row = (start + step['offset']) // PAGE
         for operation in ('erase', 'program'):
             tests.append(dict(kind='fail', operation=operation, offset=step['offset'], rule=f'fail {operation} {row} keep=64'))
+    tests = representative(tests)
     result = dict(case='kernel-faults', status='failed', trials=[])
     for fault in tests:
         trial = trial_once_more(slot_case, framework, args, info, recovery, out, f"kernel-{fault['kind']}-{fault['operation']}-{fault['offset']:06x}", fault)
@@ -898,8 +897,7 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
 
 
 def copy_faults(framework, args, info, recovery, out):
-    """Every step of the loader-A package: cut erase and program (and the last programmed page of
-    firmware blocks), explicit failures at the header steps; resume after program cuts."""
+    """The writer under one power cut in copy 1's firmware (resumed) and one refused write."""
     prerequisite = out / 'loader-a-install/result.json'
     normal = json.loads(prerequisite.read_text()) if prerequisite.is_file() else copy_case(framework, args, info, recovery, out, 'loader-a-install')
     require(normal['status'] == 'passed', 'normal loader A installation must pass before its faults')
@@ -939,6 +937,7 @@ def copy_faults(framework, args, info, recovery, out):
             _, programs = earlier(index, pages[0])
             tests.append(dict(kind='fail', operation='program', step=index, offset=step['offset'],
                               rule=f'fail program {pages[0]} skip={programs} keep=64'))
+    tests = representative(tests, firmware_from=0x100000)
     result = dict(case='loader-a-faults', status='failed', trials=[])
     for fault in tests:
         name = f"loader-a-{fault['kind']}-{fault['operation']}-{fault['step']:02d}-{fault['offset']:06x}"
@@ -950,3 +949,88 @@ def copy_faults(framework, args, info, recovery, out):
         result['status'] = 'passed'
     return result
 
+
+
+# Interrupted loader writes: every state on the host (states.py), one boot per kind of state.
+
+def host_snapshot(nand, directory):
+    """What `xs bootloader capture` reads from a chip, taken from the chip file itself."""
+    from .nand import driver_view
+    from .published import ENV
+    from .slot import digest
+    raw = nand.read_bytes()
+    boot = driver_view(raw[:BOOT_SIZE // PAGE * RAW_PAGE])
+    at = ENV['offset'] // PAGE * RAW_PAGE
+    env = driver_view(raw[at:at + ENV['size'] // PAGE * RAW_PAGE])
+    directory.mkdir(parents=True)
+    (directory / 'boot.raw').write_bytes(boot)
+    (directory / 'env.raw').write_bytes(env)
+    (directory / 'capture.json').write_text(json.dumps(dict(
+        layout='mainline GPMI raw data then OOB per page', repeated_reads_equal=True,
+        boot_sha256=digest(boot), env_sha256=digest(env)), indent=2) + '\n')
+    return directory
+
+
+STATE_CASES = {'loader-states': 2, 'loader-a-states': 1}
+
+
+def copy_states(framework, args, info, package, out, case):
+    """Every state a cut can leave while writing one loader copy starts a complete loader.
+    loader-a-states: this build into copy 1 over stock A (modern B in copy 2). loader-states:
+    this build into copy 2 over the previous loader B (this build in copy 1)."""
+    from . import bootcopy, states
+    from .bootcopy import fcb_counts
+    from .nand import COPY_PAGES
+    copy = STATE_CASES[case]
+    directory = out / case
+    directory.mkdir()
+    run = RunDir()
+    nand = run.path / 'nand.img'
+    result = dict(case=case, status='failed', copy=copy)
+    try:
+        if copy == 1:
+            slot_fixture(framework, args, info, package, nand)
+            names = {1: 'stock', 2: 'modern'}
+        else:
+            unit_fixture(framework, args, info, nand)
+            names = {1: 'modern', 2: 'modern'}
+        size = BOOT_SIZE // PAGE * RAW_PAGE
+        before = nand.read_bytes()[:size]
+        snapshot = host_snapshot(nand, directory / 'snapshot')
+        manifest = bootcopy.install(framework, args.build, copy, snapshot, directory / 'install', 'emulator')
+        steps, sources = manifest['steps'], package_sources(directory / 'install')
+        require(steps, 'the fixture already holds this build: nothing to write')
+        # The loaders a state may start: each copy as it was, and the copy as written.
+        model = states.Model(framework['nandpack'], {})
+        known = {}
+        for image, which in ((before, 'before'), (sources['after'], 'after')):
+            for number, pages in zip((1, 2), fcb_counts(image)):
+                header, body = model.firmware(image, COPY_PAGES[number - 1], pages)
+                require(header and body, f'copy {number} {which} the write is not a readable loader')
+                known[body] = names[number] if which == 'before' or number != copy else 'modern'
+        classes, failures, total = states.check(framework['nandpack'], before, steps, sources, known)
+        result.update(steps=len(steps), states=total,
+                      classes=[{k: v for k, v in c.items() if k != 'image'} for c in classes], failures=failures[:20])
+        if failures:
+            raise ValueError(f"{len(failures)} of {total} interrupted states start no loader: first {failures[0]['state']} ({failures[0]['kind']})")
+        # The model against the captured ROM: boot one state of each kind, NAND locked.
+        tftp = run.path / 'tftp'
+        (tftp / 'xdj').mkdir(parents=True)  # DHCP answers; no file, so a modern loader stops at its console
+        original = nand.read_bytes()
+        for number, entry in enumerate(classes):
+            nand.write_bytes(entry['image'] + original[size:])
+            with guest(framework, args, nand, directory / f'boot-{number + 1}', tftp) as (console, qmp, void):
+                qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=LOCKED)
+                reached = any_loader(console, void, args.seconds + 90)
+            require(reached == entry['starts'], f"state {entry['example']} ({entry['kind']}): the ROM started {reached}, the model says {entry['starts']}")
+            result['classes'][number]['booted'] = reached
+        result['status'] = 'passed'
+    except Exception as exc:
+        result['error'] = f'{type(exc).__name__}: {exc}'
+        result['traceback'] = traceback.format_exc()
+    finally:
+        run.close(True)
+        (directory / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+        print(f"{result['status'].upper()}: {case}" + (f": {result['error']}" if 'error' in result else
+              f": {result.get('states')} states, {len(result.get('classes', []))} kinds booted"), flush=True)
+    return result

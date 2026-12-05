@@ -153,7 +153,7 @@ handling and rejection of corrupted FITs, and exercises an explicit RAM-only
 A-to-B script. A production slot reader and persistent boot policy are still
 separate work; [kernel-slot-b.md](kernel-slot-b.md) plans it.
 
-The utility hardware FIT is described by [its input spec](../specs/utility-hardware.toml).
+The utility hardware FIT is the run file's `utility-hardware` image ([runs/default.toml](../runs/default.toml)).
 Consult its manifest for the exact current length; it occupies 79 of 80 erase
 blocks. It is delivered through TFTP, with erased kernel slots in the emulator
 fixture. Nominal fit does not qualify a NAND installer.

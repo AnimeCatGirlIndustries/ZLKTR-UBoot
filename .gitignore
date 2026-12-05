@@ -6,3 +6,5 @@ __pycache__/
 *.pyc
 /.venv/
 *.egg-info/
+# Private run files: they name captures that hold the unit's identity.
+/runs/*.local.toml

@@ -57,15 +57,23 @@ and driven by explicit specs. The display implementation prepares an 800×480
 magenta frame and hands it to Linux as a simple-framebuffer with IPU, LDB and
 backlight still running ([display](display.md)). On the unit the frame and
 backlight hold from B through imx-drm's takeover into the deck view. On xz-emu
-every B prompt must come up lit with an all-magenta picture of channel 23, and the
-utility suite follows the frame through Linux's takeover.
+every B prompt must come up lit with an all-magenta picture of channel 23.
 The mixed-loader case selects modern B through the real ROM register, boots
 TFTP Linux, and returns to stock A through Linux reboot and a separate cold start.
 It proves the stock loader prompt, not the stock application. Preparing the
 mixed layout is persistent; [delivery](delivery.md) records that boundary.
-The utility suite also proves normal Linux 7.3.4 supervisor/deck startup through
-native FEC/TFTP, with SSH, MCU checks and an advancing 800×480 emulated display.
-Both its running guest and a fresh cold start preserve the prepared NAND exactly.
+The utility suite proves the loader fetches, verifies and starts the utility image and
+that its kernel reaches init. The image's own behaviour (deck, display takeover,
+microcontroller links) is tested by its own projects ([testing](testing.md)).
+
+2026-12-05, on the unit (reported by the kernel project): loader 386283b6 hands the
+panel over lit with a framebuffer; the kernel kept it until its first mode set and took
+it over at 1.77 s. The UBI partition is laid out and the utility image uses its volumes.
+Next for the loader, on the owner's word and after the display and power-controller
+work: install 1471a695-ab in both copies, then recovery in kernel_b and the release FIT
+in kernel_a. That whole path, and the way back, is rehearsed in the emulator from the
+unit's own flash (`rollout`). The loader does not drive the microcontroller links, the
+mute line, the DSP's reset or any audio clock: it has no SPI, I2C or audio code.
 
 | Work | Evidence needed |
 |---|---|
