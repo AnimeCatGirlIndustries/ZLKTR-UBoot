@@ -163,7 +163,8 @@ int pwm_dm_imx_get_parms(struct imx_pwm_priv *priv, int period_ns,
 {
 	unsigned long long c;
 
-	c = clk_get_rate(&priv->per_clk);
+	/* Without the clock framework, the rate the legacy path uses. */
+	c = CONFIG_IS_ENABLED(CLK) ? clk_get_rate(&priv->per_clk) : mxc_get_clock(MXC_IPG_PERCLK);
 	c = c * period_ns;
 	do_div(c, 1000000000);
 	*period_c = c;

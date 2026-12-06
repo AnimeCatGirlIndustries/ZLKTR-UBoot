@@ -5,7 +5,12 @@
 #else
 #include <bootm.h>
 #include <dm.h>
-#include <pwm.h>
+#include <backlight.h>
+#include <fdtdec.h>
+#include <panel.h>
+#include <dm/ofnode.h>
+#include <linux/kernel.h>
+#include <linux/math64.h>
 #include <video.h>
 #include <asm/gpio.h>
 #include <asm/io.h>
@@ -26,42 +31,21 @@
 
 void xz_linux_watchdog_start(void);
 
-#define XZ_BACKLIGHT_GPIO IMX_GPIO_NR(5, 19)
-#define XZ_PWM_PERIOD_NS 20000
-/* PWM1 drives the IS31BL3555's APWM pin (LCD_xPWM, service manual MAIN 2/15), which trims
- * the LED current down by its duty: full current at no duty, none at 100 %. The board tree's
- * levels fall with the duty, level n = (248 - n) / 248; its default level is 89, a duty of
- * 64 %, stock's luminance setting 3 (PWMSAR 282 of 440 under stock). Linux writes the same
- * duty at its default level, so nothing moves at the hand-over.
+/* Everything about the panel and its backlight is the board tree's (imx6q-xdj-xz.dts, the
+ * kernel project's, imported whole): the panel node's panel-timing gives the mode and the pixel
+ * clock; its backlight link gives U-Boot's pwm-backlight driver the PWM (PWM1, period), the
+ * levels (falling: the PWM is the IS31BL3555's current trim), the default level, the enable
+ * line, the pins, and the delay between the PWM starting and the enable line rising. Linux
+ * reads the same nodes, so it takes the running frame and backlight over unchanged.
  */
-#define XZ_BACKLIGHT_LEVELS 248
-#define XZ_BACKLIGHT_DEFAULT 89
-#define XZ_PWM_DUTY_NS (XZ_PWM_PERIOD_NS * (XZ_BACKLIGHT_LEVELS - XZ_BACKLIGHT_DEFAULT) / XZ_BACKLIGHT_LEVELS)
+#define XZ_LDB_SERIAL 7			/* LVDS: seven bits a pixel clock */
+#define XZ_PLL5_POST_DIV 4		/* PLL5 / 4 feeds the LDB (POST_DIV_SELECT 0, MISC2 0) */
+#define XZ_PLL5_REF_HZ 24000000
 
-static bool backlight_owned;
-static bool pwm_clocked;
+static struct fb_videomode xz_mode;
+static u32 xz_timing_flags;	/* the panel-timing's DISPLAY_FLAGS_* */
+static struct udevice *xz_panel;
 static bool display_ready;
-
-static const iomux_v3_cfg_t backlight_pads[] = {
-	MX6_PAD_GPIO_9__PWM1_OUT | MUX_PAD_CTRL(0x1b0b0),
-	MX6_PAD_CSI0_MCLK__GPIO5_IO19 | MUX_PAD_CTRL(0x1b0b0),
-};
-
-static const struct fb_videomode xz_mode = {
-	.name = "XDJ-XZ-LVDS",
-	.refresh = 62, /* 30 MHz / 928 / 525 = 61.576 Hz */
-	.xres = 800,
-	.yres = 480,
-	.pixclock = 33333,
-	.left_margin = 40,
-	.right_margin = 40,
-	.upper_margin = 29,
-	.lower_margin = 13,
-	.hsync_len = 48,
-	.vsync_len = 3,
-	.sync = FB_SYNC_EXT,
-	.vmode = FB_VMODE_NONINTERLACED,
-};
 
 void xz_display_early_init(void)
 {
@@ -71,29 +55,75 @@ void xz_display_early_init(void)
 	select_ldb_di_clock_source(MXC_PLL5_CLK, MXC_PLL5_CLK);
 }
 
-/* IPUv3's board hook selects the fixed panel, without enabling its backlight. */
-int ipu_displays_init(void)
+/* The mode from the tree's panel-timing, decoded once, before the clocks that need it. */
+static int xz_panel_mode(void)
 {
-	return ipuv3_fb_init(&xz_mode, 0, IPU_PIX_FMT_RGB666);
+	struct display_timing t;
+	ofnode panel = ofnode_by_compatible(ofnode_null(), "panel-lvds");
+	int ret;
+
+	if (xz_mode.pixclock)
+		return 0;
+	if (!ofnode_valid(panel))
+		return -ENODEV;
+	ret = ofnode_decode_panel_timing(panel, &t);
+	if (ret)
+		return ret;
+	if (!t.pixelclock.typ || !t.hactive.typ || !t.vactive.typ)
+		return -EINVAL;
+	xz_mode = (struct fb_videomode){
+		.name = ofnode_get_name(panel),
+		.xres = t.hactive.typ,
+		.yres = t.vactive.typ,
+		.pixclock = (u32)(1000000000000ULL / t.pixelclock.typ),
+		.left_margin = t.hback_porch.typ,
+		.right_margin = t.hfront_porch.typ,
+		.upper_margin = t.vback_porch.typ,
+		.lower_margin = t.vfront_porch.typ,
+		.hsync_len = t.hsync_len.typ,
+		.vsync_len = t.vsync_len.typ,
+		.sync = FB_SYNC_EXT,
+		.vmode = FB_VMODE_NONINTERLACED,
+	};
+	xz_timing_flags = t.flags;
+	xz_mode.refresh = t.pixelclock.typ /
+		((t.hactive.typ + t.hback_porch.typ + t.hfront_porch.typ + t.hsync_len.typ) *
+		 (t.vactive.typ + t.vback_porch.typ + t.vfront_porch.typ + t.vsync_len.typ));
+	return 0;
 }
 
+/* IPUv3's board hook: the tree's mode. */
+int ipu_displays_init(void)
+{
+	int ret = xz_panel_mode();
+
+	return ret ? ret : ipuv3_fb_init(&xz_mode, 0, IPU_PIX_FMT_RGB666);
+}
+
+/* PLL5 made from the tree's pixel clock: the LDB's serial clock is seven pixel clocks, PLL5 runs
+ * at four times that, an integer multiple of the 24 MHz reference (27 to 54). A panel whose clock
+ * this cannot make exactly is refused, not approximated.
+ */
 static int xz_display_clocks(void)
 {
 	struct mxc_ccm_reg *ccm = (struct mxc_ccm_reg *)CCM_BASE_ADDR;
 	struct iomuxc *iomux = (struct iomuxc *)IOMUXC_BASE_ADDR;
-	u32 value;
+	u64 pll = 1000000000000ULL / xz_mode.pixclock * XZ_LDB_SERIAL * XZ_PLL5_POST_DIV;
+	u32 div, value;
 	int ret;
 
-	/* 24 MHz * 35 / 4 = 210 MHz; the LDB's /7 gives 30 MHz.
-	 * MISC2[31:30] is the additional video divider (Linux clk-imx6q.c).
-	 */
+	/* pixclock is in whole picoseconds: round the frequency back to the tree's Hz. */
+	pll = DIV_ROUND_CLOSEST_ULL(pll, XZ_PLL5_REF_HZ) * XZ_PLL5_REF_HZ;
+	div = pll / XZ_PLL5_REF_HZ;
+	if (div < 27 || div > 54)
+		return -ERANGE;
 	writel(BM_ANADIG_PLL_VIDEO_ENABLE | BM_ANADIG_PLL_VIDEO_POWERDOWN |
 	       BM_ANADIG_PLL_VIDEO_BYPASS | BM_ANADIG_PLL_VIDEO_DIV_SELECT |
 	       BM_ANADIG_PLL_VIDEO_POST_DIV_SELECT, &ccm->analog_pll_video_clr);
-	writel(BF_ANADIG_PLL_VIDEO_DIV_SELECT(35), &ccm->analog_pll_video_set);
+	writel(BF_ANADIG_PLL_VIDEO_DIV_SELECT(div), &ccm->analog_pll_video_set);
 	writel(0, &ccm->analog_pll_video_num);
 	writel(1, &ccm->analog_pll_video_denom);
-	clrbits_le32(&ccm->pmu_misc2, 3U << 30);
+	clrbits_le32(&ccm->pmu_misc2, 3U << 30);	/* MISC2[31:30]: no further divider */
 	ret = readl_poll_timeout(&ccm->analog_pll_video, value,
 				value & BM_ANADIG_PLL_VIDEO_LOCK, 10000);
 	if (ret)
@@ -105,8 +135,10 @@ static int xz_display_clocks(void)
 	setbits_le32(&ccm->cscmr2, MXC_CCM_CSCMR2_LDB_DI0_IPU_DIV);
 	clrsetbits_le32(&ccm->chsccdr, MXC_CCM_CHSCCDR_IPU1_DI0_CLK_SEL_MASK,
 		CHSCCDR_CLK_SEL_LDB_DI0 << MXC_CCM_CHSCCDR_IPU1_DI0_CLK_SEL_OFFSET);
-	/* Channel 0, IPU1 DI0, 18-bit SPWG, VSYNC active low: stock GPR2=0x201. */
-	writel(IOMUXC_GPR2_DI0_VS_POLARITY_ACTIVE_LOW |
+	/* LVDS channel 0 from IPU1 DI0 (the tree's ldb lvds-channel@0, 18 bits), VSYNC's
+	 * polarity from the panel-timing.
+	 */
+	writel(((xz_timing_flags & DISPLAY_FLAGS_VSYNC_LOW) ? IOMUXC_GPR2_DI0_VS_POLARITY_ACTIVE_LOW : 0) |
 	       IOMUXC_GPR2_LVDS_CH0_MODE_ENABLED_DI0, &iomux->gpr[2]);
 	clrbits_le32(&iomux->gpr[3], IOMUXC_GPR3_LVDS0_MUX_CTL_MASK);
 	return 0;
@@ -114,10 +146,8 @@ static int xz_display_clocks(void)
 
 static void xz_backlight_off(void)
 {
-	if (pwm_clocked)
-		pwm_disable(0);
-	if (backlight_owned)
-		gpio_set_value(XZ_BACKLIGHT_GPIO, 0);
+	if (xz_panel)
+		panel_set_backlight(xz_panel, BACKLIGHT_OFF);
 	display_ready = false;
 }
 
@@ -127,21 +157,15 @@ int xz_display_init(void)
 	struct udevice *video;
 	int ret;
 
-	imx_iomux_v3_setup_multiple_pads(backlight_pads, ARRAY_SIZE(backlight_pads));
-	ret = gpio_request(XZ_BACKLIGHT_GPIO, "XZ backlight enable");
+	ret = xz_panel_mode();
 	if (ret)
 		goto failed;
-	backlight_owned = true;
-	ret = gpio_direction_output(XZ_BACKLIGHT_GPIO, 0);
-	if (ret)
-		goto failed;
+	/* No clock framework in this loader: PWM1's gate, which the tree's clocks name. */
 	setbits_le32(&ccm->CCGR4, MXC_CCM_CCGR4_PWM1_MASK);
-	pwm_clocked = true;
-	xz_backlight_off();
-	ret = pwm_init(0, 0, 0);
-	if (ret)
-		goto failed;
-	ret = pwm_config(0, XZ_PWM_DUTY_NS, XZ_PWM_PERIOD_NS);
+	/* The panel, and through its backlight link the backlight: probing it applies the
+	 * backlight's pins and holds its enable line low, the PWM stopped.
+	 */
+	ret = uclass_first_device_err(UCLASS_PANEL, &xz_panel);
 	if (ret)
 		goto failed;
 	ret = xz_display_clocks();
@@ -151,9 +175,12 @@ int xz_display_init(void)
 	if (ret)
 		goto failed;
 	/* An absent MMIO device may return zero and make ordinary polling look
-	 * successful. Require programmed timing and scanout before lighting it.
+	 * successful. Require the tree's timing programmed and scanout running before
+	 * lighting it: DI0's clock divider 1.0 (the LDB gives the pixel clock) and its
+	 * vertical total.
 	 */
-	if (readl(DI_BS_CLKGEN0(0)) != 16 || readl(DI_SCR_CONF(0)) != 524 ||
+	if (readl(DI_BS_CLKGEN0(0)) != 16 ||
+	    readl(DI_SCR_CONF(0)) != xz_mode.yres + xz_mode.upper_margin + xz_mode.lower_margin + xz_mode.vsync_len - 1 ||
 	    !(readl(IDMAC_CHA_EN(23)) & BIT(23))) {
 		ret = -ENODEV;
 		goto failed;
@@ -165,31 +192,16 @@ int xz_display_init(void)
 	ret = video_sync(video, true);
 	if (ret)
 		goto failed;
-	ret = pwm_enable(0);
-	if (ret)
-		goto failed;
-	/* BL_EN (the IS31BL3555's EN/PWM pin), after valid pixels are ready, with stock's
-	 * pulse: high 2 ms, low 50 ms, then high. From a cold start a single rising edge
-	 * lights the panel very bright and then settles (seen on the unit, 2026-12-06, on the
-	 * magenta frame of build 902229b8): the driver starts on its soft-start current before
-	 * the APWM trim takes hold. The low of 50 ms exceeds the driver's longest PWM off-time
-	 * (32,750 switching cycles, about 33 ms), so it shuts down and starts again trimmed.
-	 * The kernel's single edge is a re-enable of a driver that has run, not a cold start.
+	/* After valid pixels: the backlight at the tree's default level, its PWM started, then
+	 * the enable line after the tree's post-pwm-on delay.
 	 */
-	ret = gpio_set_value(XZ_BACKLIGHT_GPIO, 1);
-	if (ret)
-		goto failed;
-	mdelay(2);
-	ret = gpio_set_value(XZ_BACKLIGHT_GPIO, 0);
-	if (ret)
-		goto failed;
-	mdelay(50);
-	ret = gpio_set_value(XZ_BACKLIGHT_GPIO, 1);
+	ret = panel_enable_backlight(xz_panel);
 	if (ret)
 		goto failed;
 	display_ready = true;
 	xz_stage_mark(XZ_STAGE_MAGENTA);
-	puts("Display: XDJ-XZ 800x480 magenta RGB565, LVDS0 30 MHz, backlight on\n");
+	printf("Display: %ux%u magenta RGB565 from the tree's %s, LVDS0 %u kHz, backlight on\n",
+	       xz_mode.xres, xz_mode.yres, xz_mode.name, (u32)(1000000000ULL / xz_mode.pixclock));
 	return 0;
 
 failed:

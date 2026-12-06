@@ -40,7 +40,9 @@ def check():
                "arch/arm/include/asm/arch-mx6/mx6_plugin.S",
                "arch/arm/mach-imx/cpu.c", "drivers/video/imx/Kconfig",
                "drivers/pwm/pwm-imx.c", "drivers/video/imx/ipu_common.c",
-               "drivers/video/imx/mxc_ipuv3_fb.c", "drivers/video/imx/ipu_disp.c"}
+               "drivers/video/imx/mxc_ipuv3_fb.c", "drivers/video/imx/ipu_disp.c",
+               # num-interpolated-steps, the largest-level scale and post-pwm-on-delay-ms, as Linux's pwm-backlight
+               "drivers/video/pwm_backlight.c"}
     require({entry["path"] for entry in changed} == allowed, "unexpected upstream modifications")
     added = []
     expected_files = {"configs/xdj_xz_defconfig", "include/configs/xdj_xz.h",

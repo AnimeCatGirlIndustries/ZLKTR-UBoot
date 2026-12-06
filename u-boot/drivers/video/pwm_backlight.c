@@ -54,6 +54,7 @@ struct pwm_backlight_priv {
 	int cur_level;
 	uint min_level;
 	uint max_level;
+	uint post_pwm_on_delay_ms;
 	bool enabled;
 };
 
@@ -109,7 +110,7 @@ static int enable_sequence(struct udevice *dev, int seq)
 		}
 		break;
 	case 1:
-		mdelay(10);
+		mdelay(priv->post_pwm_on_delay_ms);
 		dm_gpio_set_value(&priv->enable, 1);
 		break;
 	}
@@ -196,6 +197,7 @@ static int pwm_backlight_of_to_plat(struct udevice *dev)
 	struct ofnode_phandle_args args;
 	int index, ret, count, len;
 	const u32 *cell;
+	u32 steps;
 
 	log_debug("start\n");
 	ret = uclass_get_device_by_phandle(UCLASS_REGULATOR, dev,
@@ -229,10 +231,33 @@ static int pwm_backlight_of_to_plat(struct udevice *dev)
 	if (args.args_count > 2)
 		priv->polarity = args.args[2];
 
+	/* As Linux's pwm-backlight binding: the time between the PWM starting and
+	 * the enable line rising (U-Boot's 10 ms when the tree gives none).
+	 */
+	priv->post_pwm_on_delay_ms = dev_read_u32_default(dev, "post-pwm-on-delay-ms", 10);
 	index = dev_read_u32_default(dev, "default-brightness-level", 255);
 	cell = dev_read_prop(dev, "brightness-levels", &len);
 	count = len / sizeof(u32);
-	if (cell && count > index) {
+	steps = dev_read_u32_default(dev, "num-interpolated-steps", 0);
+	if (cell && count > 1 && steps > 1) {
+		u32 *given = malloc(len);
+		int i, j, x = 0;
+
+		/* As Linux: each pair of given levels with steps - 1 levels between. */
+		priv->num_levels = (count - 1) * steps + 1;
+		priv->levels = malloc(priv->num_levels * sizeof(u32));
+		if (!given || !priv->levels)
+			return log_ret(-ENOMEM);
+		ret = dev_read_u32_array(dev, "brightness-levels", given, count);
+		if (ret)
+			return log_msg_ret("levels", ret);
+		for (i = 1; i < count; i++)
+			for (j = 0; j < steps; j++)
+				priv->levels[x++] = (int)given[i - 1] +
+					((int)given[i] - (int)given[i - 1]) * j / (int)steps;
+		priv->levels[x] = given[count - 1];
+		free(given);
+	} else if (cell && count > index) {
 		priv->levels = malloc(len);
 		if (!priv->levels)
 			return log_ret(-ENOMEM);
@@ -241,8 +266,19 @@ static int pwm_backlight_of_to_plat(struct udevice *dev)
 		if (ret)
 			return log_msg_ret("levels", ret);
 		priv->num_levels = count;
+	}
+	if (priv->levels && priv->num_levels > index) {
+		int i;
+
+		/* As Linux: the duty is a level over the table's largest level, so a
+		 * table that falls (a current trim, the light falling as the duty
+		 * rises) scales as one that rises.
+		 */
 		priv->default_level = priv->levels[index];
-		priv->max_level = priv->levels[count - 1];
+		priv->min_level = 0;
+		priv->max_level = 0;
+		for (i = 0; i < priv->num_levels; i++)
+			priv->max_level = max(priv->max_level, priv->levels[i]);
 	} else {
 		priv->default_level = index;
 		priv->max_level = 255;

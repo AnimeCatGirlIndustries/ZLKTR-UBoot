@@ -319,6 +319,8 @@
 		spi-max-frequency = <1500000>;
 		spi-cpha;
 		request-gpios = <&gpio1 16 GPIO_ACTIVE_HIGH>;
+		
+		pioneerdj,src = <&src>;
 	};
 
 	mcu@1 {

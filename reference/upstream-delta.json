@@ -36,7 +36,7 @@
     {
       "path": "drivers/pwm/pwm-imx.c",
       "upstream_sha256": "2646b3a8dba490b0b0612724e1616ad4834b8f007ed5dee25c66d591228ad3e0",
-      "port_sha256": "ef0675a95cf5fd19a1fcabfbc4313986e5a80f9ee5bb1d57772537886c9799b7"
+      "port_sha256": "6326b6bba2521ecf09873726e8ca55818f062434968c643e39c97039733fceb2"
     },
     {
       "path": "drivers/video/imx/Kconfig",
@@ -57,6 +57,11 @@
       "path": "drivers/video/imx/mxc_ipuv3_fb.c",
       "upstream_sha256": "ca7bd54a89bdd7a0707164e4720df942f0b76992681e0ed5ac2349523cc683ae",
       "port_sha256": "61539fb4735776f4fcba5db5ace0dd55eb9c5e8b3178c32d982c1273917b7a14"
+    },
+    {
+      "path": "drivers/video/pwm_backlight.c",
+      "upstream_sha256": "667c8b012e8a08d52740b8eef20682c5eea200c5740ce56ddb26743e6bca3607",
+      "port_sha256": "b3de60c6d2c8219e64ef73f2b2c04359b4037576c5150a8b561241db9943acf9"
     }
   ],
   "added": [
@@ -66,7 +71,7 @@
     },
     {
       "path": "arch/arm/dts/imx6q-xdj-xz.dts",
-      "sha256": "c1899e8a19c9e1a526f93e2f88b9961000851f104357774406276cd3394bed75"
+      "sha256": "ba1d03f0fd8c9e3eff2002a2381aefb7f4d250dfb8de87beb9ea2ceff9e669af"
     },
     {
       "path": "board/pioneerdj/xdj_xz/Kconfig",
@@ -90,7 +95,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/display.c",
-      "sha256": "50c13f9b324924dc6d578dc8091571ccb409da72bfa6bbd49a33d8fd4bc9dde8"
+      "sha256": "89279c67add0002fac74f8e58f1633f1afe30104307da2fdf61451fa813c2416"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ethernet.c",
@@ -118,7 +123,7 @@
     },
     {
       "path": "configs/xdj_xz_defconfig",
-      "sha256": "a4e22fd3d9b2474ca3518a7bba7774be75d9e4697470460192c535b60c62cdf7"
+      "sha256": "7d061e13060dfc8d9e663630d00354e2a5d1bb46e3eb37a53824161dfe4eb636"
     },
     {
       "path": "include/configs/xdj_xz.h",

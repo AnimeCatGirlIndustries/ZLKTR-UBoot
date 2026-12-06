@@ -23,24 +23,39 @@ hashes. The board values distinguish captures from stock-source findings and
 remaining Linux assumptions; they do not establish that this U-Boot port works
 on the panel.
 
-| Setting | Port value |
-|---|---|
-| Panel | 800×480, 928×525 total, 30 MHz pixel clock (61.576 Hz) |
-| Horizontal timing | Sync 48, back porch 40, front porch 40 |
-| Vertical timing | Sync 3, back porch 29, front porch 13 |
-| Path | IPU1 DI0 → LVDS0, 18-bit SPWG, VSYNC active low; GPR2 `0x201` |
-| Video clock | PLL5 840 MHz / 4 → 210 MHz, LDB / 7 → 30 MHz |
-| Framebuffer | RGB565, 800×480×2 bytes; video-uclass reservation near the top of RAM |
-| Brightness | PWM1, 20,000 ns period, duty 64 % (159/248): the board tree's default level 89, stock's luminance setting 3. The PWM is the IS31BL3555's current trim (APWM): the light falls as the duty rises ([xz-linux's backlight spec](../../xz-linux/xz/docs/kernel/spec/README.md)) |
-| Backlight enable | GPIO5_IO19 / CSI0_MCLK (`BL_EN`) after the frame is ready, with stock's pulse: high 2 ms, low 50 ms, then high. A single edge from a cold start lit the panel very bright and then settled (seen on the unit, 2026-12-06); the 50 ms low exceeds the driver's longest PWM off-time (about 33 ms), so it restarts trimmed |
+Every value below is the board tree's (the kernel project's, imported whole), read when the
+loader starts; the board code holds no copy. Linux reads the same nodes.
+
+| Setting | From the tree | Today's value |
+|---|---|---|
+| Mode | the panel node's `panel-timing` (`panel-lvds`), decoded by `ofnode_decode_panel_timing` | 800×480, 30 MHz, porches 40/40 and 29/13, sync 48 and 3: 928×525, 61.6 Hz |
+| VSYNC polarity | `panel-timing` `vsync-active` | active low (GPR2 `0x201`) |
+| Video clock | `clock-frequency`: PLL5 = 7 × 4 × the pixel clock, an integer multiple of 24 MHz, or the panel is refused | PLL5 840 MHz (×35), / 4, LDB / 7 → 30 MHz |
+| Path | `ldb` `lvds-channel@0` | IPU1 DI0 → LVDS0, 18 bits |
+| Backlight | the panel's `backlight` link to the `pwm-backlight` node, through U-Boot's `simple-panel` and `pwm_backlight` drivers: `pwms` (PWM1, 20,000 ns), `brightness-levels` with `num-interpolated-steps`, `default-brightness-level`, `enable-gpios`, its pin group | levels 248 down to 0 (the PWM is the IS31BL3555's current trim: the light falls as the duty rises), default 89 = duty 64 %, PWM1 846 of 1318 counts |
+| Enable after the PWM | `post-pwm-on-delay-ms` (the Linux binding's), U-Boot's 10 ms when the tree gives none | 10 ms, then `BL_EN` rises once |
+| Framebuffer | | RGB565, 800×480×2 bytes; video-uclass reservation near the top of RAM |
+
+U-Boot's `pwm_backlight` gained, as Linux's driver has them, `num-interpolated-steps` and the
+duty as a level over the table's largest level (so a falling table works), and
+`post-pwm-on-delay-ms`. Its i.MX PWM driver takes the clock rate from `mxc_get_clock` when
+there is no clock framework, as its legacy path does. PWM1's clock gate is set by the board,
+since this loader has no clock framework.
+
+The start of the backlight from a cold boot is still to be judged on the unit: the single
+edge in build 902229b8 (no delay between PWM and enable) lit the panel very bright and then
+settled (2026-12-06), and stock's pulse (high 2 ms, low 50 ms, high) did not. The driver now
+waits 10 ms between the PWM starting and the enable line. If a longer settle is needed, it
+goes in the tree's backlight node as `post-pwm-on-delay-ms`, shared with Linux.
 
 The upstream glitch-avoiding LDB parent switch runs in `board_early_init_f()`,
 before UART/NAND setup, because it temporarily gates shared clock parents. The
-late hook then drives the enable line low, gates/configures PWM1, sets the video
-PLL and LVDS routing, and probes IPUv3. It checks the programmed DI divider,
+late hook decodes the tree's panel timing, probes the panel (which probes the backlight,
+holding its enable line low and the PWM stopped), sets the video PLL and LVDS routing
+from the timing, and probes IPUv3. It checks the programmed DI divider,
 vertical total and IDMAC channel enable before drawing. `video_fill()` fills the
 800×480 framebuffer with RGB565 `0xf81f` (red 31, green 0, blue 31), and
-`video_sync()` flushes it before PWM and the enable pulse. This is the requested
+`video_sync()` flushes it before the backlight comes on. This is the requested
 solid magenta frame: no bitmap asset, file load or text overlay is needed.
 Serial remains the interactive console.
 
@@ -99,8 +114,8 @@ starts the counter when it is stopped (one volatile LPCR write); `snvs-lpcr` and
 Linux; with no panel there, `magenta visible` stays empty.
 
 `uv run xzboot check` compiles the actual board hook with hardware API doubles. It checks
-frame preparation before illumination, the 2/50 ms pulse requests, a panel left
-lit through the jump after success and dark after each of 16 injected failures. The actual video-uclass fill function is also compiled
+frame preparation before illumination, the mode and the PLL divider from the imported tree's panel timing, the backlight on once after the flush, a panel left
+lit through the jump after success and dark after each of 12 injected failures. The actual video-uclass fill function is also compiled
 to check all 384,000 magenta pixels, untouched boundary sentinels and sync/damage
 requests. Isolated functions from the actual driver sources are
 also compiled to check live-clock PWM arithmetic, the scanout buffer address and
@@ -122,7 +137,7 @@ Read-only research on 2026-11-18 found the running Linux DRM mode and clock tree
 consistent with 800×480, totals 928×525 and 30 MHz. The captured PWM1 parent was
 66 MHz and its brightness policy is 200/248. These observations support the
 timing selection and dynamic PWM arithmetic; they do not test this U-Boot's
-scanout or backlight pulse. See [status](status.md).
+scanout or backlight start. See [status](status.md).
 
 Remaining display acceptance is a register/scanout/PWM model or physical test,
 correct panel colors and timing, the enable waveform, first-frame latency and

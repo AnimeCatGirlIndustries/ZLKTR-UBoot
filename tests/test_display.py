@@ -22,11 +22,23 @@ def function(path, signature):
     return match[0]
 
 
-def run_c(name, source):
+def tree_panel_timing():
+    """The imported board tree's panel-timing, as -D flags for the display policy test."""
+    import re
+    text = (ROOT / "u-boot/arch/arm/dts/imx6q-xdj-xz.dts").read_text()
+    block = re.search(r"panel-timing\s*\{([^}]*)\}", text)[1]
+    value = dict((k, int(v, 0)) for k, v in re.findall(r"([\w-]+)\s*=\s*<([^>]+)>;", block))
+    names = dict(CLOCK="clock-frequency", HACTIVE="hactive", VACTIVE="vactive", HBP="hback-porch",
+                 HFP="hfront-porch", HSYNC="hsync-len", VBP="vback-porch", VFP="vfront-porch",
+                 VSYNC="vsync-len", VSYNC_ACTIVE="vsync-active")
+    return [f"-DXZ_TREE_{k}={value[v]}" for k, v in names.items()]
+
+
+def run_c(name, source, flags=()):
     OUT.mkdir(parents=True, exist_ok=True)
     binary = OUT / name
     subprocess.run([os.environ.get("HOSTCC", "clang"), "-std=c11", "-O2",
-                    "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "tests"),
+                    "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "tests"), *flags,
                     str(source), "-o", str(binary)], check=True)
     result = subprocess.run([str(binary)], text=True, capture_output=True, timeout=5)
     (OUT / (name + ".log")).write_text(result.stdout + result.stderr)
@@ -36,8 +48,8 @@ def run_c(name, source):
 
 class Display(unittest.TestCase):
     def test_board_sequence_and_failures(self):
-        self.assertIn("success and 16 injected failures",
-                      run_c("display-policy-test", ROOT / "tests/display_host.c"))
+        self.assertIn("success and 12 injected failures",
+                      run_c("display-policy-test", ROOT / "tests/display_host.c", tree_panel_timing()))
 
     def test_magenta_frame_pixels_and_bounds(self):
         source = r'''

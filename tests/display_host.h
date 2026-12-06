@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0+ */
-/* API doubles for testing the actual board policy; not an IPU/PWM model. */
+/* API doubles for testing the actual board policy; not an IPU/PWM model. The panel's timing
+ * the doubles hand back is the imported tree's, passed in by test_display.py (XZ_TREE_*).
+ */
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -7,27 +9,32 @@
 #include <string.h>
 #include <errno.h>
 typedef uint32_t u32;
-typedef uint64_t iomux_v3_cfg_t;
+typedef uint64_t u64;
 #include "../u-boot/arch/arm/include/asm/arch-mx6/crm_regs.h"
 struct iomuxc { u32 gpr[4]; };
 struct udevice { int kind; };
 struct bootm_headers;
 struct fb_videomode {
 	const char *name;
-	unsigned refresh, xres, yres, pixclock, left_margin, right_margin;
-	unsigned upper_margin, lower_margin, hsync_len, vsync_len, sync, vmode;
+	u32 refresh, xres, yres, pixclock, left_margin, right_margin;
+	u32 upper_margin, lower_margin, hsync_len, vsync_len, sync, vmode, flag;
 };
+struct timing_entry { u32 min, typ, max; };
+struct display_timing {
+	struct timing_entry pixelclock, hactive, hfront_porch, hback_porch, hsync_len;
+	struct timing_entry vactive, vfront_porch, vback_porch, vsync_len;
+	u32 flags;
+	bool hdmi_monitor;
+};
+typedef struct { int valid; } ofnode;
+enum { DISPLAY_FLAGS_VSYNC_LOW = 1 << 2, DISPLAY_FLAGS_VSYNC_HIGH = 1 << 3 };
 extern struct mxc_ccm_reg test_ccm;
 extern struct iomuxc test_iomux;
 extern u32 test_ipu[3];
 #define CCM_BASE_ADDR (&test_ccm)
 #define IOMUXC_BASE_ADDR (&test_iomux)
 #define BIT(n) (1U << (n))
-#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
-#define IMX_GPIO_NR(bank, line) (((bank) - 1) * 32 + (line))
-#define MX6_PAD_GPIO_9__PWM1_OUT 1ULL
-#define MX6_PAD_CSI0_MCLK__GPIO5_IO19 2ULL
-#define MUX_PAD_CTRL(x) ((uint64_t)(x) << 32)
+#define DIV_ROUND_CLOSEST_ULL(x, d) (((x) + (d) / 2) / (d))
 #define FB_SYNC_EXT 4
 #define FB_VMODE_NONINTERLACED 0
 #define IPU_PIX_FMT_RGB666 0x36364752
@@ -37,7 +44,8 @@ extern u32 test_ipu[3];
 #define DI_BS_CLKGEN0(di) (&test_ipu[0])
 #define DI_SCR_CONF(di) (&test_ipu[1])
 #define IDMAC_CHA_EN(ch) (&test_ipu[2])
-enum { MXC_PLL5_CLK, UCLASS_VIDEO };
+#define BACKLIGHT_OFF 0
+enum { MXC_PLL5_CLK, UCLASS_VIDEO, UCLASS_PANEL };
 u32 readl(const u32 *address);
 void writel(u32 value, u32 *address);
 #define clrbits_le32(a, b) writel(readl(a) & ~(b), a)
@@ -49,15 +57,13 @@ void writel(u32 value, u32 *address);
 void select_ldb_di_clock_source(int, int);
 int ipuv3_fb_init(const struct fb_videomode *, int, int);
 void enable_ipu_clock(void);
-void imx_iomux_v3_setup_multiple_pads(const iomux_v3_cfg_t *, unsigned);
-int gpio_request(unsigned, const char *);
-int gpio_direction_output(unsigned, int);
-int gpio_set_value(unsigned, int);
-int pwm_init(int, int, int);
-int pwm_config(int, int, int);
-int pwm_enable(int);
-void pwm_disable(int);
+ofnode ofnode_null(void);
+ofnode ofnode_by_compatible(ofnode, const char *);
+bool ofnode_valid(ofnode);
+int ofnode_decode_panel_timing(ofnode, struct display_timing *);
+const char *ofnode_get_name(ofnode);
 int uclass_first_device_err(int, struct udevice **);
+int panel_enable_backlight(struct udevice *);
+int panel_set_backlight(struct udevice *, int);
 int video_fill(struct udevice *, u32);
 int video_sync(struct udevice *, bool);
-void mdelay(unsigned);
