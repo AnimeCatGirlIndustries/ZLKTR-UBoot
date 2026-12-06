@@ -2,11 +2,13 @@
 
 The release kernel's line (`ubi.mtd=ubi root=ubi0:system ... init=/sbin/supervisor`) has no
 rdinit and needs no initramfs; `xs package --loader` makes the kernel+fdt FIT, as for any spec.
-The chip is the run file's release_chip, a laid-out emulator chip (UBI with a system root); the suite packs this
+The chip is the run file's release_chip (a laid-out emulator chip) with the run file's system volume put into it by
+`xs flashroot update` from recovery, as on the unit; the suite packs this
 build's loader into both copies and an identity record into env, then lets the loader boot by
 its own DHCP/TFTP of xdj/boot.itb, no typed commands. Passing proves `boot.ramdisk = optional`.
 """
 import json
+from pathlib import Path
 import re
 import shutil
 import struct
@@ -43,9 +45,10 @@ def ubi_writes_only(build):
 IDENTITY = b"bootdelay=-1\0bootcmd=echo STOCK_PRIMARY\0baudrate=115200\0ethaddr=02:00:00:00:00:01\0\0"
 
 
-def chip(framework, args, info, fit, nand):
-    """A copy of the spec's laid-out chip with this build in both loader copies and an identity
-    record in env (the loader sets its boot command only after reading a factory identity)."""
+def chip(framework, args, info, fit, nand, base=None):
+    """A copy of a laid-out chip (`base`, else the run file's release_chip) with this build in both
+    loader copies and an identity record in env (the loader sets its boot command only after
+    reading a factory identity)."""
     scratch = RunDir()
     try:
         fixture = scratch.path / "boot.img"
@@ -54,7 +57,7 @@ def chip(framework, args, info, fit, nand):
         boot = fixture.read_bytes()[:BOOT_SIZE // PAGE * RAW_PAGE]
     finally:
         scratch.close(True)
-    shutil.copyfile(args.run.captures["release_chip"], nand)
+    shutil.copyfile(base or args.run.captures["release_chip"], nand)
     nand.chmod(0o644)
     with nand.open("r+b") as stream:
         stream.write(boot)
@@ -64,7 +67,7 @@ def chip(framework, args, info, fit, nand):
                 fcb_page_counts=made["fcb_page_counts"], chip_sha256=args.run.record["release_chip"])
 
 
-def release_boot(framework, args, info, package, out, case):
+def release_boot(framework, args, info, package, out, case, base=None):
     """Power-on into modern A as primary, which boots a kernel+fdt FIT with no ramdisk that mounts
     the UBI system volume read-only. release-tftp: by its own DHCP/TFTP. release-slot-a: the FIT is
     in kernel_a and the server has no file, so it comes from NAND in the build's slot order
@@ -76,7 +79,7 @@ def release_boot(framework, args, info, package, out, case):
     nand = run.path / "nand.img"
     result = dict(case=case, status="failed")
     try:
-        result["fixture"] = chip(framework, args, info, package[0], nand)
+        result["fixture"] = chip(framework, args, info, package[0], nand, base)
         tftp = run.path / "tftp"
         (tftp / "xdj").mkdir(parents=True)  # DHCP answers either way
         size = package[0].stat().st_size
@@ -88,7 +91,9 @@ def release_boot(framework, args, info, package, out, case):
             order = slot_order(info)
             source, tried = "nand-a", order[:order.index("a") + 1]
             result["slot_order"] = order
-        with guest(framework, args, nand, directory / "boot-1", tftp) as (console, qmp, void):
+        from .emulator import free_port
+        port = free_port()
+        with guest(framework, args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
             from .installation import LOCKED
             qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)   # no write up to init
             start = time.monotonic()
@@ -126,6 +131,15 @@ def release_boot(framework, args, info, package, out, case):
                 time.sleep(1)
             require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the running release wrote outside the ubi partition")
             result["held_seconds"] = RELEASE_HOLD
+            # A deck under development runs the supervisor's dev plan from flash: SSH by key, its
+            # host key made once on config (the root is read-only), so a unit on the release can be
+            # read and restarted over the network. Log in and read the line it booted with.
+            from .installation import wait_ssh
+            machine = wait_ssh(framework, void.parent, port, 60)
+            rc, out = machine.ssh("cat /proc/cmdline; ls /var/lib/config/dropbear")
+            require(rc == 0 and " dev " in f" {out.splitlines()[0]} " and "dropbear_ed25519_host_key" in out,
+                    f"no SSH login on the release with its host key on config: {out[:200]!r}")
+            result["ssh"] = dict(command_line=out.splitlines()[0].strip(), host_key="on config")
         result["status"] = "passed"
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"
@@ -135,6 +149,37 @@ def release_boot(framework, args, info, package, out, case):
         (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n")
         print(f"{result['status'].upper()}: {case}" + (f": {result['error']}" if "error" in result else ""), flush=True)
     return result
+
+
+def system_chip(framework, args, info, fit, out):
+    """The suite's chip: the run file's laid-out chip with the run file's system volume put into it
+    by xzii-services' `xs flashroot update`, run from recovery fetched through this build, as on
+    the unit. The release cases then boot the volume that goes on the unit, not the one the
+    captured chip happened to hold."""
+    from .emulator import free_port
+    from .fit import ensure
+    from .installation import to_recovery
+    from .rollout import flashroot
+    require(args.run.system_volume is not None, "the run file names no [rollout] system_volume for the release to boot")
+    recovery = ensure(args.run.image("recovery"), args.build)
+    keep = RunDir()
+    nand = keep.path / "system.img"
+    chip(framework, args, info, fit, nand)
+    tftp = keep.path / "tftp"
+    (tftp / "xdj").mkdir(parents=True)
+    port = free_port()
+    store = out / "fixture-xs-store"
+    with guest(framework, args, nand, out / "fixture-boot", tftp, port) as (console, qmp, void):
+        qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=ubi_writes_only(args.build))
+        to_recovery(framework, args, console, void.parent, port, tftp, recovery)
+        review = flashroot(port, "plan", args.run.system_volume, out / "fixture-plan-flashroot.json", store)
+        require(review.get("operation") == "update", f"the release chip is not laid out for an update: {review.get('operation')}")
+        done = flashroot(port, "update", args.run.system_volume, out / "fixture-update-flashroot.json", store, timeout=3000)
+        require(done.get("passed") and done.get("image_sha256") == args.run.system_volume.name,
+                "the run file's system volume was not put into the release chip")
+        require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the update wrote outside the ubi partition")
+        qmp.cmd("stop")
+    return keep, nand, dict(system_volume=args.run.system_volume.name, kept=done.get("kept"))
 
 
 def run(args):
@@ -160,11 +205,13 @@ def run(args):
         for name, path in (("build-manifest.json", args.build / "manifest.json"), ("package-manifest.json", package_dir / "manifest.json"),
                            ("qemu-build.json", emu() / "build/qemu/build.json")):
             shutil.copyfile(path, out / name)
+        keep, base, report["system_volume"] = system_chip(framework, args, info, fit, out)
         for case in args.only or RELEASE_CASES:
-            result = release_boot(framework, args, info, (fit, manifest), out, case)
+            result = release_boot(framework, args, info, (fit, manifest), out, case, base)
             report["cases"].append(result)
             if result["status"] != "passed":
                 break
+        keep.close(True)
         report["status"] = "passed" if all(c["status"] == "passed" for c in report["cases"]) else "failed"
         report["normal_init_tested"] = report["status"] == "passed" and all(c.get("init_started") for c in report["cases"])
     except BlockingIOError as exc:

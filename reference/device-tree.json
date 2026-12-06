@@ -1,8 +1,8 @@
 {
   "source": "/Volumes/PMD/Projects/xz-linux/arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz.dts",
-  "source_sha256": "9b8ec85950b1ba307cadb17dd863fc01cdb4ba3795f0ee3c3fc612a5cdadc0bd",
+  "source_sha256": "34f421ffbb2c43eb38241cedb23f8cbe01083fffc600f892a7e8e69bf616c1d2",
   "destination": "u-boot/arch/arm/dts/imx6q-xdj-xz.dts",
-  "destination_sha256": "b05cc9759686874f4e33055b70f16bd5f019c398396b83878cc1961d1bf3bdb5",
+  "destination_sha256": "c1899e8a19c9e1a526f93e2f88b9961000851f104357774406276cd3394bed75",
   "transformation": "remove comments only; all board definitions retained",
   "inventory": {
     "overrides": [

@@ -49,7 +49,7 @@ schematics and the microcontrollers' firmware reads; the evidence is in
 | Finding (xz-linux commit) | What the loader does |
 |---|---|
 | The backlight PWM is the IS31BL3555's current trim (APWM): the light falls as the duty rises; stock's settings 5 to 0 are duties 0, 36, 64, 83, 92, 96 % (`7fae3aea0f9a`) | PWM1 at the board's default level 89 of 248, a duty of (248 - 89) / 248 = 64 %, stock's setting 3. Linux writes the same duty at its default, so the hand-over changes nothing. Diagnostic boots require PWM1 at that duty |
-| One rising edge on `BL_EN` starts the LED driver from off; stock's pulse is not needed (seen on the unit, `cfecc046ffe2`) | One rising edge after the frame is drawn; the 2 ms / 50 ms pulse is gone |
+| One rising edge on `BL_EN` restarts the LED driver (seen on the unit as a re-enable, `cfecc046ffe2`) | Not for a cold start: from the loader a single edge lit the panel very bright, then settled (2026-12-06). The loader keeps stock's 2 ms / 50 ms pulse |
 | The pads' pulls as the board has them: ECSPI1 spares, `ERP_REQ`, `ERP_WRITE`, `ERP_CONT`, `PNL_CONT` (an asserted input of a microcontroller under the old pull-up), `PNL_REQ`, the jogs' ready lines (`dcf51bbc73a4`) | Applied from `hoggrp` at every boot, from the loader on, instead of the old pulls |
 | The LAN switch runs only while gpio4_31 is driven high (4.7k pull-down, `4084bb76d358`) | Driven high before the switch is set up, as before |
 | The first USB-A redriver is not fitted; nothing holds its reset (`449e6e562c05`) | The loader never drove it |

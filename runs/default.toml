@@ -17,7 +17,7 @@ next = "build/xdj-xz-ab"
 
 # The rollout case also installs this system volume (a root store entry) into the UBI partition.
 [rollout]
-system_volume = "2df378202d8e9d23a2bbc45a595637e6eb0a7566b2ba089e8cbcd5ffba4b9caf"
+system_volume = "112ab4dc55e92849df48694c3ac0241bb000f0afe9264627131eb99764ecf1da"
 
 [stores]
 kernel = "/Volumes/PMD/build/kernel"
@@ -65,7 +65,7 @@ root = "0a232123509584b8b580ced3cc2b1cd5a2093448b5c8adbe48adbfe2ded01fd2"
 [images.release]
 profile = "release"
 target = "emulator"
-kernel = "06ff7cae8fcbcbb6ee41b7c437283858fa185208fb03b04c94083f114438845b"
+kernel = "591bd23f2e8d76475b398bfb096a4a89e69519eb6cb64c27056f4ec6b583e28f"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
@@ -124,6 +124,6 @@ sha256 = "ce5f138d67f1086a0974704bf80a90ba323f9e245b0ad0f7198a383d751cb8f7"
 [images.release-hardware]
 profile = "release"
 target = "hardware"
-kernel = "06ff7cae8fcbcbb6ee41b7c437283858fa185208fb03b04c94083f114438845b"
+kernel = "591bd23f2e8d76475b398bfb096a4a89e69519eb6cb64c27056f4ec6b583e28f"
 variant = "release"
 tree = "imx6q-xdj-xz.dtb"

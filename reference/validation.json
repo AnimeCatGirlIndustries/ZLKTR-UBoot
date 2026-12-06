@@ -420,9 +420,9 @@
     },
     "release-ab": {
       "status": "passed",
-      "evidence": "build/test/ev-902229b8/release-ab/result.json",
-      "evidence_sha256": "623fcaaa106497ff85c4b5e80e53a35a9da9c800695ddb65963b239407170e46",
-      "build_manifest_sha256": "f49b0a748f435fef8ad4b9a506506f7e1035e2aa7d12f93fee65fdb4b0ebf0c9",
+      "evidence": "build/test/release-ab-fixture2/result.json",
+      "evidence_sha256": "fb65ce2ce21362bd3d0b1dcc7418de53da122fef2f6d1ef35077c261bc2bab3d",
+      "build_manifest_sha256": "ec5ef7fa3d6505224116d69ef66cd44cf94205e1fb4c107516cf429626eae9cd",
       "cases": [
         {
           "case": "release-tftp",
@@ -450,8 +450,8 @@
         "xzboot/nand.py": "6b11708aabe4aa36925622747a6f6df3d60a4d277e48cb761710317786f75941",
         "xzboot/published.py": "016b5960cee75a5e3196fd0b28eb328f1b5beb5baedfcb4f951bac74d2cf1139",
         "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-        "xzboot/rehearse.py": "3185622a2c38594287a59e199661c441277d7acc515cf211d3de1fe220679768",
-        "xzboot/release.py": "f62df5bf1ec34b31253389e7fb2e952fab104254f8efdc4f6893bdf3a173745c",
+        "xzboot/rehearse.py": "81147ac0a68cba694d4c167c41c0cc6532561c7a82d8c52084aa26b31213b9b0",
+        "xzboot/release.py": "aaadb31a69c9efa69f226afe821f471b543a42ea20c124711a35e2c926694151",
         "xzboot/rollout.py": "8e6a154f833b6ccc43f8592f86bfbe0c39dd3a6971fc964aab616568047fbcc4",
         "xzboot/runfile.py": "c19e83e417d4f398798a79e86084f65358401cc83c6f60d8cdc93074c66fbdac",
         "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",

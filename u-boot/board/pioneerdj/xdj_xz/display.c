@@ -168,11 +168,22 @@ int xz_display_init(void)
 	ret = pwm_enable(0);
 	if (ret)
 		goto failed;
-	/* BL_EN (the driver's EN/PWM pin), after valid pixels are ready. One rising edge
-	 * starts the LED driver from off: seen on the unit on 2026-12-05 (the line low 3 s,
-	 * then high: the light back at once, no flicker; xz-linux's backlight spec). Stock's
-	 * pulse (high 2 ms, low 50 ms, high) is not needed.
+	/* BL_EN (the IS31BL3555's EN/PWM pin), after valid pixels are ready, with stock's
+	 * pulse: high 2 ms, low 50 ms, then high. From a cold start a single rising edge
+	 * lights the panel very bright and then settles (seen on the unit, 2026-12-06, on the
+	 * magenta frame of build 902229b8): the driver starts on its soft-start current before
+	 * the APWM trim takes hold. The low of 50 ms exceeds the driver's longest PWM off-time
+	 * (32,750 switching cycles, about 33 ms), so it shuts down and starts again trimmed.
+	 * The kernel's single edge is a re-enable of a driver that has run, not a cold start.
 	 */
+	ret = gpio_set_value(XZ_BACKLIGHT_GPIO, 1);
+	if (ret)
+		goto failed;
+	mdelay(2);
+	ret = gpio_set_value(XZ_BACKLIGHT_GPIO, 0);
+	if (ret)
+		goto failed;
+	mdelay(50);
 	ret = gpio_set_value(XZ_BACKLIGHT_GPIO, 1);
 	if (ret)
 		goto failed;

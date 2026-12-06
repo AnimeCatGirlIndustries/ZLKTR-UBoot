@@ -36,7 +36,7 @@ def run_c(name, source):
 
 class Display(unittest.TestCase):
     def test_board_sequence_and_failures(self):
-        self.assertIn("success and 14 injected failures",
+        self.assertIn("success and 16 injected failures",
                       run_c("display-policy-test", ROOT / "tests/display_host.c"))
 
     def test_magenta_frame_pixels_and_bounds(self):

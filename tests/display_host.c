@@ -9,11 +9,12 @@ static struct udevice test_video = { UCLASS_VIDEO };
 enum fault {
 	NONE, GPIO_REQUEST, GPIO_DIRECTION, PWM_INIT, PWM_CONFIG, PLL_LOCK,
 	VIDEO_PROBE, ABSENT_IPU, WRONG_DIVIDER, WRONG_TIMING, STOPPED_DMA,
-	FILL, SYNC, PWM_ENABLE, ENABLE_HIGH, FAULT_COUNT
+	FILL, SYNC, PWM_ENABLE, PULSE_HIGH1, PULSE_LOW,
+	PULSE_HIGH2, FAULT_COUNT
 };
-enum event { GPIO_HIGH = 1, GPIO_LOW, FLUSH, PWM_ON, PWM_OFF, WATCHDOG, STAGE_MAGENTA, STAGE_HANDOVER, STAGE_IPU, STAGE_JUMP };
+enum event { GPIO_HIGH = 1, GPIO_LOW, DELAY2, DELAY50, FLUSH, PWM_ON, PWM_OFF, WATCHDOG, STAGE_MAGENTA, STAGE_HANDOVER, STAGE_IPU, STAGE_JUMP };
 static enum fault fault;
-static int events[64], event_count, gpio_level, pwm_on, enable_calls;
+static int events[64], event_count, gpio_level, pwm_on, pulse_calls;
 static bool flushed, rendered, probed;
 
 static void event(int e) { assert(event_count < 64); events[event_count++] = e; }
@@ -77,9 +78,10 @@ int gpio_set_value(unsigned gpio, int level)
 	assert(gpio == 147);
 	if (level) assert(flushed && pwm_on);
 	if (pwm_on) {
-		enable_calls++;
-		assert(level && enable_calls == 1); /* one rising edge: no pulse */
-		if (fault == ENABLE_HIGH)
+		pulse_calls++;
+		if ((fault == PULSE_HIGH1 && pulse_calls == 1) ||
+		    (fault == PULSE_LOW && pulse_calls == 2) ||
+		    (fault == PULSE_HIGH2 && pulse_calls == 3))
 			return -EIO;
 	}
 	gpio_level = level;
@@ -150,8 +152,9 @@ int video_sync(struct udevice *dev, bool force)
 }
 void mdelay(unsigned milliseconds)
 {
-	(void)milliseconds;
-	assert(!"the backlight is lit by one edge, with no delay");
+	assert(pwm_on && flushed);
+	assert((milliseconds == 2 && gpio_level) || (milliseconds == 50 && !gpio_level));
+	event(milliseconds == 2 ? DELAY2 : DELAY50);
 }
 
 /* A working display stays lit from the magenta frame through the kernel jump;
@@ -188,18 +191,18 @@ int main(void)
 		test_ipu[0] = 16; test_ipu[1] = 524; test_ipu[2] = BIT(23);
 		backlight_owned = pwm_clocked = display_ready = false;
 		flushed = rendered = probed = false;
-		event_count = gpio_level = pwm_on = enable_calls = 0;
+		event_count = gpio_level = pwm_on = pulse_calls = 0;
 		xz_display_early_init();
 		assert(xz_display_init() == 0); /* Every failure preserves boot. */
 		assert(xz_display_active() == (fault == NONE)); /* Gates the simple-framebuffer handover. */
 		if (fault == NONE) {
-			const int tail[] = { FLUSH, PWM_ON, GPIO_HIGH, STAGE_MAGENTA };
+			const int tail[] = { FLUSH, PWM_ON, GPIO_HIGH, DELAY2, GPIO_LOW, DELAY50, GPIO_HIGH, STAGE_MAGENTA };
 			assert(display_ready && gpio_level && pwm_on);
 			assert(event_count >= (int)ARRAY_SIZE(tail));
 			assert(!memcmp(events + event_count - ARRAY_SIZE(tail), tail, sizeof(tail)));
 		} else {
 			assert(!display_ready && !gpio_level && !pwm_on);
-			if (fault < ENABLE_HIGH) assert(enable_calls == 0);
+			if (fault < PULSE_HIGH1) assert(pulse_calls == 0);
 		}
 		int before = event_count;
 		board_prep_linux(NULL);

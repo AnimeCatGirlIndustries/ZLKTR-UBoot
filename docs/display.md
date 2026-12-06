@@ -32,7 +32,7 @@ on the panel.
 | Video clock | PLL5 840 MHz / 4 → 210 MHz, LDB / 7 → 30 MHz |
 | Framebuffer | RGB565, 800×480×2 bytes; video-uclass reservation near the top of RAM |
 | Brightness | PWM1, 20,000 ns period, duty 64 % (159/248): the board tree's default level 89, stock's luminance setting 3. The PWM is the IS31BL3555's current trim (APWM): the light falls as the duty rises ([xz-linux's backlight spec](../../xz-linux/xz/docs/kernel/spec/README.md)) |
-| Backlight enable | GPIO5_IO19 / CSI0_MCLK (`BL_EN`); one rising edge after the frame is ready. Stock's pulse (high 2 ms, low 50 ms, high) is not needed: one edge starts the driver from off, seen on the unit on 2026-12-05 |
+| Backlight enable | GPIO5_IO19 / CSI0_MCLK (`BL_EN`) after the frame is ready, with stock's pulse: high 2 ms, low 50 ms, then high. A single edge from a cold start lit the panel very bright and then settled (seen on the unit, 2026-12-06); the 50 ms low exceeds the driver's longest PWM off-time (about 33 ms), so it restarts trimmed |
 
 The upstream glitch-avoiding LDB parent switch runs in `board_early_init_f()`,
 before UART/NAND setup, because it temporarily gates shared clock parents. The
@@ -40,7 +40,7 @@ late hook then drives the enable line low, gates/configures PWM1, sets the video
 PLL and LVDS routing, and probes IPUv3. It checks the programmed DI divider,
 vertical total and IDMAC channel enable before drawing. `video_fill()` fills the
 800×480 framebuffer with RGB565 `0xf81f` (red 31, green 0, blue 31), and
-`video_sync()` flushes it before PWM and the enable edge. This is the requested
+`video_sync()` flushes it before PWM and the enable pulse. This is the requested
 solid magenta frame: no bitmap asset, file load or text overlay is needed.
 Serial remains the interactive console.
 
@@ -99,8 +99,8 @@ starts the counter when it is stopped (one volatile LPCR write); `snvs-lpcr` and
 Linux; with no panel there, `magenta visible` stays empty.
 
 `uv run xzboot check` compiles the actual board hook with hardware API doubles. It checks
-frame preparation before illumination, one enable edge with no pulse, a panel left
-lit through the jump after success and dark after each of 14 injected failures. The actual video-uclass fill function is also compiled
+frame preparation before illumination, the 2/50 ms pulse requests, a panel left
+lit through the jump after success and dark after each of 16 injected failures. The actual video-uclass fill function is also compiled
 to check all 384,000 magenta pixels, untouched boundary sentinels and sync/damage
 requests. Isolated functions from the actual driver sources are
 also compiled to check live-clock PWM arithmetic, the scanout buffer address and
