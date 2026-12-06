@@ -70,9 +70,11 @@ microcontroller links) is tested by its own projects ([testing](testing.md)).
 panel over lit with a framebuffer; the kernel kept it until its first mode set and took
 it over at 1.77 s. The UBI partition is laid out and the utility image uses its volumes.
 Next for the loader, on the owner's word and after the display and power-controller
-work: install 1471a695-ab in both copies, then recovery in kernel_b and the release FIT
-in kernel_a. That whole path, and the way back, is rehearsed in the emulator from the
-unit's own flash (`rollout`). The loader does not drive the microcontroller links, the
+work: the cut-over in [cutover](cutover.md): the A-first build on the kernel's current
+board tree (d97de2ab-ab, with the board's pad pulls and the backlight's single enable
+edge, [device-tree](device-tree.md)) in both copies, recovery in kernel_b and the release
+FIT in kernel_a, all on kernel key 06ff7cae. That whole path, and the way back, is
+rehearsed in the emulator from the unit's own flash (`rollout`). The loader does not drive the microcontroller links, the
 mute line, the DSP's reset or any audio clock: it has no SPI, I2C or audio code.
 
 | Work | Evidence needed |

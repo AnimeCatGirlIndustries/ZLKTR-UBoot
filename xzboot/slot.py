@@ -10,6 +10,7 @@ slot-ecc.bin (what a read through ECC must return for the whole slot afterwards)
 manifest.json.
 """
 import json
+import shutil
 import struct
 import tempfile
 from pathlib import Path
@@ -36,6 +37,32 @@ FIT_LIMIT = SIZE - ERASE
 def digest(data):
     import hashlib
     return hashlib.sha256(data).hexdigest()
+
+
+def after_state(capture, directory, name, after):
+    """A capture directory as it will read once a forward package is written: the same capture
+    with one partition's raw image replaced by the package's declared result."""
+    shutil.copytree(capture, directory)
+    data = after.read_bytes()
+    (directory / f"{name}.raw").write_bytes(data)
+    record = json.loads((directory / "capture.json").read_text())
+    record[f"{name}_sha256"] = digest(data)
+    (directory / "capture.json").write_text(json.dumps(record, indent=2) + "\n")
+    return directory
+
+
+def forward_state(capture, forward, name, directory):
+    """The capture as the forward package `forward` will leave it, for a restore package made
+    before that write. The forward package must have been made from this same capture."""
+    record = json.loads((capture / "capture.json").read_text())
+    manifest = json.loads((forward / "manifest.json").read_text())
+    require(manifest.get("operation") == "install", f"{forward} is not an install package")
+    require(manifest.get("snapshot") == {k: record[k] for k in manifest["snapshot"]},
+            f"{forward} was made from another capture than {capture}")
+    after = forward / manifest["files"]["after"]["file"]
+    require(after.is_file() and sha256(after) == manifest["files"]["after"]["sha256"], f"{forward}: its after-state is missing or changed")
+    require(not directory.exists(), f"{directory} already exists")
+    return after_state(capture, directory, name, after)
 
 
 def markers_clear(physical_pages):

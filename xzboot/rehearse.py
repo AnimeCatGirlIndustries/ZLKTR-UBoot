@@ -154,6 +154,16 @@ def inspect_board(console, qmp):
     require("LAN hub: Ext0 RMII 100/full forced" in boot and "LAN hub: port 0 link up" in boot, "LAN hub set-up not reported")
     delay = '1' if 'Boot: factory identity verified' in boot else '-1'
     require(f"bootdelay={delay}" in console.command("printenv bootdelay"), "identity-gated network policy differs")
+    # The board tree's pad group (iomuxc's pinctrl-0, hoggrp: the parked pads at the board's
+    # pulls) is applied when the loader probes the pin controller. xz-emu has no pad
+    # registers, so the probe is what can be seen; the values are the compiled tree's.
+    tree = console.command("dm tree")
+    require(re.search(r"pinctrl\s+\d+\s+\[ \+ \]\s+fsl_imx6q_iomuxc\s", tree), "the loader did not probe iomuxc")
+    require(re.search(r"pinconfig\s+\d+\s+\[ \+ \]\s+pinconfig\s+.*hoggrp", tree), "the board's pad group (hoggrp) was not applied")
+    pwm = pwm_model(qmp)
+    if pwm is not None and lit:
+        # The board tree's default level 89 of 248: a duty of (248 - 89) / 248 = 64 %.
+        require(pwm["enabled"] and 640 <= pwm["duty-permille"] <= 642, f"PWM1 is not at the board's default duty: {pwm}")
     regs = display_registers(qmp)
     require(bool(regs["gpio5_dr"] & (1 << 19)) == lit and regs["gpio5_gdir"] & (1 << 19),
             "backlight enable does not match the display path")
@@ -174,7 +184,7 @@ def inspect_board(console, qmp):
                               ("ecc strength", 8, "bits"), ("ecc step size", 512, "b")):
         require(re.search(name + r"\s+" + str(value) + " " + unit, geometry), f"wrong NAND {name}")
     return dict(registers=regs, framebuffer=int(fb[1], 16), relocation=int(reloc[1], 16), lit=lit, ipu=ipu,
-                pwm=pwm_model(qmp),
+                pwm=pwm,
                 scanout_tested=lit, picture_tested=False)
 
 

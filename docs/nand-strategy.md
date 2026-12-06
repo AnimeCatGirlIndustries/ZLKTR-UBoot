@@ -15,6 +15,9 @@ Live Linux MTD, its device tree and the chip log agree: Macronix MX30LF2G18AC,
 256 MiB SLC NAND, 2,048-byte data plus 64-byte OOB pages, 64 pages per 128 KiB
 erase block, BCH8 per 512 bytes. Offsets below are data offsets, excluding OOB.
 
+The table the unit runs with since the flash root was laid out (2026-12-05), the kernel
+project's tree, which the loader's tree carries ([device-tree](device-tree.md)):
+
 | MTD | Name | Offset | Size |
 |---|---|---:|---:|
 | 0 | boot | `0x00000000` | 3 MiB |
@@ -22,20 +25,15 @@ erase block, BCH8 per 512 bytes. Offsets below are data offsets, excluding OOB.
 | 2 | env | `0x00400000` | 1 MiB |
 | 3 | kernel_a | `0x00500000` | 10 MiB |
 | 4 | kernel_b | `0x00f00000` | 10 MiB |
-| 5 | rootfs | `0x01900000` | 30 MiB |
-| 6 | settings | `0x03700000` | 10 MiB |
-| 7 | pdj | `0x04100000` | 8 MiB |
-| 8 | bb2 | `0x04900000` | 5 MiB |
-| 9 | core | `0x04e00000` | 30 MiB |
-| 10 | gui | `0x06c00000` | 40 MiB |
-| 11 | quickboot | `0x09400000` | 102 MiB |
-| 12 | bb2 | `0x0fa00000` | 5 MiB |
-| 13 | bbt | `0x0ff00000` | 1 MiB |
+| 5 | ubi | `0x01900000` | 230 MiB |
+| 6 | bbt | `0x0ff00000` | 1 MiB |
 
-The duplicate `bb2` names are real: identify regions by number, offset and size.
-There is one reported bad block, global block 1486 at `0x0b9c0000`, in quickboot.
-The audit reported no bad blocks in boot, environment or either kernel slot.
-Future bad blocks still need explicit capacity and failure rules.
+`ubi` spans what stock divided into rootfs, settings, pdj, bb2, core, gui, quickboot and the
+second bb2 (`0x01900000` to `0x0ff00000`); stock's contents there are kept in the vault's
+snapshots (`../xz-vault/unit/xz-1/flash/20261205-pre-rollout-snapshot/`). There is one bad
+block, eraseblock 1486 at `0x0b9c0000`, now inside `ubi` (its PEB 1286), marked at the spare
+area's first byte of its first two pages. The audit reported none in boot, env or either
+kernel slot. The cut-over's layout, before and after, is in [cutover](cutover.md#the-layout).
 
 The running kernel uses fixed DT partitions; `CONFIG_MTD_CMDLINE_PARTS` is off.
 Its old `mtdparts=` command-line text is not the authoritative layout. MTD reports

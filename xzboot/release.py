@@ -23,6 +23,23 @@ from .published import BOOTM, ENV
 
 MOUNTED = b"VFS: Mounted root (ubifs filesystem) readonly"
 INIT = b"Run /sbin/supervisor as init process"
+# Seconds a release must stay up with no reset: past the kernel's watchdog open time-out (30 s,
+# CONFIG_WATCHDOG_OPEN_TIMEOUT) and the loader's WDOG1 period (60 s) after it, twice over. A
+# release whose init does not take the watchdog over resets inside it.
+RELEASE_HOLD = 180
+LOADER_BANNER = "U-Boot 2026.10-xdj-xz-dev"
+
+
+def ubi_writes_only(build):
+    """The write guard for a running release: program and erase refused everywhere but the ubi
+    partition, where the supervisor mounts config and data read-write."""
+    from .tree import compiled_leaves, compiled_partitions
+    ubi = next(p for p in compiled_partitions(compiled_leaves(build)[2]) if p["name"] == "ubi")
+    first, last = ubi["offset"] // PAGE, (ubi["offset"] + ubi["bytes"]) // PAGE - 1
+    return "clear;" + ";".join(f"fail {op} {a}-{b} times=always" for a, b in ((0, first - 1), (last + 1, 131071))
+                               for op in ("program", "erase"))
+
+
 IDENTITY = b"bootdelay=-1\0bootcmd=echo STOCK_PRIMARY\0baudrate=115200\0ethaddr=02:00:00:00:00:01\0\0"
 
 
@@ -72,14 +89,13 @@ def release_boot(framework, args, info, package, out, case):
             source, tried = "nand-a", order[:order.index("a") + 1]
             result["slot_order"] = order
         with guest(framework, args, nand, directory / "boot-1", tftp) as (console, qmp, void):
+            from .installation import LOCKED
+            qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)   # no write up to init
             start = time.monotonic()
             console.until(MOUNTED, args.seconds)
             result["seconds_to_root"] = round(time.monotonic() - start, 1)
-            try:
-                console.until(INIT, 20)
-                result["init_started"] = True
-            except TimeoutError:
-                result["init_started"] = False
+            console.until(INIT, 20)
+            result["init_started"] = True
             text = console.data.decode(errors="replace")
             if source == "tftp":
                 require(f"Bytes transferred = {size}" in text, "the loader did not fetch the whole FIT by TFTP")
@@ -100,6 +116,16 @@ def release_boot(framework, args, info, package, out, case):
             result["command_line"] = line[1].strip()
             require("Kernel panic" not in text[:text.find(MOUNTED.decode())], "kernel panicked before mounting its root")
             result["bootm"] = BOOTM
+            require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the boot attempted a NAND write before init")
+            qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=ubi_writes_only(args.build))
+            held = time.monotonic()
+            while time.monotonic() - held < RELEASE_HOLD:
+                later = console.data.decode(errors="replace")
+                require(later.count(LOADER_BANNER) == 1 and "Kernel panic" not in later,
+                        f"the release did not stay up: reset or panic {round(time.monotonic() - start)} s after power-on")
+                time.sleep(1)
+            require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the running release wrote outside the ubi partition")
+            result["held_seconds"] = RELEASE_HOLD
         result["status"] = "passed"
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"

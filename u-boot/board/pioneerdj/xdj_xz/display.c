@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0+
-/* Main LCD: xzii board-values.md, its XZ DTS, and vendor IS31BL3555 sequence. */
+/* Main LCD: the board tree (imx6q-xdj-xz.dts) and xz-linux xz/docs/kernel/spec (the backlight). */
 #ifdef XZ_DISPLAY_HOST_TEST
 #include "display_host.h"
 #else
@@ -28,7 +28,15 @@ void xz_linux_watchdog_start(void);
 
 #define XZ_BACKLIGHT_GPIO IMX_GPIO_NR(5, 19)
 #define XZ_PWM_PERIOD_NS 20000
-#define XZ_PWM_DUTY_NS (XZ_PWM_PERIOD_NS * 159 / 248)
+/* PWM1 drives the IS31BL3555's APWM pin (LCD_xPWM, service manual MAIN 2/15), which trims
+ * the LED current down by its duty: full current at no duty, none at 100 %. The board tree's
+ * levels fall with the duty, level n = (248 - n) / 248; its default level is 89, a duty of
+ * 64 %, stock's luminance setting 3 (PWMSAR 282 of 440 under stock). Linux writes the same
+ * duty at its default level, so nothing moves at the hand-over.
+ */
+#define XZ_BACKLIGHT_LEVELS 248
+#define XZ_BACKLIGHT_DEFAULT 89
+#define XZ_PWM_DUTY_NS (XZ_PWM_PERIOD_NS * (XZ_BACKLIGHT_LEVELS - XZ_BACKLIGHT_DEFAULT) / XZ_BACKLIGHT_LEVELS)
 
 static bool backlight_owned;
 static bool pwm_clocked;
@@ -160,15 +168,11 @@ int xz_display_init(void)
 	ret = pwm_enable(0);
 	if (ret)
 		goto failed;
-	/* Vendor's IS31BL3555-ZLS4 enable pulse, after valid pixels are ready. */
-	ret = gpio_set_value(XZ_BACKLIGHT_GPIO, 1);
-	if (ret)
-		goto failed;
-	mdelay(2);
-	ret = gpio_set_value(XZ_BACKLIGHT_GPIO, 0);
-	if (ret)
-		goto failed;
-	mdelay(50);
+	/* BL_EN (the driver's EN/PWM pin), after valid pixels are ready. One rising edge
+	 * starts the LED driver from off: seen on the unit on 2026-12-05 (the line low 3 s,
+	 * then high: the light back at once, no flicker; xz-linux's backlight spec). Stock's
+	 * pulse (high 2 ms, low 50 ms, high) is not needed.
+	 */
 	ret = gpio_set_value(XZ_BACKLIGHT_GPIO, 1);
 	if (ret)
 		goto failed;

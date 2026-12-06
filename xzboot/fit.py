@@ -52,9 +52,12 @@ def package(spec, build, out):
 
 
 def package_dir(build, spec):
-    """Where a spec's package for one loader build lives: never shared between builds."""
+    """Where a spec's package lives: per loader build and per kernel, so a package made for one
+    loader or kernel is never overwritten by, or mistaken for, another's."""
+    import re
     build_id = json.loads((Path(build) / 'manifest.json').read_text())['build_id']
-    return ROOT / 'build/packages' / build_id / Path(spec).stem
+    kernel = re.search(r'/kernel/([0-9a-f]{12})', Path(spec).read_text())
+    return ROOT / 'build/packages' / build_id / (kernel[1] if kernel else 'other') / Path(spec).stem
 
 
 def ensure(spec, build):

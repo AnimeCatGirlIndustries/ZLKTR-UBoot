@@ -32,6 +32,8 @@ def parser():
     what.add_argument("--fit-package", type=Path, help="a FIT package directory (manifest.json, boot.itb)")
     what.add_argument("--restore", type=Path, help="a whole-slot raw capture to put back")
     slot.add_argument("--target", choices=("hardware", "emulator"), help="required with --restore")
+    slot.add_argument("--after", type=Path, metavar="FORWARD", help="with --restore: the install package about to be written from the same "
+                      "snapshot; the restore is made against the state it will leave, before it is written")
     bootfit = commands.add_parser("boot-fit", help="boot a packaged FIT in the emulator by the unit's route and record it",
                                   description="ROM reset, modern U-Boot as primary (the unit's layout), its own DHCP/TFTP of "
                                   "xdj/boot.itb, no typed commands. Writes build/test/fit-<stamp>/result.json with the loader's "
@@ -67,8 +69,10 @@ def parser():
     boot.add_argument("--out", type=Path, required=True)
     boot.add_argument("--target", choices=("hardware", "emulator"), required=True)
     boot.add_argument("--restore", type=Path, help="a whole boot-partition raw capture whose copy to put back; default installs this build")
+    boot.add_argument("--after", type=Path, metavar="FORWARD", help="with --restore: the install package about to be written from the same "
+                      "snapshot; the restore is made against the state it will leave, before it is written")
     k = commands.add_parser("package", help="create a reproducible FIT from a TOML specification")
-    k.add_argument("--out", type=Path, help="output directory; default build/packages/<build id>/<spec stem>")
+    k.add_argument("--out", type=Path, help="output directory; default build/packages/<build id>/<kernel key>/<spec stem>")
     t = commands.add_parser("test", help="package inputs and test from captured ROM through NAND/TFTP")
     from .rehearse import CASES
     t.add_argument("--case", dest="only", choices=CASES, action="append", help="repeat to select cases; default all")
@@ -137,8 +141,14 @@ def main(argv=None):
             from . import bootcopy
             framework = load_framework(args.xzii)
             if args.restore:
-                result = bootcopy.restore(framework, args.build, args.copy, args.restore, args.snapshot, args.out, args.target)
+                snapshot = args.snapshot
+                if args.after:
+                    from .slot import forward_state
+                    snapshot = forward_state(args.snapshot, args.after, "boot", args.out.with_name(args.out.name + ".after-state"))
+                result = bootcopy.restore(framework, args.build, args.copy, args.restore, snapshot, args.out, args.target)
             else:
+                if args.after:
+                    raise ValueError("--after goes with --restore")
                 result = bootcopy.install(framework, args.build, args.copy, args.snapshot, args.out, args.target)
             print(f"PACKAGED: {args.out}; {result['operation']} loader copy {args.copy}; {len(result['steps'])} block steps")
         elif args.command == "slot-package":
@@ -146,11 +156,16 @@ def main(argv=None):
             from . import slot
             framework = load_framework(args.xzii)
             if args.fit_package:
+                if args.after:
+                    raise ValueError("--after goes with --restore")
                 result = slot.install(framework, args.build, args.slot, args.fit_package, args.snapshot, args.out)
             else:
                 if not args.target:
                     raise ValueError("--restore needs --target")
-                result = slot.restore(framework, args.build, args.slot, args.restore, args.snapshot, args.out, args.target)
+                snapshot = args.snapshot
+                if args.after:
+                    snapshot = slot.forward_state(args.snapshot, args.after, f"kernel_{args.slot}", args.out.with_name(args.out.name + ".after-state"))
+                result = slot.restore(framework, args.build, args.slot, args.restore, snapshot, args.out, args.target)
             print(f"PACKAGED: {args.out}; {result['operation']} {result['partition']['name']}; {len(result['actions'])} erase blocks to write")
         elif args.command == "test" and tomllib.loads(args.spec.read_text()).get("profile") == "release":
             from .release import run

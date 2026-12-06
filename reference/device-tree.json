@@ -1,8 +1,8 @@
 {
   "source": "/Volumes/PMD/Projects/xz-linux/arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz.dts",
-  "source_sha256": "87a24ad34e5e7b9f9923719435d032f76237bad5a1c7a7e88f0f926361981515",
+  "source_sha256": "9b8ec85950b1ba307cadb17dd863fc01cdb4ba3795f0ee3c3fc612a5cdadc0bd",
   "destination": "u-boot/arch/arm/dts/imx6q-xdj-xz.dts",
-  "destination_sha256": "4411888b560cc81021d0cba1d0e16ffa4075a86092d644666a50a83475ec06fc",
+  "destination_sha256": "b05cc9759686874f4e33055b70f16bd5f019c398396b83878cc1961d1bf3bdb5",
   "transformation": "remove comments only; all board definitions retained",
   "inventory": {
     "overrides": [
@@ -13,7 +13,13 @@
       "ecspi4",
       "ecspi5",
       "fec",
+      "gpio1",
+      "gpio2",
       "gpio3",
+      "gpio4",
+      "gpio5",
+      "gpio6",
+      "gpio7",
       "gpmi",
       "i2c1",
       "i2c2",
@@ -27,6 +33,8 @@
       "uart1",
       "usbh1",
       "usbotg",
+      "usbphynop1",
+      "usbphynop2",
       "usdhc3"
     ],
     "pin_groups": [

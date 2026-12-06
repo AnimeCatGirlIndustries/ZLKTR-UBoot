@@ -47,9 +47,9 @@
 		pinctrl-names = "default";
 		pinctrl-0 = <&pinctrl_backlight>;
 		pwms = <&pwm1 0 20000 0>;
-		brightness-levels = <0 248>;
+		brightness-levels = <248 0>;
 		num-interpolated-steps = <248>;
-		default-brightness-level = <159>;
+		default-brightness-level = <89>;
 		enable-gpios = <&gpio5 19 GPIO_ACTIVE_HIGH>;
 	};
 
@@ -155,18 +155,6 @@
 		led-11 {
 			label = "xz:load2";
 			gpios = <&gpio4 20 GPIO_ACTIVE_HIGH>;
-			default-state = "off";
-		};
-
-		led-12 {
-			label = "xz:debug-green";
-			gpios = <&gpio4 28 GPIO_ACTIVE_HIGH>;
-			default-state = "off";
-		};
-
-		led-13 {
-			label = "xz:debug-red";
-			gpios = <&gpio4 29 GPIO_ACTIVE_HIGH>;
 			default-state = "off";
 		};
 	};
@@ -326,7 +314,7 @@
 		label = "panel";
 		spi-max-frequency = <1500000>;
 		spi-cpha;
-		request-gpios = <&gpio5 16 GPIO_ACTIVE_HIGH>;	
+		request-gpios = <&gpio5 16 GPIO_ACTIVE_HIGH>;
 	};
 };
 
@@ -440,7 +428,7 @@
 		interrupts = <13 IRQ_TYPE_LEVEL_LOW>;
 
 		regulators {
-			sw1a_reg: sw1ab {
+			sw1a_reg: sw1ab {	
 				regulator-min-microvolt = <300000>;
 				regulator-max-microvolt = <1875000>;
 				regulator-boot-on;
@@ -448,7 +436,7 @@
 				regulator-ramp-delay = <6250>;
 			};
 
-			sw1c_reg: sw1c {
+			sw1c_reg: sw1c {	
 				regulator-min-microvolt = <300000>;
 				regulator-max-microvolt = <1875000>;
 				regulator-boot-on;
@@ -456,7 +444,7 @@
 				regulator-ramp-delay = <6250>;
 			};
 
-			sw2_reg: sw2 {
+			sw2_reg: sw2 {	
 				regulator-min-microvolt = <800000>;
 				regulator-max-microvolt = <3300000>;
 				regulator-boot-on;
@@ -464,7 +452,7 @@
 				regulator-ramp-delay = <6250>;
 			};
 
-			sw3a_reg: sw3a {
+			sw3a_reg: sw3a {	
 				regulator-min-microvolt = <400000>;
 				regulator-max-microvolt = <1975000>;
 				regulator-boot-on;
@@ -478,64 +466,58 @@
 				regulator-always-on;
 			};
 
-			sw4_reg: sw4 {
+			sw4_reg: sw4 {	
 				regulator-min-microvolt = <800000>;
 				regulator-max-microvolt = <3300000>;
-				regulator-always-on;
 			};
 
-			swbst_reg: swbst {
+			swbst_reg: swbst {	
 				regulator-min-microvolt = <5000000>;
 				regulator-max-microvolt = <5150000>;
 				regulator-always-on;
 			};
 
-			snvs_reg: vsnvs {
+			snvs_reg: vsnvs {	
 				regulator-min-microvolt = <1000000>;
 				regulator-max-microvolt = <3000000>;
 				regulator-boot-on;
 				regulator-always-on;
 			};
 
-			vref_reg: vrefddr {
+			vref_reg: vrefddr {	
 				regulator-boot-on;
 				regulator-always-on;
 			};
 
-			vgen1_reg: vgen1 {
+			vgen1_reg: vgen1 {	
 				regulator-min-microvolt = <800000>;
 				regulator-max-microvolt = <1550000>;
-				regulator-always-on;
 			};
 
-			vgen2_reg: vgen2 {
+			vgen2_reg: vgen2 {	
 				regulator-min-microvolt = <800000>;
 				regulator-max-microvolt = <1550000>;
-				regulator-always-on;
 			};
 
-			vgen3_reg: vgen3 {
+			vgen3_reg: vgen3 {	
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <3300000>;
+			};
+
+			vgen4_reg: vgen4 {	
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <3300000>;
+			};
+
+			vgen5_reg: vgen5 {	
 				regulator-min-microvolt = <1800000>;
 				regulator-max-microvolt = <3300000>;
 				regulator-always-on;
 			};
 
-			vgen4_reg: vgen4 {
+			vgen6_reg: vgen6 {	
 				regulator-min-microvolt = <1800000>;
 				regulator-max-microvolt = <3300000>;
-				regulator-always-on;
-			};
-
-			vgen5_reg: vgen5 {
-				regulator-min-microvolt = <1800000>;
-				regulator-max-microvolt = <3300000>;
-				regulator-always-on;
-			};
-
-			vgen6_reg: vgen6 {
-				regulator-min-microvolt = <1800000>;
-				regulator-max-microvolt = <3300000>;
-				regulator-always-on;
 			};
 		};
 	};
@@ -592,6 +574,14 @@
 	status = "okay";
 };
 
+&usbphynop1 {
+	status = "disabled";
+};
+
+&usbphynop2 {
+	status = "disabled";
+};
+
 &usbh1 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&pinctrl_usbh1>;
@@ -599,20 +589,78 @@
 	status = "okay";
 };
 
+&gpio1 {
+	gpio-line-names =
+		"", "", "AUTH_xRST", "", "", "", "", "",
+		"", "", "", "", "MIXER_xRDY", "", "", "",
+		"ERP_REQ", "", "ERP_CONT", "", "", "", "", "",
+		"", "", "", "", "", "", "", "";
+};
+
+&gpio2 {
+	gpio-line-names =
+		"", "", "", "", "", "", "", "",
+		"", "", "", "SD_WP", "", "ENET_ETHER_INT", "", "",
+		"BT_CFG3_6", "BT_CFG3_5", "BT_CFG3_4", "BT_CFG3_3",
+		"BT_CFG3_2", "BT_CFG3_1", "BT_CFG3_0", "",
+		"", "", "BT_CFG4_5", "BT_CFG4_2",
+		"BT_CFG4_3", "BT_CFG4_4", "BT_CFG4_6", "BT_CFG4_7";
+};
+
 &gpio3 {
+	gpio-line-names =
+		"BT_CFG1_0", "BT_CFG1_1", "BT_CFG1_2", "BT_CFG1_3",
+		"BT_CFG1_4", "BT_CFG1_5", "BT_CFG1_6", "BT_CFG1_7",
+		"BT_CFG2_0", "BT_CFG2_1", "BT_CFG2_2", "BT_CFG2_3",
+		"BT_CFG2_4", "BT_CFG2_5", "BT_CFG2_6", "BT_CFG2_7",
+		"", "", "", "", "ERP_xCS", "", "", "",
+		"xRDY2", "", "", "USB_RE1_xRST", "", "", "ERP_WRITE", "USBAHUB_xRST";
+
 	usb-a-hub-reset-hog {
 		gpio-hog;
 		gpios = <31 GPIO_ACTIVE_HIGH>;
 		output-high;
 		line-name = "usb-a-hub-rst";
 	};
+};
 
-	usb-a-redriver1-reset-hog {
+&gpio4 {
+	gpio-line-names =
+		"", "", "", "", "", "", "", "",
+		"", "", "", "", "", "", "TCP_xINT", "",
+		"LED_L9", "USB_RE2_xRST", "LED_L10", "LED_L11", "LED_L12", "", "", "",
+		"xRDY1", "", "", "", "IMX_IND_LED2", "IMX_IND_LED1", "USB1_OCS", "LANHUB_xRST";
+
+	lan-switch-reset-hog {
 		gpio-hog;
-		gpios = <27 GPIO_ACTIVE_HIGH>;
+		gpios = <31 GPIO_ACTIVE_HIGH>;
 		output-high;
-		line-name = "usb-a-redriver1-rst";
+		line-name = "lan-switch-rst";
 	};
+};
+
+&gpio5 {
+	gpio-line-names =
+		"BT_CFG4_1", "", "", "", "BT_CFG4_0", "", "", "",
+		"", "", "", "", "", "", "", "PNL_CONT",
+		"PNL_REQ", "", "", "BL_EN", "", "PNL_xCS1", "", "",
+		"", "", "", "", "", "", "LED_L1", "LED_L2";
+};
+
+&gpio6 {
+	gpio-line-names =
+		"LED_L3", "LED_L4", "LED_L5", "LED_L6", "LED_L7", "LED_L8", "BT_CFG3_7", "",
+		"", "", "", "", "", "", "", "SD3_xCD",
+		"", "", "", "", "", "", "", "",
+		"", "", "", "", "", "", "", "";
+};
+
+&gpio7 {
+	gpio-line-names =
+		"", "", "", "", "", "", "", "",
+		"", "", "", "", "USB2_OCS", "PMIC_xINT", "", "",
+		"", "", "", "", "", "", "", "",
+		"", "", "", "", "", "", "", "";
 };
 
 &usbotg {
@@ -639,10 +687,13 @@
 		pinctrl_hog: hoggrp {
 			fsl,pins = <
 				
-				MX6QDL_PAD_EIM_D16__GPIO3_IO16          0x1b0b0	
-				MX6QDL_PAD_EIM_D17__GPIO3_IO17          0x1b0b0	
-				MX6QDL_PAD_EIM_D18__GPIO3_IO18          0x1b0b0	
-				MX6QDL_PAD_EIM_D19__GPIO3_IO19          0x1b0b0	
+				MX6QDL_PAD_EIM_D16__GPIO3_IO16          0x130b0	
+				MX6QDL_PAD_EIM_D17__GPIO3_IO17          0x130b0	
+				MX6QDL_PAD_EIM_D18__GPIO3_IO18          0x130b0	
+				MX6QDL_PAD_EIM_D19__GPIO3_IO19          0x130b0	
+				
+				MX6QDL_PAD_DISP0_DAT7__GPIO4_IO28       0x1b0b0	
+				MX6QDL_PAD_DISP0_DAT8__GPIO4_IO29       0x1b0b0	
 				
 				MX6QDL_PAD_SD1_DAT1__GPIO1_IO17         0x10	
 				MX6QDL_PAD_SD1_DAT2__GPIO1_IO19         0x1b0b0	
@@ -782,7 +833,7 @@
 				MX6QDL_PAD_EIM_CS1__ECSPI2_MOSI         0x100b1
 				MX6QDL_PAD_EIM_OE__ECSPI2_MISO          0x100b1
 				
-				MX6QDL_PAD_EIM_D24__GPIO3_IO24          0x100b1
+				MX6QDL_PAD_EIM_D24__GPIO3_IO24          0x1b0b1
 			>;
 		};
 
@@ -793,7 +844,7 @@
 				MX6QDL_PAD_DISP0_DAT1__ECSPI3_MOSI      0x100b1
 				MX6QDL_PAD_DISP0_DAT2__ECSPI3_MISO      0x100b1
 				
-				MX6QDL_PAD_DISP0_DAT3__GPIO4_IO24       0x100b1
+				MX6QDL_PAD_DISP0_DAT3__GPIO4_IO24       0x1b0b1
 			>;
 		};
 
@@ -805,18 +856,18 @@
 				MX6QDL_PAD_EIM_D22__ECSPI4_MISO         0x100b1
 				
 				MX6QDL_PAD_EIM_D20__GPIO3_IO20          0x1b0b0
+
+				MX6QDL_PAD_SD1_DAT0__GPIO1_IO16         0x130b0
 				
-				MX6QDL_PAD_SD1_DAT0__GPIO1_IO16         0x1b0b0
+				MX6QDL_PAD_SD1_CMD__GPIO1_IO18          0x130b0
 				
-				MX6QDL_PAD_SD1_CMD__GPIO1_IO18          0x1b0b0
-				
-				MX6QDL_PAD_EIM_D30__GPIO3_IO30          0x1b0b0
+				MX6QDL_PAD_EIM_D30__GPIO3_IO30          0x130b0
 				
 				MX6QDL_PAD_CSI0_VSYNC__GPIO5_IO21       0x1b0b0
 				
-				MX6QDL_PAD_DISP0_DAT22__GPIO5_IO16      0x1b0b0
+				MX6QDL_PAD_DISP0_DAT22__GPIO5_IO16      0x130b0
 				
-				MX6QDL_PAD_DISP0_DAT21__GPIO5_IO15      0x1b0b0
+				MX6QDL_PAD_DISP0_DAT21__GPIO5_IO15      0x130b0
 			>;
 		};
 
@@ -900,9 +951,6 @@
 
 		pinctrl_leds: ledsgrp {
 			fsl,pins = <
-				
-				MX6QDL_PAD_DISP0_DAT7__GPIO4_IO28       0x1b0b0	
-				MX6QDL_PAD_DISP0_DAT8__GPIO4_IO29       0x1b0b0	
 				
 				MX6QDL_PAD_CSI0_DAT12__GPIO5_IO30       0x1b0b0	
 				MX6QDL_PAD_CSI0_DAT13__GPIO5_IO31       0x1b0b0	

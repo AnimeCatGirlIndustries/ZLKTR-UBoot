@@ -37,14 +37,15 @@ import shutil
 import subprocess
 import time
 import traceback
+from hashlib import sha256 as _sha256
 
 from .contract import PAGE, ROOT, require, sha256, verify_build
 from .emulator import B_BOOT_FILE, RunDir, free_port, guest, tftp_put
 from .fit import XS, ensure
 from .installation import LOCKED, delivery, guard_rows, slot_delivery, to_recovery, wait_ssh
 from .nand import MARKER_PAGES, RAW_PAGE, SLOTS, physical
-from .slot import digest
-from .release import INIT, MOUNTED, chip
+from .slot import forward_state
+from .release import INIT, LOADER_BANNER, MOUNTED, RELEASE_HOLD, chip, ubi_writes_only
 
 
 def rollout(framework, args, info, package, out, case="rollout"):
@@ -128,7 +129,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 require(manifest["steps"], f"copy {copy} already holds the next build")
                 # The way back, made now: this capture's copy, onto the state the write will leave.
                 back = directory / f"restore-copy{copy}"
-                bootcopy.restore(framework, nxt, copy, snapshot / "boot.raw", after_state(snapshot, directory / f"after-copy{copy}", "boot", loader / "boot-after.raw"),
+                bootcopy.restore(framework, nxt, copy, snapshot / "boot.raw", forward_state(snapshot, loader, "boot", directory / f"after-copy{copy}"),
                                  back, "emulator")
                 restores.append(("copy", copy, back))
                 guard(guard_rows(manifest["steps"], 0))
@@ -141,6 +142,38 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 if copy == 1:
                     require("failure stops at the console" in text, "copy 1 was not entered as primary")
                 note(f"next loader written to copy {copy} ({len(manifest['steps'])} blocks); restart ran it and it fetched recovery by TFTP")
+
+            # The window before kernel_b holds the new recovery: a restart with no network. The next
+            # loader rejects kernel_a (a stock uImage: no FIT) and starts what kernel_b holds: on the
+            # unit's snapshot its old recovery FIT; on stock slots nothing, and it stops at its console.
+            (tftp / B_BOOT_FILE).unlink()
+            guard(LOCKED)
+            start = len(console.data)
+            qmp.cmd("system_reset")
+            unit_b = "unit_chip" in args.run.captures
+            console.until(b"Starting kernel" if unit_b else b"XZ_PRIMARY_STOPPED", args.seconds + 90, start)
+            text = console.data[start:].decode(errors="replace")
+            require("XZ_NETWORK_BOOT_FAILED" in text and "Slot A: no bootable FIT" in text, "with no network the next loader did not reject kernel_a's uImage")
+            if unit_b:
+                found = re.search(r"Slot B: FIT of (\d+) bytes read from kernel_b", text)
+                require(found and text.count("sha256+ OK") == 3, "with no network the next loader did not verify kernel_b's FIT")
+                line = re.search(r"Kernel command line: (.*)", console.data[start:].decode(errors="replace"))
+                result["no_network_window"] = dict(kernel_b_fit_bytes=int(found[1]), command_line=line[1].strip() if line else None)
+                note(f"restart with no network before kernel_b is written: kernel_a's uImage rejected, kernel_b's FIT ({found[1]} bytes) verified and started")
+            else:
+                result["no_network_window"] = dict(stopped=True)
+                note("restart with no network before kernel_b is written: both stock slots rejected, the loader stops at its console")
+            # Back to recovery for the kernel_b write: the file served again; the started kernel is
+            # left to the watchdog, else reset.
+            tftp_put(tftp, B_BOOT_FILE, recovery[0])
+            start = len(console.data)
+            try:
+                console.until(LOADER_BANNER.encode(), 120, start)
+            except TimeoutError:
+                qmp.cmd("system_reset")
+            console.until(b"Not backgrounding", args.seconds + 60, start)
+            wait_ssh(framework, void.parent, port, args.seconds)
+            require(refused() == 0, "the no-network window wrote to NAND")
 
             def flash_root():
                 """The system volume, by the services flash-root install from the running recovery."""
@@ -168,7 +201,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 manifest = slot.install(framework, nxt, which, fit[0].parent, snapshot, slot_package)
                 back = directory / f"restore-slot-{which}"
                 slot.restore(framework, nxt, which, snapshot / f"kernel_{which}.raw",
-                             after_state(snapshot, directory / f"after-slot-{which}", f"kernel_{which}", slot_package / f"kernel_{which}-after.raw"),
+                             forward_state(snapshot, slot_package, f"kernel_{which}", directory / f"after-slot-{which}"),
                              back, "emulator")
                 restores.append(("slot", which, back))
                 guard(guard_rows(manifest["actions"], SLOTS[which][0]))
@@ -181,16 +214,22 @@ def rollout(framework, args, info, package, out, case="rollout"):
             guard(LOCKED)
             start = len(console.data)
             delivery(port, "restart", directory / "copy1", directory / "restart-release.json", mode="normal")
-            result["warm"] = booted_release(console, qmp, release, args.seconds, start)
-            note(f"restart with no TFTP file: kernel_a's release FIT booted, root mounted from flash in {result['warm']['seconds_to_root']} s, no NAND write")
-            written = sha256(nand)
+            result["warm"] = booted_release(console, qmp, release, args.seconds, start, ubi_writes_only(args.build))
+            note(f"restart with no TFTP file: kernel_a's release FIT booted, root mounted from flash in {result['warm']['seconds_to_root']} s, "
+                 f"no NAND write up to init, up {RELEASE_HOLD} s with no reset and no write outside ubi")
+            qmp.cmd("stop")
+            ubi = partition("ubi", args.build)
+            u0, u1 = ubi["offset"] // PAGE * RAW_PAGE, (ubi["offset"] + ubi["bytes"]) // PAGE * RAW_PAGE
+            cells = nand.read_bytes()
+            outside = sha256_bytes(cells[:u0] + cells[u1:])
 
         with guest(framework, args, nand, directory / "boot-2", tftp, port) as (console, qmp, void):
             qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)
-            result["cold"] = booted_release(console, qmp, release, args.seconds, 0)
+            result["cold"] = booted_release(console, qmp, release, args.seconds, 0, ubi_writes_only(args.build))
             qmp.cmd("stop")
-            require(sha256(nand) == written, "the power-on boot changed NAND")
-            note("power-on with no TFTP file: the same")
+            cells = nand.read_bytes()
+            require(sha256_bytes(cells[:u0] + cells[u1:]) == outside, "the power-on boot changed NAND outside the ubi partition")
+            note(f"power-on with no TFTP file: the same, up {RELEASE_HOLD} s")
 
         # The way back, in reverse, from recovery fetched through the next loader.
         tftp_put(tftp, B_BOOT_FILE, recovery[0])
@@ -302,6 +341,10 @@ def rollout(framework, args, info, package, out, case="rollout"):
     return result
 
 
+def sha256_bytes(data):
+    return _sha256(data).hexdigest()
+
+
 def partition(name, build):
     from .tree import compiled_leaves, compiled_partitions
     return next(p for p in compiled_partitions(compiled_leaves(build)[2]) if p["name"] == name)
@@ -318,19 +361,7 @@ def flashroot(port, operation, path, out, store, timeout=600):
     return json.loads(out.read_text())
 
 
-def after_state(capture, directory, name, after):
-    """A capture directory as it will read once a forward package is written: the same capture
-    with one partition's raw image replaced by the package's declared result."""
-    shutil.copytree(capture, directory)
-    data = after.read_bytes()
-    (directory / f"{name}.raw").write_bytes(data)
-    record = json.loads((directory / "capture.json").read_text())
-    record[f"{name}_sha256"] = digest(data)
-    (directory / "capture.json").write_text(json.dumps(record, indent=2) + "\n")
-    return directory
-
-
-def booted_release(console, qmp, release, seconds, start):
+def booted_release(console, qmp, release, seconds, start, running):
     """The next loader, finding no TFTP file, reads kernel_a and the release kernel runs its init."""
     began = time.monotonic()
     console.until(MOUNTED, seconds + 90, start)
@@ -345,4 +376,16 @@ def booted_release(console, qmp, release, seconds, start):
             "the release FIT was not verified and started from kernel_a")
     require("Kernel panic" not in text, "the release kernel panicked")
     require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the boot attempted a NAND write")
-    return dict(seconds_to_root=took, source="nand-a")
+    qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=running)   # config and data mount read-write
+    # The loader starts WDOG1 (60 s) for Linux; the kernel keeps it alive only until its open
+    # time-out (30 s, CONFIG_WATCHDOG_OPEN_TIMEOUT), then the supervisor must. Hold well past
+    # both: a release that does not take the watchdog over resets here, and on the unit would
+    # loop through every boot.
+    held = time.monotonic()
+    while time.monotonic() - held < RELEASE_HOLD:
+        later = console.data[start:].decode(errors="replace")
+        require(later.count(LOADER_BANNER) == 1 and "Kernel panic" not in later,
+                f"the release did not stay up: reset or panic {round(time.monotonic() - began)} s after the restart")
+        time.sleep(1)
+    require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the running release wrote outside the ubi partition")
+    return dict(seconds_to_root=took, source="nand-a", held_seconds=RELEASE_HOLD)

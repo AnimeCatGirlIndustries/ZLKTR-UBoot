@@ -15,7 +15,7 @@ next = "build/xdj-xz-ab"
 
 # The rollout case also installs this system volume (a root store entry) into the UBI partition.
 [rollout]
-system_volume = "e472c9f934443b1b2bc58aadd937c370d2945915fa5c0f9ff943526a99e25bd4"
+system_volume = "2df378202d8e9d23a2bbc45a595637e6eb0a7566b2ba089e8cbcd5ffba4b9caf"
 
 [stores]
 kernel = "/Volumes/PMD/build/kernel"
@@ -28,42 +28,42 @@ root = "/Volumes/PMD/build/root"
 [images.diagnostic]
 profile = "diagnostic"
 target = "emulator"
-kernel = "c011bf6b00b694b3a15fcb98308e8afe2db5721e6653fb39143dea0de0d15526"
+kernel = "06ff7cae8fcbcbb6ee41b7c437283858fa185208fb03b04c94083f114438845b"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu-diagnostic.dtb"
-root = "03a36127c1464d22dc2017c9b989c7c61e72db663c339f337099468f8c17ddab"
+root = "1a1adf7537baef14c6c10446cffd845a2707f31fa0582c7ef8edfce06a29abf5"
 
 # the recovery system the NAND writers run from
 [images.recovery]
 profile = "recovery"
 target = "emulator"
-kernel = "c011bf6b00b694b3a15fcb98308e8afe2db5721e6653fb39143dea0de0d15526"
+kernel = "06ff7cae8fcbcbb6ee41b7c437283858fa185208fb03b04c94083f114438845b"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu.dtb"
-root = "03a36127c1464d22dc2017c9b989c7c61e72db663c339f337099468f8c17ddab"
+root = "1a1adf7537baef14c6c10446cffd845a2707f31fa0582c7ef8edfce06a29abf5"
 
 # nothing services the watchdog: the named watchdog fault image
 [images.recovery-hang]
 profile = "diagnostic"
 target = "emulator"
-kernel = "c011bf6b00b694b3a15fcb98308e8afe2db5721e6653fb39143dea0de0d15526"
+kernel = "06ff7cae8fcbcbb6ee41b7c437283858fa185208fb03b04c94083f114438845b"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu-recovery-diagnostic.dtb"
-root = "03a36127c1464d22dc2017c9b989c7c61e72db663c339f337099468f8c17ddab"
+root = "1a1adf7537baef14c6c10446cffd845a2707f31fa0582c7ef8edfce06a29abf5"
 
 [images.utility]
 profile = "utility"
 target = "emulator"
-kernel = "c011bf6b00b694b3a15fcb98308e8afe2db5721e6653fb39143dea0de0d15526"
+kernel = "06ff7cae8fcbcbb6ee41b7c437283858fa185208fb03b04c94083f114438845b"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu.dtb"
-root = "af7b81f2710bbb8a57c4e82e15f7e46c6f91aefac0e5c5ec11b5a8e915352c64"
+root = "0a232123509584b8b580ced3cc2b1cd5a2093448b5c8adbe48adbfe2ded01fd2"
 
 # mounts its root from flash: no ramdisk
 [images.release]
 profile = "release"
 target = "emulator"
-kernel = "c011bf6b00b694b3a15fcb98308e8afe2db5721e6653fb39143dea0de0d15526"
+kernel = "06ff7cae8fcbcbb6ee41b7c437283858fa185208fb03b04c94083f114438845b"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
@@ -71,18 +71,18 @@ tree = "imx6q-xdj-xz-emu.dtb"
 [images.recovery-hardware]
 profile = "recovery"
 target = "hardware"
-kernel = "c011bf6b00b694b3a15fcb98308e8afe2db5721e6653fb39143dea0de0d15526"
+kernel = "06ff7cae8fcbcbb6ee41b7c437283858fa185208fb03b04c94083f114438845b"
 variant = "recovery"
 tree = "imx6q-xdj-xz.dtb"
-root = "03a36127c1464d22dc2017c9b989c7c61e72db663c339f337099468f8c17ddab"
+root = "1a1adf7537baef14c6c10446cffd845a2707f31fa0582c7ef8edfce06a29abf5"
 
 [images.utility-hardware]
 profile = "utility"
 target = "hardware"
-kernel = "c011bf6b00b694b3a15fcb98308e8afe2db5721e6653fb39143dea0de0d15526"
+kernel = "06ff7cae8fcbcbb6ee41b7c437283858fa185208fb03b04c94083f114438845b"
 variant = "utility"
 tree = "imx6q-xdj-xz.dtb"
-root = "af7b81f2710bbb8a57c4e82e15f7e46c6f91aefac0e5c5ec11b5a8e915352c64"
+root = "0a232123509584b8b580ced3cc2b1cd5a2093448b5c8adbe48adbfe2ded01fd2"
 
 # The factory 3.0.101 kernel behind the tag shim: not a store kernel, so a hand-kept spec.
 [images.stock-hardware]
@@ -122,6 +122,6 @@ sha256 = "ce5f138d67f1086a0974704bf80a90ba323f9e245b0ad0f7198a383d751cb8f7"
 [images.release-hardware]
 profile = "release"
 target = "hardware"
-kernel = "c011bf6b00b694b3a15fcb98308e8afe2db5721e6653fb39143dea0de0d15526"
+kernel = "06ff7cae8fcbcbb6ee41b7c437283858fa185208fb03b04c94083f114438845b"
 variant = "release"
 tree = "imx6q-xdj-xz.dtb"

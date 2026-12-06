@@ -11,7 +11,7 @@ or `--run FILE`): the emulator, services and framework checkouts, the loader bui
 images by kernel and root store key, and each capture by path and SHA-256
 ([runfile.py](../xzboot/runfile.py)). No code holds a default path. A missing input
 blocks the run (exit status 75); it never passes. The result records the run file and
-what it resolved to. Packages are kept per loader build (`build/packages/<build id>/`)
+what it resolved to. Packages are kept per loader build (`build/packages/<build id>/<kernel key>/`)
 and made on demand.
 
 A capture that holds the unit's identity (a whole-chip snapshot) is named only in a
@@ -72,19 +72,33 @@ FIT's hashes, which `auto-slot-b-corrupt` and the diagnostic slot cases prove by
 
 ## The rollout rehearsal
 
-`rollout` ([rollout.py](../xzboot/rollout.py)) runs the whole change as one path in one
-machine: the present loader fetches recovery; the services writer puts the next loader
-(the run file's `next` build) into copy 2 and then copy 1, each followed by a restart
-that runs it and fetches recovery; the slot writer puts recovery into `kernel_b` and the
-release FIT into `kernel_a`; then, with no file on the server, a restart and a power-on
-both boot the release from `kernel_a`. Before each write its restore package is made
-from that moment's capture. At the end the restores run in reverse, and the chip must be
-byte for byte what it was at the start and boot as it did.
+`rollout` ([rollout.py](../xzboot/rollout.py)) runs the cut-over ([cutover](cutover.md)) as
+one path in one machine, each writer allowed only the blocks its package declares:
 
-With a private run file that names the unit's whole-chip snapshot, the rehearsal starts
-from the unit's own flash. It differs from a sitting on the unit in three ways: the
-release FIT uses the emulator's device tree; the UBI partition is laid out beforehand;
-and restarts go through the writer's restart tool.
+1. The present loader fetches recovery.
+2. The services writer puts the next loader (the run file's `next` build) into copy 2, then
+   copy 1; a restart after each runs it, and it fetches recovery.
+3. A restart with nothing served: the next loader rejects kernel_a's uImage and verifies and
+   starts what kernel_b holds (on the unit's snapshot, its old recovery; on stock slots,
+   nothing, and it stops at its console). Then back to recovery.
+4. The slot writer puts recovery into `kernel_b`; the services flash-root tool puts the system
+   volume into `ubi` (`update` on a laid-out chip, `install` on a stock one); the slot writer
+   puts the release FIT into `kernel_a`.
+5. With nothing served, a restart and then a power-on boot the release from `kernel_a`. Up to
+   init nothing may be written; then each boot is held 3 minutes, past the kernel's
+   watchdog open time-out and the loader's WDOG1 period, with no reset or panic, writes
+   allowed inside `ubi` only (the supervisor mounts config and data read-write).
+6. The way back, in reverse. Each restore package was made before its write, against the
+   state the forward package declares, by the same helper as `--after` on the command line.
+   Outside `ubi` the chip must be byte for byte the start. Inside it UBI moves what it
+   writes: after an update the changed blocks are bounded and the partition must attach
+   with the good, bad and corrupted counts the chip implies, no UBI warning and no write;
+   after an install every page reads back through ECC as at the start and every erased
+   page is still erased. The start's loader then boots again.
+
+With a private run file that names the unit's whole-chip snapshot, the rehearsal starts from
+the unit's own flash, its bad block marked. It differs from a sitting in that the FITs
+carry the emulator's tree, restarts go through the writer's tool, and no pad is read back.
 
 ## Evidence and its limits
 
