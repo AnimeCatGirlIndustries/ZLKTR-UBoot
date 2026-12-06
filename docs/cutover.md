@@ -85,14 +85,14 @@ before kernel_b is written (the loader must reject kernel_a's uImage and start k
 FIT), and holds each release boot 3 minutes with writes allowed inside `ubi` only. The
 restore packages are made the way step 3 makes them, before each write.
 
-It differs from the sitting in that the release and recovery carry the emulator's tree,
-restarts go through the writer's tool, and the pads are not read back (no pad model yet).
+It differs from the sitting in that the release and recovery carry the emulator's tree, and
+restarts go through the writer's tool.
 
 ## Open
 
 | Item | Owner | State |
 |---|---|---|
-| The emulator's IOMUXC pad registers, so boots compare the loader's pads with the tree | xz-emu | asked 2026-12-05 |
+| The emulator's IOMUXC pad registers, so boots compare the loader's pads with the tree | xz-emu | done: v20261205-12 and later; every diagnostic boot reads back 336 pad values, and the run files pin v20261205-13 |
 | A kernel key on the current tree | xz-linux | done: 06ff7cae (source 08655e4c3e24), 75 of 75 emulator cases; its recovery and utility run on the unit by kexec. In the run file |
 | Restoring an update's save after the release has written config and data | xzii-services | settled: the restore compares the volumes' names and sizes with the update's record and proves config and data unchanged by the restore itself, as they are now; `--plan` says so. The rehearsal runs that order |
 | The stage-2 flash-root save is only in services' store (`store/flashroot/20261205-014201/`) | copy into the vault | before the sitting |

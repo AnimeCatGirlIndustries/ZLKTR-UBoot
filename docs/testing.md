@@ -42,7 +42,7 @@ line, and reached its init. What the image then does is its own project's test:
 | Suite | Image | What it covers |
 |---|---|---|
 | diagnostic | `diagnostic` (a console shell as init) | The loader's own mechanisms at its prompt: reading a FIT from each kernel slot, bad blocks, correctable and uncorrectable ECC, a corrupted FIT and corrupted components, slot fallback, the RAM-only environment, TFTP delivery, missing and corrupted files, the ROM's choices (`fcb-fallback`, `fcb-missing`, `fcb-redirect`, `loader-header-fallback`, `loader-headers-missing`, `loader-body-fault`), selecting copy 2 from the stock loader (`secondary-cycle`), and no Ethernet link (`hub-no-link`) |
-| utility | `utility` | `utility-tftp`: the loader fetches, verifies and starts the utility image and its kernel reaches init. Refused NAND writes from the kernel's UBI attach on an unlaid chip are recorded, not failed |
+| utility | `utility` | `utility-tftp`: the loader fetches, verifies and starts the utility image and its kernel reaches init. The `ubi` range is laid out, from the run file's `release_chip`, as on the unit |
 | recovery | `recovery` | Unattended boot (`auto-*`: no DHCP, no file, a corrupted file, a kernel that hangs until the watchdog, each kernel slot, fallback between slots, TFTP first), the stop at the console (`primary-stop`), the interrupted-write states (`loader-states`, `loader-a-states`), the writers end to end (`loader-install`, `loader-a-install`, `kernel-install`, `kernel-install-a`, each with its restore, and one power cut resumed plus one refused write per kind in `loader-faults`, `loader-a-faults`, `kernel-faults`), and `rollout` |
 | release | `release` (no ramdisk) | `release-tftp`, `release-slot-a`: a kernel and device tree only; the kernel mounts `ubi0:system` read-only and starts `/sbin/supervisor`, with no NAND write |
 
@@ -98,7 +98,7 @@ one path in one machine, each writer allowed only the blocks its package declare
 
 With a private run file that names the unit's whole-chip snapshot, the rehearsal starts from
 the unit's own flash, its bad block marked. It differs from a sitting in that the FITs
-carry the emulator's tree, restarts go through the writer's tool, and no pad is read back.
+carry the emulator's tree and restarts go through the writer's tool.
 
 ## Evidence and its limits
 
@@ -106,8 +106,8 @@ A full run of a suite writes its entry in [validation.json](../reference/validat
 with the hashes of everything it ran. A passed case keeps its logs and records but not
 its bulk (captures, package images, network captures); a failed case keeps everything.
 
-The entries committed in that file were recorded before the test rework described here
-and do not describe the current cases. Per-case evidence, which lets an edit rerun only
+The entries in that file are the campaign for the cut-over: loader 902229b8, kernel
+06ff7cae, emulator v20261205-13, every suite passed. Per-case evidence, which lets an edit rerun only
 the cases it touches, is not built yet.
 
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's

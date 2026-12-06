@@ -432,6 +432,18 @@ def run_case(framework, args, info, package, out, case):
     result = dict(case=case, status="failed", checks=[], cold_boots=[], kernel_delivery=None)
     try:
         result["fixture"] = make_fixture(framework, nand, args.boot_raw, args.build, info, package, case)
+        if case in UTILITY_CASES:
+            # The unit's ubi is laid out (system, config, data), and the utility kernel attaches
+            # it at boot. An erased one makes UBI try to format it, against a guard that refuses
+            # every erase, and its retries can outlast the loader's watchdog on a loaded host.
+            from .tree import compiled_leaves, compiled_partitions
+            ubi = next(p for p in compiled_partitions(compiled_leaves(args.build)[2]) if p["name"] == "ubi")
+            u0, u1 = ubi["offset"] // 2048 * 2112, (ubi["offset"] + ubi["bytes"]) // 2048 * 2112
+            laid = args.run.captures["release_chip"].read_bytes()
+            with nand.open("r+b") as stream:
+                stream.seek(u0)
+                stream.write(laid[u0:u1])
+            result["fixture"]["ubi"] = f"laid out, from the run file's release_chip ({args.run.record['release_chip'][:12]})"
         shutil.copyfile(nand, baseline)
         result["nand_before_sha256"] = sha256(nand)
         secondary = case == "secondary-cycle"
