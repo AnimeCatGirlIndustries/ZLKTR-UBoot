@@ -40,19 +40,3 @@
 &ipu2 {
 	status = "disabled";
 };
-
-/* The backlight is lit once the panel has shown the picture: N complete frames scanned
- * (board/pioneerdj/xdj_xz/display.c), not after a fixed time. N is the smallest seen clean on
- * the unit; being settled there, with the kernel to follow the same rule (xz-linux), then into
- * the board tree. Until then the tree's fixed delay is not used.
- */
-/ {
-	panel {
-		backlight-after-frames = <1>;
-	};
-};
-
-&backlight {
-	post-pwm-on-delay-ms = <0>;
-};
-

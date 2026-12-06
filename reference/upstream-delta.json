@@ -61,17 +61,17 @@
     {
       "path": "drivers/video/pwm_backlight.c",
       "upstream_sha256": "667c8b012e8a08d52740b8eef20682c5eea200c5740ce56ddb26743e6bca3607",
-      "port_sha256": "b3de60c6d2c8219e64ef73f2b2c04359b4037576c5150a8b561241db9943acf9"
+      "port_sha256": "13ae39d3c879d719abf5edf19c745b27097f68d89ec48a17bc74c793d4401b70"
     }
   ],
   "added": [
     {
       "path": "arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi",
-      "sha256": "26a70a76cb28e290e47cd7273fe7e6c6dd7e8060269d194dd7a3464b99fe4237"
+      "sha256": "d64ecb2a99beb8db6ceea867d2da898180d9f469e848a93d7c1f272f6bbd812a"
     },
     {
       "path": "arch/arm/dts/imx6q-xdj-xz.dts",
-      "sha256": "f88c02e77147f797aaf79c94b293a4a61b8d9f4d4a201df27172f6931b727af1"
+      "sha256": "8d29c6fb061d1d0d120695d121f64c8945af5a5258e6e6b39e1f2736115aef8c"
     },
     {
       "path": "board/pioneerdj/xdj_xz/Kconfig",

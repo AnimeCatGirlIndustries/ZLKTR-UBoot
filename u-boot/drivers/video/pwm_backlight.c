@@ -232,9 +232,9 @@ static int pwm_backlight_of_to_plat(struct udevice *dev)
 		priv->polarity = args.args[2];
 
 	/* As Linux's pwm-backlight binding: the time between the PWM starting and
-	 * the enable line rising (U-Boot's 10 ms when the tree gives none).
+	 * the enable line rising, none unless the tree gives one.
 	 */
-	priv->post_pwm_on_delay_ms = dev_read_u32_default(dev, "post-pwm-on-delay-ms", 10);
+	priv->post_pwm_on_delay_ms = dev_read_u32_default(dev, "post-pwm-on-delay-ms", 0);
 	index = dev_read_u32_default(dev, "default-brightness-level", 255);
 	cell = dev_read_prop(dev, "brightness-levels", &len);
 	count = len / sizeof(u32);
