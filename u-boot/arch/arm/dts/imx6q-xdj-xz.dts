@@ -64,6 +64,7 @@
 		num-interpolated-steps = <248>;
 		default-brightness-level = <89>;
 		enable-gpios = <&gpio5 19 GPIO_ACTIVE_HIGH>;
+		post-pwm-on-delay-ms = <200>;
 	};
 
 	panel {

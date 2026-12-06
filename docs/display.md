@@ -33,7 +33,7 @@ loader starts; the board code holds no copy. Linux reads the same nodes.
 | Video clock | `clock-frequency`: PLL5 = 7 × 4 × the pixel clock, an integer multiple of 24 MHz, or the panel is refused | PLL5 840 MHz (×35), / 4, LDB / 7 → 30 MHz |
 | Path | `ldb` `lvds-channel@0` | IPU1 DI0 → LVDS0, 18 bits |
 | Backlight | the panel's `backlight` link to the `pwm-backlight` node, through U-Boot's `simple-panel` and `pwm_backlight` drivers: `pwms` (PWM1, 20,000 ns), `brightness-levels` with `num-interpolated-steps`, `default-brightness-level`, `enable-gpios`, its pin group | levels 248 down to 0 (the PWM is the IS31BL3555's current trim: the light falls as the duty rises), default 89 = duty 64 %, PWM1 846 of 1318 counts |
-| Enable after the PWM | `post-pwm-on-delay-ms` (the Linux binding's), U-Boot's 10 ms when the tree gives none | 10 ms, then `BL_EN` rises once |
+| Enable after the PWM | `post-pwm-on-delay-ms` (the Linux binding's), U-Boot's 10 ms when the tree gives none | 200 ms (xz-linux af015ba246ad), then `BL_EN` rises once: the panel settles on the LVDS signal before it is lit |
 | Framebuffer | | RGB565, 800×480×2 bytes; video-uclass reservation near the top of RAM |
 
 U-Boot's `pwm_backlight` gained, as Linux's driver has them, `num-interpolated-steps` and the
@@ -42,11 +42,11 @@ duty as a level over the table's largest level (so a falling table works), and
 there is no clock framework, as its legacy path does. PWM1's clock gate is set by the board,
 since this loader has no clock framework.
 
-The start of the backlight from a cold boot is still to be judged on the unit: the single
-edge in build 902229b8 (no delay between PWM and enable) lit the panel very bright and then
-settled (2026-12-06), and stock's pulse (high 2 ms, low 50 ms, high) did not. The driver now
-waits 10 ms between the PWM starting and the enable line. If a longer settle is needed, it
-goes in the tree's backlight node as `post-pwm-on-delay-ms`, shared with Linux.
+The backlight's start, on the unit (2026-12-06): with no delay between the PWM and the enable
+line (build 902229b8), and with 10 ms (38d05757), the magenta frame came up very bright with a
+line across it, then settled: the panel lit before it had settled on the LVDS signal. The LVDS
+receiver locks within 10 ms (BU90R104, tRPLL); the module's own settling is not documented, so
+the tree's 200 ms is what the unit is shown to need, judged by eye from a cold start.
 
 The upstream glitch-avoiding LDB parent switch runs in `board_early_init_f()`,
 before UART/NAND setup, because it temporarily gates shared clock parents. The
