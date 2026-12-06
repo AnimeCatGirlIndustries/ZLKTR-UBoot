@@ -36,7 +36,7 @@ void xz_linux_watchdog_start(void);
  * kernel project's, imported whole): the panel node's panel-timing gives the mode and the pixel
  * clock; its backlight link gives U-Boot's pwm-backlight driver the PWM (PWM1, period), the
  * levels (falling: the PWM is the IS31BL3555's current trim), the default level, the enable
- * line, the pins, and the delay between the PWM starting and the enable line rising. Linux
+ * line, the pins. Linux
  * reads the same nodes, so it takes the running frame and backlight over unchanged.
  */
 #define XZ_LDB_SERIAL 7			/* LVDS: seven bits a pixel clock */
@@ -148,11 +148,11 @@ static int xz_display_clocks(void)
 	return 0;
 }
 
-/* The panel is lit only once it has shown the picture: N complete frames scanned after the
- * picture is in memory, counted by IPU1's own end of frame for channel 23 (IPU_INT_STAT_1 bit 23,
- * cleared by writing it). N is the panel node's backlight-after-frames: the smallest seen
- * clean on the unit. Each frame has a deadline of three frame periods of the tree's mode; a
- * display that does not scan is not lit.
+/* The panel is lit only once it has been driven with whole frames of the picture: after the
+ * picture is in memory, IPU1's end of frame for channel 23 (IPU_INT_STAT_1 bit 23, cleared by
+ * writing it) marks the start of the next frame; then N more ends of frame are N complete frames
+ * scanned out. N is the panel node's backlight-after-frames. Each wait has a deadline of three
+ * frame periods of the tree's mode; a display that does not scan is not lit.
  */
 static int xz_settle_frames(void)
 {
@@ -164,8 +164,10 @@ static int xz_settle_frames(void)
 	ulong start;
 	u32 i;
 
+	if (!n)
+		return 0;
 	writel(BIT(23), stat);
-	for (i = 0; i < n; i++) {
+	for (i = 0; i <= n; i++) {	/* the first end of frame starts a whole frame */
 		start = timer_get_us();
 		while (!(readl(stat) & BIT(23)))
 			if (timer_get_us() - start > 3 * frame_us)
@@ -227,15 +229,15 @@ int xz_display_init(void)
 	ret = xz_settle_frames();
 	if (ret)
 		goto failed;
-	/* The picture shown: the backlight at the tree's default level, its PWM started, then the
-	 * enable line.
+	/* Whole frames of the picture shown: the backlight by its own node, the PWM trim at the
+	 * default level first, then the enable (the IS31BL3555's order, its datasheet's Fig. 20).
 	 */
 	ret = panel_enable_backlight(xz_panel);
 	if (ret)
 		goto failed;
 	display_ready = true;
 	xz_stage_mark(XZ_STAGE_MAGENTA);
-	printf("Display: %ux%u magenta RGB565 from the tree's %s, LVDS0 %u kHz, backlight on after %u frames\n",
+	printf("Display: %ux%u magenta RGB565 from the tree's %s, LVDS0 %u kHz, backlight on after %u whole frames\n",
 	       xz_mode.xres, xz_mode.yres, xz_mode.name, (u32)(1000000000ULL / xz_mode.pixclock), xz_settled_frames);
 	return 0;
 

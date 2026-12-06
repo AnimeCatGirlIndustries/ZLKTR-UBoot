@@ -94,7 +94,7 @@ def rom_start(console, void_log, seconds, expect_downloader=False):
     raise TimeoutError("ROM did not reach the expected prompt/downloader")
 
 
-LIT = "Display: 800x480 magenta RGB565 from the tree's panel, LVDS0 30000 kHz, backlight on after"
+LIT = "Display: 800x480 magenta RGB565 from the tree's panel, LVDS0 30000 kHz, backlight on after 1 whole frames"
 DARK = "Display: initialization failed (-19); backlight off"
 
 

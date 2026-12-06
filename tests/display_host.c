@@ -6,7 +6,7 @@ struct mxc_ccm_reg test_ccm;
 struct iomuxc test_iomux;
 u32 test_ipu[3];
 u32 test_ipu_eof;
-static unsigned frames_scanned, test_now;
+static unsigned eof_clears, test_now;
 #define TREE_FRAMES 2
 static struct udevice test_video = { UCLASS_VIDEO }, test_panel = { UCLASS_PANEL };
 enum fault {
@@ -41,7 +41,7 @@ void writel(u32 value, u32 *address)
 {
 	if (address == &test_ipu_eof) {
 		assert(value == BIT(23) && flushed && !lit);
-		frames_scanned++;	/* each clear after the first ends one counted frame */
+		eof_clears++;
 		return;
 	}
 	if (address == &test_ccm.analog_pll_video_set)
@@ -66,6 +66,7 @@ u32 ofnode_read_u32_default(ofnode node, const char *name, u32 def)
 	assert(node.valid && !strcmp(name, "backlight-after-frames"));
 	return TREE_FRAMES;
 }
+
 ofnode ofnode_by_compatible(ofnode from, const char *compatible)
 {
 	ofnode n = { fault != NO_PANEL_NODE };
@@ -138,8 +139,10 @@ int uclass_first_device_err(int kind, struct udevice **dev)
  */
 int panel_enable_backlight(struct udevice *dev)
 {
-	/* Lit only after the tree's count of frames was scanned (one clear, then one per frame). */
-	assert(dev == &test_panel && flushed && !lit && frames_scanned == 1 + TREE_FRAMES);
+	/* Lit only after whole frames: the initial clear, the end of frame that starts a whole
+	 * frame, then one per complete frame of the tree's count.
+	 */
+	assert(dev == &test_panel && flushed && !lit && eof_clears == 1 + 1 + TREE_FRAMES);
 	if (fail(BACKLIGHT_ENABLE)) return -EIO;
 	lit = true;
 	event(BACKLIGHT_ON);
@@ -203,7 +206,7 @@ int main(void)
 		memset(&xz_mode, 0, sizeof(xz_mode));
 		xz_panel = NULL;
 		display_ready = lit = panel_probed = flushed = rendered = probed = false;
-		frames_scanned = 0;
+		eof_clears = 0;
 		event_count = 0;
 		xz_display_early_init();
 		assert(xz_display_init() == 0); /* Every failure preserves boot. */
