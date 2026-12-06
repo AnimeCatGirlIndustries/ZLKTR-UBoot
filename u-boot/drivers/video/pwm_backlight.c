@@ -55,7 +55,7 @@ struct pwm_backlight_priv {
 	uint min_level;
 	uint max_level;
 	uint post_pwm_on_delay_ms;
-	ulong is31bl3555_fsw_hz;	/* 0: not an IS31BL3555 */
+	bool is31bl3555;
 	bool enabled;
 };
 
@@ -113,19 +113,6 @@ static int enable_sequence(struct udevice *dev, int seq)
 	case 1:
 		mdelay(priv->post_pwm_on_delay_ms);
 		dm_gpio_set_value(&priv->enable, 1);
-		if (priv->is31bl3555_fsw_hz) {
-			/* ISSI IS31BL3555-ZLS4 erratum enable, as the part's vendor applies it
-			 * (Pioneer DJ's XDJ-XZ board file, "for IS31BL3555-ZLS4 errata"), in the
-			 * part's own switching cycles: high for 2,000 cycles, inside its LED
-			 * string detection (3,000 to 4,000 cycles), so nothing lights; low for
-			 * 50,000 cycles, beyond its longest PWM off-time (32,750 cycles), so it
-			 * shuts down; then high, starting again with the APWM trim applied.
-			 */
-			udelay(div_u64(2000ULL * 1000000, priv->is31bl3555_fsw_hz));
-			dm_gpio_set_value(&priv->enable, 0);
-			mdelay(div_u64(50000ULL * 1000, priv->is31bl3555_fsw_hz));
-			dm_gpio_set_value(&priv->enable, 1);
-		}
 		break;
 	}
 
@@ -137,6 +124,21 @@ static int pwm_backlight_enable(struct udevice *dev)
 	struct pwm_backlight_priv *priv = dev_get_priv(dev);
 	int ret;
 
+	if (priv->is31bl3555) {
+		/* Started dark (its trim at none since probe), then the trim set to the level
+		 * with the part running, where it acts within milliseconds (its datasheet,
+		 * Fig. 31): the light comes up from dark to the level.
+		 */
+		ret = enable_sequence(dev, 0);
+		if (ret)
+			return log_ret(ret);
+		dm_gpio_set_value(&priv->enable, 1);
+		ret = set_pwm(priv);
+		if (ret)
+			return log_ret(ret);
+		priv->enabled = true;
+		return 0;
+	}
 	ret = enable_sequence(dev, 0);
 	if (ret)
 		return log_ret(ret);
@@ -249,16 +251,7 @@ static int pwm_backlight_of_to_plat(struct udevice *dev)
 	 * the enable line rising, none unless the tree gives one.
 	 */
 	priv->post_pwm_on_delay_ms = dev_read_u32_default(dev, "post-pwm-on-delay-ms", 0);
-	if (device_is_compatible(dev, "issi,is31bl3555")) {
-		/* Its switching frequency from the board's FR/SYNC resistor (datasheet:
-		 * RFSET in kilohms = 15 / fSW in MHz).
-		 */
-		u32 rfset = dev_read_u32_default(dev, "issi,fr-sync-resistor-ohms", 0);
-
-		if (!rfset)
-			return log_msg_ret("issi,fr-sync-resistor-ohms", -EINVAL);
-		priv->is31bl3555_fsw_hz = div_u64(15000000000ULL, rfset);
-	}
+	priv->is31bl3555 = device_is_compatible(dev, "issi,is31bl3555");
 	index = dev_read_u32_default(dev, "default-brightness-level", 255);
 	cell = dev_read_prop(dev, "brightness-levels", &len);
 	count = len / sizeof(u32);
@@ -315,7 +308,23 @@ static int pwm_backlight_of_to_plat(struct udevice *dev)
 
 static int pwm_backlight_probe(struct udevice *dev)
 {
-	return 0;
+	struct pwm_backlight_priv *priv = dev_get_priv(dev);
+	int ret;
+
+	if (!priv->is31bl3555)
+		return 0;
+	/* ISSI IS31BL3555: the PWM drives its APWM pin, which trims the LED current down by
+	 * the duty (none at 100 %). A disabled i.MX PWM output is low, a trim of none, so
+	 * its input would sit at full current until the light is turned on, and need tens of
+	 * milliseconds to come back. From the moment its pins are the PWM's, run it at 100 %:
+	 * no current, as the board's pull-up holds the line at rest.
+	 */
+	if (!priv->period_ns)
+		return log_msg_ret("period", -EINVAL);
+	ret = pwm_set_config(priv->pwm, priv->channel, priv->period_ns, priv->period_ns);
+	if (!ret)
+		ret = pwm_set_enable(priv->pwm, priv->channel, true);
+	return log_ret(ret);
 }
 
 static const struct backlight_ops pwm_backlight_ops = {
