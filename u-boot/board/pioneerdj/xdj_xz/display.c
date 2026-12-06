@@ -22,7 +22,6 @@
 #include <asm/arch/sys_proto.h>
 #include <asm/mach-imx/iomux-v3.h>
 #include <asm/mach-imx/video.h>
-#include <linux/delay.h>
 #include <linux/errno.h>
 #include <linux/iopoll.h>
 #include "ipu_regs.h"

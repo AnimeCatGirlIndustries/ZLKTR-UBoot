@@ -55,7 +55,6 @@ struct pwm_backlight_priv {
 	uint min_level;
 	uint max_level;
 	uint post_pwm_on_delay_ms;
-	bool is31bl3555;
 	bool enabled;
 };
 
@@ -124,21 +123,6 @@ static int pwm_backlight_enable(struct udevice *dev)
 	struct pwm_backlight_priv *priv = dev_get_priv(dev);
 	int ret;
 
-	if (priv->is31bl3555) {
-		/* Started dark (its trim at none since probe), then the trim set to the level
-		 * with the part running, where it acts within milliseconds (its datasheet,
-		 * Fig. 31): the light comes up from dark to the level.
-		 */
-		ret = enable_sequence(dev, 0);
-		if (ret)
-			return log_ret(ret);
-		dm_gpio_set_value(&priv->enable, 1);
-		ret = set_pwm(priv);
-		if (ret)
-			return log_ret(ret);
-		priv->enabled = true;
-		return 0;
-	}
 	ret = enable_sequence(dev, 0);
 	if (ret)
 		return log_ret(ret);
@@ -251,7 +235,6 @@ static int pwm_backlight_of_to_plat(struct udevice *dev)
 	 * the enable line rising, none unless the tree gives one.
 	 */
 	priv->post_pwm_on_delay_ms = dev_read_u32_default(dev, "post-pwm-on-delay-ms", 0);
-	priv->is31bl3555 = device_is_compatible(dev, "issi,is31bl3555");
 	index = dev_read_u32_default(dev, "default-brightness-level", 255);
 	cell = dev_read_prop(dev, "brightness-levels", &len);
 	count = len / sizeof(u32);
@@ -308,23 +291,7 @@ static int pwm_backlight_of_to_plat(struct udevice *dev)
 
 static int pwm_backlight_probe(struct udevice *dev)
 {
-	struct pwm_backlight_priv *priv = dev_get_priv(dev);
-	int ret;
-
-	if (!priv->is31bl3555)
-		return 0;
-	/* ISSI IS31BL3555: the PWM drives its APWM pin, which trims the LED current down by
-	 * the duty (none at 100 %). A disabled i.MX PWM output is low, a trim of none, so
-	 * its input would sit at full current until the light is turned on, and need tens of
-	 * milliseconds to come back. From the moment its pins are the PWM's, run it at 100 %:
-	 * no current, as the board's pull-up holds the line at rest.
-	 */
-	if (!priv->period_ns)
-		return log_msg_ret("period", -EINVAL);
-	ret = pwm_set_config(priv->pwm, priv->channel, priv->period_ns, priv->period_ns);
-	if (!ret)
-		ret = pwm_set_enable(priv->pwm, priv->channel, true);
-	return log_ret(ret);
+	return 0;
 }
 
 static const struct backlight_ops pwm_backlight_ops = {
@@ -333,7 +300,6 @@ static const struct backlight_ops pwm_backlight_ops = {
 };
 
 static const struct udevice_id pwm_backlight_ids[] = {
-	{ .compatible = "issi,is31bl3555" },
 	{ .compatible = "pwm-backlight" },
 	{ }
 };

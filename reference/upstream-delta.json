@@ -61,7 +61,7 @@
     {
       "path": "drivers/video/pwm_backlight.c",
       "upstream_sha256": "667c8b012e8a08d52740b8eef20682c5eea200c5740ce56ddb26743e6bca3607",
-      "port_sha256": "bdaf21b7c39d8f2f9f4bde2bce1d9689627a3a31b043a51750b7de42730d9881"
+      "port_sha256": "13ae39d3c879d719abf5edf19c745b27097f68d89ec48a17bc74c793d4401b70"
     }
   ],
   "added": [
@@ -71,7 +71,7 @@
     },
     {
       "path": "arch/arm/dts/imx6q-xdj-xz.dts",
-      "sha256": "e8b0d527a6bd722c24ad56c04d4003da60a1abd4363586812dc1ee1e914d6073"
+      "sha256": "abc5748f7dcf5c2a264790274a506df7d87b46d723ed06d23f6df6c6c485c1ca"
     },
     {
       "path": "board/pioneerdj/xdj_xz/Kconfig",
@@ -95,7 +95,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/display.c",
-      "sha256": "976c26404e30f9ffb85e916e5392fc91e0193e7b74de142893ca9cecc6197a7d"
+      "sha256": "b5e6d5df5e12808690a58be77f386b0919342f7ce21a75d8ceb7c03cbcb7d729"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ethernet.c",

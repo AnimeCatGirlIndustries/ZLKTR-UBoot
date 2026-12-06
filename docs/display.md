@@ -33,25 +33,20 @@ loader starts; the board code holds no copy. Linux reads the same nodes.
 | Video clock | `clock-frequency`: PLL5 = 7 × 4 × the pixel clock, an integer multiple of 24 MHz, or the panel is refused | PLL5 840 MHz (×35), / 4, LDB / 7 → 30 MHz |
 | Path | `ldb` `lvds-channel@0` | IPU1 DI0 → LVDS0, 18 bits |
 | Backlight | the panel's `backlight` link to the `pwm-backlight` node, through U-Boot's `simple-panel` and `pwm_backlight` drivers: `pwms` (PWM1, 20,000 ns), `brightness-levels` with `num-interpolated-steps`, `default-brightness-level`, `enable-gpios`, its pin group | levels 248 down to 0 (the PWM is the IS31BL3555's current trim: the light falls as the duty rises), default 89 = duty 64 %, PWM1 846 of 1318 counts |
-| When the backlight comes on | the panel node's `backlight-after-frames`: after the picture is in memory, the next end of frame (IPU1, channel 23) starts a whole frame, then that many complete frames are scanned (each wait with a deadline of three frame periods). The backlight node, `issi,is31bl3555`: its PWM runs at 100 % (no current) from the moment its pins are the PWM's; at enable `BL_EN` rises with the trim at none, then the trim is set to the level with the part running | 1 whole frame; `BL_EN`; PWM1 to 64 % |
+| When the backlight comes on | the panel node's `backlight-after-frames`: after the picture is in memory, the next end of frame (IPU1, channel 23) starts a whole frame, then that many complete frames are scanned (each wait with a deadline of three frame periods; a display that does not scan stays dark). Then the backlight node: the PWM trim at the default level, then `BL_EN` (the IS31BL3555's order, its datasheet's Fig. 20) | 1 whole frame; PWM1 to 64 %; `BL_EN` |
 | Framebuffer | | RGB565, 800×480×2 bytes; video-uclass reservation near the top of RAM |
 
 U-Boot's `pwm_backlight` gained, as Linux's driver has them, `num-interpolated-steps`, the
 duty as a level over the table's largest level (so a falling table works), and
-`post-pwm-on-delay-ms` with Linux's default of none, and for `issi,is31bl3555` the dark start: PWM at 100 % from probe, enable, then the level. Its i.MX PWM driver takes the clock rate from `mxc_get_clock` when
+`post-pwm-on-delay-ms` with Linux's default of none. Its i.MX PWM driver takes the clock rate from `mxc_get_clock` when
 there is no clock framework, as its legacy path does. PWM1's clock gate is set by the board,
 since this loader has no clock framework.
 
-The backlight's start (2026-12-06). The LED driver is IC303, an IS31BL3555-ZLS4 (MAIN 2/15):
-BL_EN through R316 (100 R) to EN/PWM with R317 (4.7 k) to ground, off at reset; LCD_xPWM
-through R320 (47 R) to APWM with R308 (4.7 k) up, a trim of 100 % (no current) at rest. Its
-APWM trims the LED current down by the duty; running, a change acts within milliseconds
-(datasheet Fig. 31). A disabled i.MX PWM output is low, a trim of none: from the moment the
-pins were the PWM's until the light was turned on, the trim input sat at full current. Measured
-on the unit with the PWM started at the level just before enable: 0, 10 ms, one frame, one whole
-frame and the vendor's erratum enable (about 52 ms) came up very bright with a line; 200 ms came
-up clean. So the PWM now runs at 100 % from probe, the part is enabled dark, and its trim is
-brought to the level with it running. No timer.
+The bright ramp and the line seen on the unit on 2026-12-06 were not the loader's start. They
+came seconds after power-on, from a kernel that binds no display driver (recovery): its
+`clk_disable_unused` at 0.51 s stopped the IPU1, LDB and PWM1 clocks the loader had left
+running, which the tree's simple-framebuffer node lists for exactly that hand-over. Every kernel
+variant is to drive the display (xz-linux). The loader's start is the plain one above.
 
 The upstream glitch-avoiding LDB parent switch runs in `board_early_init_f()`,
 before UART/NAND setup, because it temporarily gates shared clock parents. The
