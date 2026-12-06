@@ -55,6 +55,7 @@ struct pwm_backlight_priv {
 	uint min_level;
 	uint max_level;
 	uint post_pwm_on_delay_ms;
+	ulong is31bl3555_fsw_hz;	/* 0: not an IS31BL3555 */
 	bool enabled;
 };
 
@@ -112,6 +113,19 @@ static int enable_sequence(struct udevice *dev, int seq)
 	case 1:
 		mdelay(priv->post_pwm_on_delay_ms);
 		dm_gpio_set_value(&priv->enable, 1);
+		if (priv->is31bl3555_fsw_hz) {
+			/* ISSI IS31BL3555-ZLS4 erratum enable, as the part's vendor applies it
+			 * (Pioneer DJ's XDJ-XZ board file, "for IS31BL3555-ZLS4 errata"), in the
+			 * part's own switching cycles: high for 2,000 cycles, inside its LED
+			 * string detection (3,000 to 4,000 cycles), so nothing lights; low for
+			 * 50,000 cycles, beyond its longest PWM off-time (32,750 cycles), so it
+			 * shuts down; then high, starting again with the APWM trim applied.
+			 */
+			udelay(div_u64(2000ULL * 1000000, priv->is31bl3555_fsw_hz));
+			dm_gpio_set_value(&priv->enable, 0);
+			mdelay(div_u64(50000ULL * 1000, priv->is31bl3555_fsw_hz));
+			dm_gpio_set_value(&priv->enable, 1);
+		}
 		break;
 	}
 
@@ -235,6 +249,16 @@ static int pwm_backlight_of_to_plat(struct udevice *dev)
 	 * the enable line rising, none unless the tree gives one.
 	 */
 	priv->post_pwm_on_delay_ms = dev_read_u32_default(dev, "post-pwm-on-delay-ms", 0);
+	if (device_is_compatible(dev, "issi,is31bl3555")) {
+		/* Its switching frequency from the board's FR/SYNC resistor (datasheet:
+		 * RFSET in kilohms = 15 / fSW in MHz).
+		 */
+		u32 rfset = dev_read_u32_default(dev, "issi,fr-sync-resistor-ohms", 0);
+
+		if (!rfset)
+			return log_msg_ret("issi,fr-sync-resistor-ohms", -EINVAL);
+		priv->is31bl3555_fsw_hz = div_u64(15000000000ULL, rfset);
+	}
 	index = dev_read_u32_default(dev, "default-brightness-level", 255);
 	cell = dev_read_prop(dev, "brightness-levels", &len);
 	count = len / sizeof(u32);
@@ -300,6 +324,7 @@ static const struct backlight_ops pwm_backlight_ops = {
 };
 
 static const struct udevice_id pwm_backlight_ids[] = {
+	{ .compatible = "issi,is31bl3555" },
 	{ .compatible = "pwm-backlight" },
 	{ }
 };

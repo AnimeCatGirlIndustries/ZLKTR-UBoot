@@ -33,24 +33,28 @@ loader starts; the board code holds no copy. Linux reads the same nodes.
 | Video clock | `clock-frequency`: PLL5 = 7 × 4 × the pixel clock, an integer multiple of 24 MHz, or the panel is refused | PLL5 840 MHz (×35), / 4, LDB / 7 → 30 MHz |
 | Path | `ldb` `lvds-channel@0` | IPU1 DI0 → LVDS0, 18 bits |
 | Backlight | the panel's `backlight` link to the `pwm-backlight` node, through U-Boot's `simple-panel` and `pwm_backlight` drivers: `pwms` (PWM1, 20,000 ns), `brightness-levels` with `num-interpolated-steps`, `default-brightness-level`, `enable-gpios`, its pin group | levels 248 down to 0 (the PWM is the IS31BL3555's current trim: the light falls as the duty rises), default 89 = duty 64 %, PWM1 846 of 1318 counts |
-| When the backlight comes on | the panel node's `backlight-after-frames`: after the picture is in memory, the next end of frame (IPU1, channel 23) starts a whole frame, then that many complete frames are scanned; each wait has a deadline of three frame periods, and a display that does not scan stays dark. Then the backlight node's driver: the PWM trim first, then `BL_EN` (the IS31BL3555's order, its datasheet's Fig. 20) | 1 whole frame, then PWM1 at 64 %, then `BL_EN` |
+| When the backlight comes on | the panel node's `backlight-after-frames`: after the picture is in memory, the next end of frame (IPU1, channel 23) starts a whole frame, then that many complete frames are scanned (each wait with a deadline of three frame periods; a display that does not scan stays dark). Then the backlight node's driver: the PWM trim first (the IS31BL3555's order, its datasheet's Fig. 20), then, for `issi,is31bl3555`, the part's erratum enable in its own switching cycles, its switching frequency from `issi,fr-sync-resistor-ohms` | 1 whole frame; PWM1 at 64 %; `BL_EN` high 2,000 cycles, low 50,000 cycles, high (2 ms, 50 ms at R319 = 15 k, 1 MHz) |
 | Framebuffer | | RGB565, 800×480×2 bytes; video-uclass reservation near the top of RAM |
 
 U-Boot's `pwm_backlight` gained, as Linux's driver has them, `num-interpolated-steps`, the
 duty as a level over the table's largest level (so a falling table works), and
-`post-pwm-on-delay-ms` with Linux's default of none. Its i.MX PWM driver takes the clock rate from `mxc_get_clock` when
+`post-pwm-on-delay-ms` with Linux's default of none, and for `issi,is31bl3555` the part's erratum enable from its switching frequency (`issi,fr-sync-resistor-ohms`). Its i.MX PWM driver takes the clock rate from `mxc_get_clock` when
 there is no clock framework, as its legacy path does. PWM1's clock gate is set by the board,
 since this loader has no clock framework.
 
 The backlight's start (2026-12-06). The LED driver is IC303, an IS31BL3555-ZLS4 (MAIN 2/15):
 BL_EN through R316 (100 R) to EN/PWM with R317 (4.7 k) to ground, so it is off at reset;
 LCD_xPWM through R320 (47 R) to APWM with R308 (4.7 k) up, so the trim reads 100 % (no current)
-at rest; R319 (15 k) on FR/SYNC, 1 MHz. Its datasheet wants the APWM trim applied before
-EN/PWM (Fig. 20); the driver does that. The panel is lit only after it has been driven with a
-whole frame of the picture, counted by the display's own end-of-frame events, not after a
-time. Earlier starts on the unit: a single enable with 0 or 10 ms after the PWM came up very
-bright with a line; 200 ms was clean; counting from the flush (which could count a partial
-frame) was clean once and not once. Whole frames are what is now measured on the unit.
+at rest; R319 (15 k) on FR/SYNC, so it switches at 1 MHz. Measured on the unit, enabling it
+after its PWM trim: 10 ms, one frame and one whole frame later came up very bright with a line;
+200 ms later came up clean. The part reports nothing about its trim (FAULTB is faults only), so
+its start cannot wait on an event. Its one documented requirement is its vendor's erratum
+enable (Pioneer DJ's XDJ-XZ board file, "for IS31BL3555-ZLS4 errata": high, low, high), which
+the earlier loader 386283b6 used without trouble. U-Boot's `pwm_backlight` applies it for the
+compatible, its durations in the part's own switching cycles (2,000 inside its LED detection of
+3,000 to 4,000; 50,000 beyond its longest PWM off-time of 32,750), timed from the board's
+FR/SYNC resistor in the tree. The panel side keeps its event: lit only after a whole frame of
+the picture.
 
 The upstream glitch-avoiding LDB parent switch runs in `board_early_init_f()`,
 before UART/NAND setup, because it temporarily gates shared clock parents. The

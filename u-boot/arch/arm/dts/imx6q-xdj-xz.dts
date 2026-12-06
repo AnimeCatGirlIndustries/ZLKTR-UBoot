@@ -64,6 +64,8 @@
 		num-interpolated-steps = <248>;
 		default-brightness-level = <89>;
 		enable-gpios = <&gpio5 19 GPIO_ACTIVE_HIGH>;
+		
+		issi,fr-sync-resistor-ohms = <15000>;
 	};
 
 	panel {
