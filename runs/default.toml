@@ -65,7 +65,7 @@ root = "0a232123509584b8b580ced3cc2b1cd5a2093448b5c8adbe48adbfe2ded01fd2"
 [images.release]
 profile = "release"
 target = "emulator"
-kernel = "ce0a06dd55e402a40ceadbad349e9ae0640a3529577abac5cd604a0eede62931"
+kernel = "146fb08699e168b979230e5166e1f471f8a61cbb6f9e204e30e0d4c2f5acb556"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
@@ -124,6 +124,6 @@ sha256 = "ce5f138d67f1086a0974704bf80a90ba323f9e245b0ad0f7198a383d751cb8f7"
 [images.release-hardware]
 profile = "release"
 target = "hardware"
-kernel = "ce0a06dd55e402a40ceadbad349e9ae0640a3529577abac5cd604a0eede62931"
+kernel = "146fb08699e168b979230e5166e1f471f8a61cbb6f9e204e30e0d4c2f5acb556"
 variant = "release"
 tree = "imx6q-xdj-xz.dtb"

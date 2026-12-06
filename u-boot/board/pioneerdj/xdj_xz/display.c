@@ -11,6 +11,7 @@
 #include <dm/ofnode.h>
 #include <linux/kernel.h>
 #include <linux/math64.h>
+#include <time.h>
 #include <video.h>
 #include <asm/gpio.h>
 #include <asm/io.h>
@@ -45,6 +46,8 @@ void xz_linux_watchdog_start(void);
 static struct fb_videomode xz_mode;
 static u32 xz_timing_flags;	/* the panel-timing's DISPLAY_FLAGS_* */
 static struct udevice *xz_panel;
+static ofnode xz_panel_node;
+static u32 xz_settled_frames;
 static bool display_ready;
 
 void xz_display_early_init(void)
@@ -66,6 +69,7 @@ static int xz_panel_mode(void)
 		return 0;
 	if (!ofnode_valid(panel))
 		return -ENODEV;
+	xz_panel_node = panel;
 	ret = ofnode_decode_panel_timing(panel, &t);
 	if (ret)
 		return ret;
@@ -144,6 +148,34 @@ static int xz_display_clocks(void)
 	return 0;
 }
 
+/* The panel is lit only once it has shown the picture: N complete frames scanned after the
+ * picture is in memory, counted by IPU1's own end of frame for channel 23 (IPU_INT_STAT_1 bit 23,
+ * cleared by writing it). N is the panel node's backlight-after-frames: the smallest seen
+ * clean on the unit. Each frame has a deadline of three frame periods of the tree's mode; a
+ * display that does not scan is not lit.
+ */
+static int xz_settle_frames(void)
+{
+	u32 n = ofnode_read_u32_default(xz_panel_node, "backlight-after-frames", 0);
+	u32 htotal = xz_mode.xres + xz_mode.left_margin + xz_mode.right_margin + xz_mode.hsync_len;
+	u32 vtotal = xz_mode.yres + xz_mode.upper_margin + xz_mode.lower_margin + xz_mode.vsync_len;
+	ulong frame_us = (ulong)((u64)htotal * vtotal * xz_mode.pixclock / 1000000);
+	u32 *stat = (u32 *)IPU_INT_STAT(1);
+	ulong start;
+	u32 i;
+
+	writel(BIT(23), stat);
+	for (i = 0; i < n; i++) {
+		start = timer_get_us();
+		while (!(readl(stat) & BIT(23)))
+			if (timer_get_us() - start > 3 * frame_us)
+				return -ETIMEDOUT;
+		writel(BIT(23), stat);
+	}
+	xz_settled_frames = n;
+	return 0;
+}
+
 static void xz_backlight_off(void)
 {
 	if (xz_panel)
@@ -192,16 +224,19 @@ int xz_display_init(void)
 	ret = video_sync(video, true);
 	if (ret)
 		goto failed;
-	/* After valid pixels: the backlight at the tree's default level, its PWM started, then
-	 * the enable line after the tree's post-pwm-on delay.
+	ret = xz_settle_frames();
+	if (ret)
+		goto failed;
+	/* The picture shown: the backlight at the tree's default level, its PWM started, then the
+	 * enable line.
 	 */
 	ret = panel_enable_backlight(xz_panel);
 	if (ret)
 		goto failed;
 	display_ready = true;
 	xz_stage_mark(XZ_STAGE_MAGENTA);
-	printf("Display: %ux%u magenta RGB565 from the tree's %s, LVDS0 %u kHz, backlight on\n",
-	       xz_mode.xres, xz_mode.yres, xz_mode.name, (u32)(1000000000ULL / xz_mode.pixclock));
+	printf("Display: %ux%u magenta RGB565 from the tree's %s, LVDS0 %u kHz, backlight on after %u frames\n",
+	       xz_mode.xres, xz_mode.yres, xz_mode.name, (u32)(1000000000ULL / xz_mode.pixclock), xz_settled_frames);
 	return 0;
 
 failed:

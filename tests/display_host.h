@@ -44,6 +44,11 @@ extern u32 test_ipu[3];
 #define DI_BS_CLKGEN0(di) (&test_ipu[0])
 #define DI_SCR_CONF(di) (&test_ipu[1])
 #define IDMAC_CHA_EN(ch) (&test_ipu[2])
+#define IPU_INT_STAT(n) (&test_ipu_eof)
+extern u32 test_ipu_eof;
+typedef unsigned long ulong;
+ulong timer_get_us(void);
+u32 ofnode_read_u32_default(ofnode, const char *, u32);
 #define BACKLIGHT_OFF 0
 enum { MXC_PLL5_CLK, UCLASS_VIDEO, UCLASS_PANEL };
 u32 readl(const u32 *address);

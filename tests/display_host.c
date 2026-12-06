@@ -5,11 +5,14 @@
 struct mxc_ccm_reg test_ccm;
 struct iomuxc test_iomux;
 u32 test_ipu[3];
+u32 test_ipu_eof;
+static unsigned frames_scanned, test_now;
+#define TREE_FRAMES 2
 static struct udevice test_video = { UCLASS_VIDEO }, test_panel = { UCLASS_PANEL };
 enum fault {
 	NONE, NO_PANEL_NODE, BAD_TIMING, PANEL_PROBE, PLL_LOCK,
 	VIDEO_PROBE, ABSENT_IPU, WRONG_DIVIDER, WRONG_TIMING, STOPPED_DMA,
-	FILL, SYNC, BACKLIGHT_ENABLE, FAULT_COUNT
+	FILL, SYNC, NO_FRAMES, BACKLIGHT_ENABLE, FAULT_COUNT
 };
 enum event { BACKLIGHT_ON = 1, BACKLIGHT_OFF_EVENT, FLUSH, WATCHDOG, STAGE_MAGENTA, STAGE_HANDOVER, STAGE_IPU, STAGE_JUMP };
 static enum fault fault;
@@ -26,6 +29,9 @@ static int fail(enum fault at) { return fault == at ? -EIO : 0; }
 
 u32 readl(const u32 *address)
 {
+	/* Channel 23's end of frame: set at each frame while the IPU scans, unless it stopped. */
+	if (address == &test_ipu_eof)
+		return fault == NO_FRAMES ? 0 : BIT(23);
 	if (address == &test_ccm.analog_pll_video && fault != PLL_LOCK)
 		return *address | BM_ANADIG_PLL_VIDEO_LOCK;
 	return *address;
@@ -33,6 +39,11 @@ u32 readl(const u32 *address)
 
 void writel(u32 value, u32 *address)
 {
+	if (address == &test_ipu_eof) {
+		assert(value == BIT(23) && flushed && !lit);
+		frames_scanned++;	/* each clear after the first ends one counted frame */
+		return;
+	}
 	if (address == &test_ccm.analog_pll_video_set)
 		test_ccm.analog_pll_video |= value;
 	else if (address == &test_ccm.analog_pll_video_clr)
@@ -48,6 +59,13 @@ void select_ldb_di_clock_source(int first, int second)
 }
 
 ofnode ofnode_null(void) { ofnode n = { 0 }; return n; }
+ulong timer_get_us(void) { return test_now += 1000; }
+u32 ofnode_read_u32_default(ofnode node, const char *name, u32 def)
+{
+	(void)def;
+	assert(node.valid && !strcmp(name, "backlight-after-frames"));
+	return TREE_FRAMES;
+}
 ofnode ofnode_by_compatible(ofnode from, const char *compatible)
 {
 	ofnode n = { fault != NO_PANEL_NODE };
@@ -120,7 +138,8 @@ int uclass_first_device_err(int kind, struct udevice **dev)
  */
 int panel_enable_backlight(struct udevice *dev)
 {
-	assert(dev == &test_panel && flushed && !lit);
+	/* Lit only after the tree's count of frames was scanned (one clear, then one per frame). */
+	assert(dev == &test_panel && flushed && !lit && frames_scanned == 1 + TREE_FRAMES);
 	if (fail(BACKLIGHT_ENABLE)) return -EIO;
 	lit = true;
 	event(BACKLIGHT_ON);
@@ -184,6 +203,7 @@ int main(void)
 		memset(&xz_mode, 0, sizeof(xz_mode));
 		xz_panel = NULL;
 		display_ready = lit = panel_probed = flushed = rendered = probed = false;
+		frames_scanned = 0;
 		event_count = 0;
 		xz_display_early_init();
 		assert(xz_display_init() == 0); /* Every failure preserves boot. */
