@@ -114,11 +114,11 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/xdj_xz.c",
-      "sha256": "5ff2eb24f0ba89437830e892c7b7a66df820bc5110ee92b3318783c99e2d4c7f"
+      "sha256": "f83689d34896d5c8335716063f2183452fda66a3bd30e29975e02a0408e61164"
     },
     {
       "path": "configs/xdj_xz_defconfig",
-      "sha256": "3cbfccccabada782e512bb3908d29532e7dbdb9c6eca1442ede102b491652c3a"
+      "sha256": "a4e22fd3d9b2474ca3518a7bba7774be75d9e4697470460192c535b60c62cdf7"
     },
     {
       "path": "include/configs/xdj_xz.h",

@@ -15,7 +15,7 @@ import traceback
 import zlib
 
 from .contract import PAGE, ROOT, require, sha256, verify_build
-from .emulator import B_BOOT_FILE, EMU, RunDir, guest, load_framework, tftp_put, xzii_snapshot
+from .emulator import B_BOOT_FILE, emu, RunDir, guest, load_framework, tftp_put, xzii_snapshot
 from .nand import BOOT_SIZE, RAW_PAGE, SLOTS, make_fixture, put_payload
 from .fit import load_spec, package, verify_package
 from .fit import package_dir as fit_package_dir
@@ -158,7 +158,7 @@ def run(args):
         report.update(inputs=inputs, package_manifest_sha256=sha256(package_dir / "manifest.json"))
         report.update(source_record(args, framework))
         for name, path in (("build-manifest.json", args.build / "manifest.json"), ("package-manifest.json", package_dir / "manifest.json"),
-                           ("qemu-build.json", EMU / "build/qemu/build.json")):
+                           ("qemu-build.json", emu() / "build/qemu/build.json")):
             shutil.copyfile(path, out / name)
         for case in args.only or RELEASE_CASES:
             result = release_boot(framework, args, info, (fit, manifest), out, case)

@@ -25,23 +25,27 @@ B_BOOT_FILE = 'xdj/boot.itb'
 
 
 # The emulator project: machines are started only by its command, never imported.
-EMU = Path(os.environ.get("XZ_EMU", ROOT.parent / "xz-emu"))
+def emu():
+    """The emulator project: the run file's (XZ_EMU, set before any machine starts), a checkout
+    or a tagged store entry. Read when used, never at import: the command-line parser imports
+    this module before the run file is read."""
+    return Path(os.environ.get("XZ_EMU", ROOT.parent / "xz-emu"))
 WRITE_GUARD = "fail program 0-131071 times=always;fail erase 0-131071 times=always"
 
 
 def emu_command():
-    command = EMU / ".venv/bin/xz-emu"
+    command = emu() / ".venv/bin/xz-emu"
     require(command.is_file(), f"xz-emu is not installed at {command}; run uv sync there")
     return command
 
 
 def emulator_build():
     """xz-emu's published build record: its commit, QEMU's SHA-256 and every model source's."""
-    path = EMU / "build/qemu/build.json"
-    require(path.is_file(), f"no QEMU build at {EMU}; run xz-emu build there")
+    path = emu() / "build/qemu/build.json"
+    require(path.is_file(), f"no QEMU build at {emu()}; run xz-emu build there")
     build = json.loads(path.read_text())
     require(not build["modified"], "xz-emu QEMU was built from modified sources")
-    require(sha256(EMU / "build/qemu/qemu-system-arm") == build["qemu_sha256"], "xz-emu QEMU differs from its build record")
+    require(sha256(emu() / "build/qemu/qemu-system-arm") == build["qemu_sha256"], "xz-emu QEMU differs from its build record")
     return dict(build, record_sha256=sha256(path))
 
 

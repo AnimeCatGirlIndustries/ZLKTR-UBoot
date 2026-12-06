@@ -10,7 +10,7 @@ import traceback
 import zlib
 
 from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
-from .emulator import (COUNTERS, EMU, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, xzii_commit, xzii_snapshot,
+from .emulator import (COUNTERS, emu, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, xzii_commit, xzii_snapshot,
                        guest, hub_state, load_framework, tftp_put)
 from .fit import XS, load_spec, load_regions, verify_package
 from .published import BOOTM
@@ -130,7 +130,58 @@ def magenta_picture(qmp):
     return dict(width=800, height=480, rgb="ff00ff", sha256=hashlib.sha256(data).hexdigest())
 
 
-def inspect_board(console, qmp):
+# The pad groups the loader leaves on the pads whole: those it applies through the pin
+# controller (iomuxc's pinctrl-0 and the devices it probes), and those its board code sets to
+# the tree's values itself (backlight, NAND; the LAN switch reset is in enetgrp). Every other
+# group's GPIO-mode pins it applies too (board_init), leaving function pads to their drivers.
+LOADER_PAD_GROUPS = ("hoggrp", "uart1grp", "enetgrp", "backlightgrp", "gpmi_nandgrp")
+
+
+def expected_pads(build):
+    """{offset: value} the loader must leave in IOMUXC, from the compiled tree's six-cell pins as
+    U-Boot's i.MX pin controller writes them: the mux mode (SION, bit 30 of the config, as mux
+    bit 4), the pad control unless bit 31 (no pad control), the input select where there is one."""
+    from .tree import compiled_leaves
+    leaves = dict((name, body) for name, body in compiled_leaves(build)[2])
+    want = {}
+    for group in LOADER_PAD_GROUPS:
+        require(re.search(r"fsl,pins\s*=", leaves.get(group, "")), f"no compiled pins for {group}")
+    for group, body in leaves.items():
+        cells = re.search(r"fsl,pins\s*=\s*<([^>]+)>;", body)
+        if not cells:
+            continue
+        values = [int(v, 0) for v in cells[1].split()]
+        for i in range(0, len(values), 6):
+            mux_reg, conf_reg, input_reg, mux, select, config = values[i:i + 6]
+            # Whole groups the loader applies; elsewhere every GPIO-mode pin (board_init).
+            if group not in LOADER_PAD_GROUPS and mux & 7 != 5:
+                continue
+            for offset, value in ((mux_reg, mux | (0x10 if config & (1 << 30) else 0)),) + \
+                    (((conf_reg, config & ~(1 << 30)),) if not config & (1 << 31) else ()) + \
+                    (((input_reg, select),) if input_reg else ()):
+                require(want.get(offset, value) == value, f"{group}: two values for IOMUXC {offset:#05x}")
+                want[offset] = value
+    return want
+
+
+def pad_readback(qmp, build):
+    """The loader's pads, read from xz-emu's IOMUXC, against the compiled tree."""
+    lines = qmp.cmd("qom-get", path="/machine/iomuxc", property="dump").splitlines()
+    regs = {}
+    for line in lines:
+        parts = line.split()
+        if len(parts) >= 3:
+            regs[int(parts[0], 16)] = (int(parts[1], 16), int(parts[2]), parts[3] if len(parts) > 3 else "")
+    want = expected_pads(build)
+    wrong = [f"{offset:03x} {regs.get(offset, (None,))[0] if offset in regs else 'absent'} != {value:08x} {regs.get(offset, (0, 0, ''))[2]}"
+             for offset, value in sorted(want.items()) if regs.get(offset, (None,))[0] != value]
+    unwritten = [f"{offset:03x} {regs[offset][2]}" for offset in sorted(want) if offset in regs and regs[offset][1] == 0]
+    require(not wrong, f"{len(wrong)} pad registers are not the tree's: {wrong[:8]}")
+    return dict(checked=len(want), groups=list(LOADER_PAD_GROUPS), already_at_reset=unwritten,
+                no_register=qmp.cmd("qom-get", path="/machine/iomuxc", property="count-no-register"))
+
+
+def inspect_board(console, qmp, build=None):
     boot = console.data.decode(errors="replace")
     require("U-Boot 2026.10-xdj-xz-dev" in boot and "Board: Pioneer DJ XDJ-XZ" in boot, "modern board banner missing")
     require("PERSISTENT_ENV_USED" not in boot, "saved environment was executed")
@@ -160,6 +211,16 @@ def inspect_board(console, qmp):
     tree = console.command("dm tree")
     require(re.search(r"pinctrl\s+\d+\s+\[ \+ \]\s+fsl_imx6q_iomuxc\s", tree), "the loader did not probe iomuxc")
     require(re.search(r"pinconfig\s+\d+\s+\[ \+ \]\s+pinconfig\s+.*hoggrp", tree), "the board's pad group (hoggrp) was not applied")
+    # The boot ROM's last page (0x17000-0x17fff) is a bus error on the unit; neither the ROM's
+    # path into the loader nor the loader may touch it.
+    require(qmp.cmd("qom-get", path="/machine", property="rom-page-refused") == 0, "an access reached the boot ROM's refused last page")
+    pads = pad_readback(qmp, build) if build is not None else None
+    # The tree's GPIO hogs (CONFIG_GPIO_HOG), both output-high: USBAHUB_xRST (gpio3_31), the
+    # USB-A hub out of reset; LANHUB_xRST (gpio4_31), the LAN switch out of reset.
+    for name, base in (("gpio3", 0x020a4000), ("gpio4", 0x020a8000)):
+        dr, gdir = (int(re.search(r":\s+0x([0-9a-fA-F]+)", qmp.cmd("human-monitor-command", **{"command-line": f"xp /1wx {base + o:#x}"}))[1], 16)
+                    for o in (0, 4))
+        require(dr & gdir & (1 << 31), f"{name}_31 is not driven high as the tree's hog holds it: DR {dr:#x} GDIR {gdir:#x}")
     pwm = pwm_model(qmp)
     if pwm is not None and lit:
         # The board tree's default level 89 of 248: a duty of (248 - 89) / 248 = 64 %.
@@ -184,7 +245,7 @@ def inspect_board(console, qmp):
                               ("ecc strength", 8, "bits"), ("ecc step size", 512, "b")):
         require(re.search(name + r"\s+" + str(value) + " " + unit, geometry), f"wrong NAND {name}")
     return dict(registers=regs, framebuffer=int(fb[1], 16), relocation=int(reloc[1], 16), lit=lit, ipu=ipu,
-                pwm=pwm,
+                pwm=pwm, pads=pads,
                 scanout_tested=lit, picture_tested=False)
 
 
@@ -403,7 +464,7 @@ def run_case(framework, args, info, package, out, case):
             if expected:
                 result["checks"].append("ROM downloader setup; USB recovery transport remains unmodeled")
             else:
-                result["display"] = inspect_board(console, qmp)
+                result["display"] = inspect_board(console, qmp, args.build)
                 result["hub_after_B"] = hub_state(qmp)  # for xz-emu; not asserted
                 if secondary:
                     require(not secondary_register(console) & SECONDARY_BIT, "modern loader did not consume secondary selection")
@@ -473,7 +534,7 @@ def run_case(framework, args, info, package, out, case):
                     require(not secondary_register(console) & SECONDARY_BIT, "power-on retained secondary selection")
                 else:
                     require(rom_start(console, void, args.seconds) == "prompt", "second cold boot failed")
-                    inspect_board(console, qmp)
+                    inspect_board(console, qmp, args.build)
                 require("not defined" in console.command("printenv xz_trial"), "RAM environment survived cold start")
                 result["cold_boots"].append(readback(qmp, nand, baseline))
             result["checks"].append("fresh second CPU/RAM; RAM environment discarded; same raw NAND bytes including OOB")
@@ -528,8 +589,8 @@ def source_record(args, framework):
                 rom=dict(path=str(args.rom), sha256=sha256(args.rom), capture_limit="last 4 KiB unreadable/zero-filled in known capture"),
                 boot_template=dict(path=str(args.boot_raw), sha256=sha256(args.boot_raw)),
                 qemu_sha256=emulator["qemu_sha256"],
-                emulator=dict(checkout=str(EMU), commit=emulator["commit"], build_record_sha256=emulator["record_sha256"],
-                              launcher_sha256={str(p.relative_to(EMU)): sha256(p) for p in sorted((EMU / "src/xz_emu").glob("*.py"))}),
+                emulator=dict(checkout=str(emu()), commit=emulator["commit"], build_record_sha256=emulator["record_sha256"],
+                              launcher_sha256={str(p.relative_to(emu())): sha256(p) for p in sorted((emu() / "src/xz_emu").glob("*.py"))}),
                 xzii_checkout=str(args.xzii), xzii_commit=xzii_commit(args.xzii),
                 framework_sha256={str(Path(m.__file__).relative_to(args.xzii)): sha256(m.__file__)
                                   for key, m in framework.items() if key != "nandpack"},
@@ -569,7 +630,7 @@ def suite_finish(args, out, report):
             for name, digest in report['services_sha256'].items():
                 require(sha256(services / name) == digest, f"services changed during suite: {name}")
             require(emulator_build()["record_sha256"] == report["emulator"]["build_record_sha256"] and
-                    all(sha256(EMU / n) == d for n, d in report["emulator"]["launcher_sha256"].items()), "emulator changed during suite")
+                    all(sha256(emu() / n) == d for n, d in report["emulator"]["launcher_sha256"].items()), "emulator changed during suite")
             require(sha256(args.build / "manifest.json") == report["build_manifest_sha256"], "build changed during suite")
     except Exception as exc:
         report.update(status="failed", error=f"{type(exc).__name__}: {exc}")
@@ -617,7 +678,7 @@ def run(args):
         framework = load_framework(args.xzii)
         shutil.copyfile(args.build / "manifest.json", out / "build-manifest.json")
         shutil.copyfile(args.package / "manifest.json", out / "package-manifest.json")
-        shutil.copyfile(EMU / "build/qemu/build.json", out / "qemu-build.json")
+        shutil.copyfile(emu() / "build/qemu/build.json", out / "qemu-build.json")
         report.update(source_record(args, framework), inputs=inputs,
                       package_manifest_sha256=sha256(args.package / "manifest.json"))
         for case in args.only or cases:

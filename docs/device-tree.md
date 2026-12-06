@@ -30,10 +30,11 @@ the tree, checked against its configuration (`build/xdj-xz*/.config`):
 
 | Part of the tree | In the loader |
 |---|---|
-| `iomuxc` `pinctrl-0` = `hoggrp` (the parked and spare pads at the board's pulls) | **Applied.** `CONFIG_PINCTRL_FULL`: the pin controller's default state is selected after its probe (`drivers/core/device.c`), which every boot does early for UART1. Every diagnostic boot requires `pinctrl@20e0000` and `hoggrp` probed (`dm tree`) |
+| `iomuxc` `pinctrl-0` = `hoggrp` (the parked and spare pads at the board's pulls) | **Applied.** `CONFIG_PINCTRL_FULL`: the pin controller's default state is selected after its probe (`drivers/core/device.c`), which every boot does early for UART1 |
+| Every other group's GPIO-mode pins: the lines beside the microcontrollers' buses (`ERP_REQ`, `ERP_CONT`, `ERP_WRITE`, `PNL_REQ`, `PNL_CONT` in `ecspi4grp`), the SPI chip selects, `USBAHUB_xRST` | **Applied** in `board_init` from the compiled tree's cells ([xdj_xz.c](../u-boot/board/pioneerdj/xdj_xz/xdj_xz.c), `xz_tree_gpio_pads`). Without it they keep the SoC's reset setting (a 100k pull-up) through the ROM and the loader, and `ERP_CONT` and `PNL_CONT` read asserted. Function pads (SPI, audio) are left to the drivers that use them |
 | `uart1grp`, `enetgrp` | Applied when those devices probe |
 | `backlightgrp`, `gpmi_nandgrp`, the LAN switch reset pad | Not used: the board code sets these pads itself ([display.c](../u-boot/board/pioneerdj/xdj_xz/display.c), [xdj_xz.c](../u-boot/board/pioneerdj/xdj_xz/xdj_xz.c), [ethernet.c](../u-boot/board/pioneerdj/xdj_xz/ethernet.c)), to the same values the tree has (checked 2026-12-05) |
-| GPIO hogs (`usb-a-hub-rst`, `lan-switch-rst`) | Not applied: no `CONFIG_GPIO_HOG`. The loader drives `LANHUB_xRST` (gpio4_31) high itself, as the tree's hog does |
+| GPIO hogs (`usb-a-hub-rst` gpio3_31, `lan-switch-rst` gpio4_31, both output-high) | **Applied**: `CONFIG_GPIO_HOG`, when the loader probes gpio3 and gpio4. The board code also drives `LANHUB_xRST` high before the switch's set-up, as before |
 | PMIC and its rails | Not used: no I2C, `DM_PMIC` or `DM_REGULATOR`. The loader runs on whatever the PMIC holds. After a warm or watchdog reset that is Linux's choice (VGEN1 to 4 and 6 off, which feed only test points); the loader was shown to boot by TFTP that way on the unit |
 | `backlight` (`brightness-levels <248 0>`, default 89) | Not used as a node (no `DM_PWM`); the board code writes the same duty, see below |
 | Audio, microcontroller SPI, I2C peripherals, USB, USDHC, LEDs | Described for completeness. The loader has no SPI, I2C or audio code and drives no audio pin, link or microcontroller line |
@@ -64,9 +65,14 @@ So a restart through the loader passes with the outputs as the last release left
 the loader cannot quiet them: it has no line to the mute. Restarts at the unit are made with
 headphones off and the level down.
 
-## Limits
+## How it is checked
 
-xz-emu models the IOMUXC general-purpose registers only, so no test reads back the pad
-values the loader writes; what is checked is that the pad group is applied and that the
-compiled values are the tree's. A pad register model has been asked of the emulator project
-(2026-12-05); when it lands, every boot compares the pads against the compiled tree.
+Every diagnostic boot, from captured ROM reset on xz-emu (v20261205-12 and later, which models
+all 590 IOMUXC registers with the reference manual's reset values), reads the pad registers
+back at the loader's prompt and requires the value the compiled tree implies for each: the
+whole of the groups the loader applies or sets in board code, and every GPIO-mode pin of the
+others, as U-Boot's i.MX pin controller writes them (mux mode with SION, pad control, input
+select): 336 registers, each written by the loader. It also requires the pin controller and
+`hoggrp` probed, both hog lines driven high, and PWM1 at the default duty. The emulator does
+not model what a pull does to a line; that is the board's, read by the kernel project's
+`pads.py --check` on the running unit.

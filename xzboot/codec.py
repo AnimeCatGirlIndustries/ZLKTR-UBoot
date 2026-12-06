@@ -17,8 +17,19 @@ TOOL = ROOT / "build/host/nandpack"
 
 def build():
     """Compile the codec from this checkout's wrapper and xz-emu's BCH sources."""
-    from .emulator import EMU
-    machine = EMU / "machine"
+    import hashlib
+    import json
+    from .emulator import emu
+    machine = emu() / "machine"
+    if not (machine / "bch.c").is_file():
+        # A tagged store entry carries the built machine, not its sources: take them from the
+        # checkout, only where each is the source the entry was built from.
+        sources = json.loads((emu() / "build/qemu/build.json").read_text())["sources"]
+        machine = ROOT.parent / "xz-emu/machine"
+        for name in ("bch.c", "bch.h"):
+            path = machine / name
+            require(path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == sources[f"machine/{name}"],
+                    f"{path} is not the source of the emulator build at {emu()}")
     require((machine / "bch.c").is_file(), f"xz-emu BCH source missing: {machine / 'bch.c'}")
     TOOL.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([os.environ.get("HOSTCC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",

@@ -4,7 +4,9 @@
 # services clone, another kernel's specs.
 
 [tools]
-emulator = "../xz-emu"
+# A tagged build of the emulator, never changed once made: v20261205-13 (commit b625a2b61fc8): IOMUXC pad registers,
+# SRC_GPR10 kept over a warm reset only, the ROM's last page a bus error.
+emulator = "/Volumes/PMD/build/emulator/v20261205-13"
 services = "../xzii-services"
 framework = ".tmp/xzii-181cd7b1b8d3"
 

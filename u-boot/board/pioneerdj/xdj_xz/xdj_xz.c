@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0+
 /* XDJ-XZ wiring from the Pioneer GPL 1.23 board and xzii's board DTS. */
 #include <init.h>
+#include <dm/ofnode.h>
 #include <asm/arch/clock.h>
 #include <asm/arch/crm_regs.h>
 #include <asm/arch/imx-regs.h>
@@ -10,6 +11,7 @@
 #include <asm/io.h>
 #include <asm/mach-imx/iomux-v3.h>
 #include <linux/errno.h>
+#include <linux/bitops.h>
 #include <linux/sizes.h>
 
 DECLARE_GLOBAL_DATA_PTR;
@@ -83,12 +85,59 @@ int dram_init(void)
 	return 0;
 }
 
+/* Every pin the board tree puts in GPIO mode, at the tree's pad settings, from the loader on.
+ * The pin controller applies only the groups of devices that probe (hoggrp, uart1, enet); the
+ * GPIO lines beside the microcontrollers' buses and the chip selects sit in the SPI groups,
+ * which no loader device claims, and would otherwise keep the SoC's reset settings (a 100k
+ * pull-up) through the loader: ERP_CONT and PNL_CONT, high-active inputs of the power and
+ * panel microcontrollers with no pull-down fitted, read asserted (xz-linux dcf51bbc73a4).
+ * The values come from the compiled tree, the same cells Linux applies; the GPIO hogs
+ * (CONFIG_GPIO_HOG) drive the lines the tree holds. Function pads (SPI, audio) are left to
+ * the drivers that use them.
+ */
+static void xz_tree_gpio_pads(void)
+{
+	ofnode iomuxc = ofnode_by_compatible(ofnode_null(), "fsl,imx6q-iomuxc");
+	ofnode board, group;
+	const fdt32_t *cell;
+	int len, i;
+
+	if (!ofnode_valid(iomuxc))
+		return;
+	ofnode_for_each_subnode(board, iomuxc) {
+		ofnode_for_each_subnode(group, board) {
+			cell = ofnode_get_property(group, "fsl,pins", &len);
+			if (!cell || len % (6 * sizeof(*cell)))
+				continue;
+			for (i = 0; i < len / (int)sizeof(*cell); i += 6) {
+				u32 mux_reg = fdt32_to_cpu(cell[i]);
+				u32 conf_reg = fdt32_to_cpu(cell[i + 1]);
+				u32 input_reg = fdt32_to_cpu(cell[i + 2]);
+				u32 mux = fdt32_to_cpu(cell[i + 3]);
+				u32 input = fdt32_to_cpu(cell[i + 4]);
+				u32 config = fdt32_to_cpu(cell[i + 5]);
+
+				if ((mux & 7) != 5)	/* ALT5: GPIO on every i.MX6Q pad */
+					continue;
+				if (config & BIT(30))	/* SION */
+					mux |= 0x10;
+				writel(mux, IOMUXC_BASE_ADDR + mux_reg);
+				if (input_reg)
+					writel(input, IOMUXC_BASE_ADDR + input_reg);
+				if (!(config & BIT(31)))	/* not "no pad control" */
+					writel(config & ~BIT(30), IOMUXC_BASE_ADDR + conf_reg);
+			}
+		}
+	}
+}
+
 int board_init(void)
 {
 	struct mxc_ccm_reg *ccm = (struct mxc_ccm_reg *)CCM_BASE_ADDR;
 
 	gd->bd->bi_boot_params = CFG_SYS_SDRAM_BASE + 0x100;
 	xz_stage_init();
+	xz_tree_gpio_pads();
 	/* Stock releases the LAN hub here, well before its first network use. */
 	xz_lanhub_release();
 	imx_iomux_v3_setup_multiple_pads(nand_pads, ARRAY_SIZE(nand_pads));
