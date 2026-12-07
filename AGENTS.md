@@ -25,21 +25,16 @@ Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
   `reference/validation.json`, with source/build hashes; old ignored build output
   is not the current design. Remove replaced local code, tests and instructions
   in the same change. Vendor/upstream source history is immutable provenance.
-- The user authorizes loading recovery, then writing loader B and selecting it
-  for the next warm boot after emulator qualification of the writer and handoff.
-  Preserve loader A, environment, kernel slots and all other regions. The USB
-  disk is disconnected and its unsaved contents may be discarded for this load.
-  This does not authorize unrelated flash writes or power cycles. Local tests
-  must qualify the actual delivery path before physical use. NAND writes persist
-  immediately; arming must be distinguished from executing a restart.
-- 2026-11-22, the owner ("yes to all 3"): in order, each verified before the next,
-  through the emulator-qualified declared-bytes writer (xs main 65a3c8e) with
-  packages bound to a fresh capture: (1) reinstall loader B (copy 2) with the
-  current build; (2) write kernel slot B (kernel_b) with the recovery FIT
-  recovery-7.3.4-fit-4a53a99f715f; (3) write modern U-Boot into loader copy 1
-  (loader A), FCBs redirected to copy 2 during the write. Stock A's bytes and the
-  stock kernel_b stay captured for restore. Kernel slot A, the environment and
-  all other regions remain preserved. Each restart still needs the owner's word.
+- Unit writes and restarts: each NAND write (a loader copy, a kernel slot, the system
+  volume) and each restart is made only on the owner's word for that step, given in
+  this session; a peer's relay is not that word, and an earlier word does not carry
+  to a different image. The way is [docs/cutover.md](docs/cutover.md): a fresh
+  capture, the install package and its restore package (made before the write, by
+  `--after`) into the vault, the writer's plan, the write, then its check. Before
+  every restart: headphones off, the level down. The environment (the unit's
+  identity) is never written.
+- Everything the unit runs is emulator-qualified first on the same bytes: the loader
+  published from a committed build, the kernel and roots by store key in the run file.
 - Start machines only through the emulator project's command (`xz-emu boot`, in
   ../xz-emu), which takes the shared emulator lease; honor lease refusals. Do not
   edit sibling checkouts or duplicate their device models. The board tree's source

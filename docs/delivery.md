@@ -3,8 +3,8 @@
 Linux packaging has one spec and manifest, described in [packaging](packaging.md).
 Loader-update packaging and controller delivery belong to
 [services](../../xzii-services/docs/packaging.md). The current qualification is
-indexed by [validation.json](../reference/validation.json); physical state and
-authority are in [arming-readiness.json](../reference/arming-readiness.json).
+indexed by [validation.json](../reference/validation.json); the unit's state is in
+[status](status.md), and how it got there, step by step, in [cutover](cutover.md).
 
 | Mechanism | Stages | Code |
 |---|---|---|
@@ -44,9 +44,9 @@ as primary (modern U-Boot in loader A's copy) stops at its console
 copy 1's header. The ROM sets the persistent-secondary bit on that fallback
 too, so a reset would just fall back again, an endless loop (found by
 `loader-a-faults`, a cut during copy 1's header erase).
-Stock A reads only slot A (`kernel_bank=A`). Slot and loader-copy packages and
-the switch-over sequence are in [kernel-slot-b.md](kernel-slot-b.md). Without valid identity it stays at the prompt.
-The development build is intended for B trials; do not install it over stock A.
+Without valid identity it stays at the prompt. The unit runs the A-first build in both copies,
+the release in kernel_a and recovery in kernel_b; slot and loader-copy packages and their
+restores are made and written as [cutover](cutover.md) records.
 
 | Setting | Purpose |
 |---|---|
@@ -57,7 +57,6 @@ The development build is intended for B trials; do not install it over stock A.
 | LEGACY_IMAGE_FORMAT disabled | Modern U-Boot accepts FIT only; bootm is the FIT command too |
 | BOOTM_LINUX enabled; BOOTM_ELF/PLAN9/RTEMS/VXWORKS and CMD_ELF disabled | Only our Linux boot path is built |
 | CMD_DHCP, CMD_TFTPBOOT, FEC_MXC, PHY_FIXED | Real DHCP/TFTP over the XZ's fixed RMII host link |
-| NET_RETRY_COUNT=1, ARP_TIMEOUT=1000 | Bounded retries; the boot command sets a 60 s DHCP period and a 2 s × 10 TFTP stall limit, after the hub's bounded 20 s link wait |
 | OF_BOARD_SETUP | Add the delivery-source word after FIT verification |
 | SYSRESET, SYSRESET_WATCHDOG, IMX_WATCHDOG; WATCHDOG_AUTOSTART disabled | Standard WDOG1 internal reset for failure return; the timer is idle during U-Boot operation |
 | WDOG1 started at Linux preparation (60 s) | A hang after kernel entry resets to A. Once started it cannot be stopped: the kernel or supervisor must service it, and kexec targets inherit it |
@@ -81,11 +80,8 @@ that restart boots stock A. A power cycle afterwards also selects A, while B
 and its FCB metadata stay installed. A crash before modern U-Boot consumes the
 bit can keep B selected across warm restarts; this is not universal rollback.
 
-[Secondary delivery](secondary-trial.md) defines the combined installation and
-round-trip tests. Their stock endpoint is a loader prompt with a synthetic
-manual environment. The controller's actual environment tries network before
-NAND; reaching stock A does not prove stock application startup. The full raw
-NAND comparison applies to the prepared/installed baseline, with no host restore.
+The installation and round-trip cases of the recovery suite ([testing](testing.md)) exercise
+this selection from captured ROM reset.
 
 ## Local TFTP publication
 

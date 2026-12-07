@@ -1,13 +1,9 @@
 # NAND strategy and constraints
 
-The development strategy preserves the factory partition layout and identity,
-qualifies the new loader in disposable emulator images, then qualifies installation
-of modern B and volatile ROM selection while retaining stock A. The
-[secondary-trial review](secondary-trial.md) defines that sequence and its gaps.
-Current physical state, authorization and software qualification live in
-[arming-readiness.json](../reference/arming-readiness.json). Geometry and captured
-contents below describe the dated read-only audit; private identifiers remain
-under ignored `unit/`.
+The NAND's geometry, the regions the loader owns, and the contracts between the loader, the
+kernel slots and the flash root. The unit's present contents are in [status](status.md); the
+writes that put them there, and the way back from each, in [cutover](cutover.md). Captured
+contents stay in the vault (`../xz-vault/unit/xz-1/flash/`); no identity value is quoted here.
 
 ## Confirmed layout
 
@@ -50,8 +46,8 @@ ECC-enabled reads. NAND/UBI was unmounted in the running system during capture.
 Private captures, commands, stderr and analysis are under
 `../xz-vault/unit/xz-1/flash/20261118-physical-and-ecc-reads/`; they are ignored by version control.
 
-The newer installation baseline, all-partition readback and raw-read variation
-audit are indexed in [arming-readiness.json](../reference/arming-readiness.json).
+The installation baseline, all-partition readback and raw-read variation audit are
+in the vault's flash snapshots.
 That baseline has matching paired reads of all 14 partitions. Earlier GUI raw
 cell differences corrected to identical data through BCH; raw equality and
 corrected-data equality are recorded separately. Known bad-block cells remain
@@ -122,8 +118,8 @@ a fresh power-on does too. This returns to the stock loader prompt, not the full
 stock application. See [the delivery contract](delivery.md#warm-selection-and-cold-return)
 for the exact sequence and crash boundary. Preparing B and its FCB length on
 hardware persistently replaces the redundant stock copy and modifies shared
-metadata. The production installer and interruption tests are described in
-[secondary delivery](secondary-trial.md); use the indexed results for qualification.
+metadata. The installer and its interruption tests are the recovery suite's
+([testing](testing.md#interrupted-loader-writes)).
 
 The fixture must also program padding through the declared read extent. An
 erased final page caused the copy API to return `0x33` despite having loaded all
@@ -148,26 +144,13 @@ the stock 7 MiB read command. A slot reader must validate size,
 read only inside that slot, skip bad blocks within it and reject insufficient
 capacity. The ROM suite boots FITs from both slots, tests bad-block/ECC
 handling and rejection of corrupted FITs, and exercises an explicit RAM-only
-A-to-B script. A production slot reader and persistent boot policy are still
-separate work; [kernel-slot-b.md](kernel-slot-b.md) plans it.
+A-to-B script. The slot reader (`xzslot`) is the loader's, in its build's slot order; the
+slot writer is xzii-services', from recovery ([cutover](cutover.md)).
 
-The utility hardware FIT is the run file's `utility-hardware` image ([runs/default.toml](../runs/default.toml)).
-Consult its manifest for the exact current length; it occupies 79 of 80 erase
-blocks. It is delivered through TFTP, with erased kernel slots in the emulator
-fixture. Nominal fit does not qualify a NAND installer.
-
-Recommended policy to evaluate: a compact NAND payload capped at 9 MiB (72
-blocks, reserving eight), with the larger utility image delivered to RAM for
-bench work. This cap is a proposed engineering budget, not a chip guarantee.
-Alternatives are an external root with its own availability/recovery policy, or
-a separately approved storage redesign. Do not silently consume factory rootfs,
-settings, quickboot or either `bb2` region to make the current image fit.
-
-Before persistent kernel A/B use, specify full-image verification, bounded retry,
-fallback triggers, the xzii success marker, retry-counter storage and power-fail
-behavior. Kernel bank B holds a valid stock recovery copy; it is not spare
-space merely because kernel A is selected. Development loader B uses the bounded
-network policy in [delivery](delivery.md#boot-policy).
+The images in the slots today are small against the 10 MiB slots: the release FIT about 2.5 MB
+(20 blocks), the recovery FIT about 3.9 MB (30 blocks), leaving room for bad blocks inside each
+slot. The utility image (about 5.6 MB) is delivered by TFTP. A boot count with fallback is
+deferred by the owner ([status](status.md#remaining-work)).
 
 ### Environment, identity and settings
 
@@ -183,17 +166,3 @@ recovery can write NAND automatically; the services trial command writes the
 environment too. Neither is a read-only trial mechanism. A future selector needs
 its own reviewed persistence contract and ownership, without repurposing identity
 or proprietary settings space by assumption.
-
-## Decisions before hardware testing
-
-| Decision | Recommendation / prerequisite |
-|---|---|
-| First physical entry | Use the qualified secondary-loader sequence after preserving and verifying stock A, shared metadata and a usable recovery route. A kexec recovery bootstrap can supply Linux tools; it does not qualify ROM/DDR entry or recovery. |
-| First visible frame | Solid 800×480 magenta is implemented; allow a deliberate dark interval for Linux takeover in the first test. |
-| Bench payload | Use the identified Linux 7.3.4 utility FIT via TFTP; require normal `/init` acceptance and modern U-Boot. Preserve the NAND reserve and stock recovery banks. |
-| NAND payload | Target a compact image with a stated bad-block reserve; preserve factory partitions. |
-| Installation | B/FCB installation is authorized after its actual writer and handoff qualification; kernel-slot updates remain separate. |
-
-The user authorized recovery kexec, then B/FCB installation and arming after
-emulator qualification. Physical ROM restart and kernel-slot writes are separate
-steps. Preserve the exact installed baseline when comparing later boots.

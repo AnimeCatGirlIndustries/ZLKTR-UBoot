@@ -43,7 +43,7 @@ The documents that matter most:
 - [docs/delivery.md](docs/delivery.md): the boot policy and how images reach the unit.
 - [docs/nand-strategy.md](docs/nand-strategy.md): the NAND layout and what is preserved.
 - [docs/testing.md](docs/testing.md): the emulator suites and what they prove.
-- [docs/kernel-slot-b.md](docs/kernel-slot-b.md): writing kernel slots and loader copies on the unit.
+- [docs/cutover.md](docs/cutover.md): writing the loader copies, the kernel slots and the system volume on the unit, and the way back.
 - [docs/status.md](docs/status.md): what is done and what is not.
 
 ## Build and test

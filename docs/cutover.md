@@ -1,9 +1,13 @@
-# The cut-over: the new loader, recovery in slot B, the release in slot A
+# Writing the unit: the loader copies, the kernel slots, the system volume
 
-The plan for the unit's next sitting, what proves each step, the way back from each point,
-and what is still open. Every NAND write and every restart is made only on the owner's word,
-given for that step in the session that runs it; a peer's relay is not that word. Before
-each restart: headphones off, the level down ([device-tree](device-tree.md#the-power-controller-across-a-reset)).
+How the unit's flash is changed, what proves each step, and the way back from each point. It
+was done this way for the cut-over of 2026-12-06 (the A-first loader in both copies, recovery in
+kernel_b, the release in kernel_a, the system volume updated; the unit's state since is in
+[status](status.md)), and every later update follows the same steps. Every NAND write and every
+restart is made only on the owner's word, given for that step in the session that runs it; a
+peer's relay is not that word. Before each restart: headphones off, the level down
+([device-tree](device-tree.md#the-power-controller-across-a-reset)). Each sitting's captures,
+packages, restore packages and logs are in the vault (`../xz-vault/unit/xz-1/flash/2026120*`).
 
 ## What goes on the unit
 
@@ -23,16 +27,16 @@ the rehearsal that the owner's word rests on.
 256 MiB SLC NAND (Macronix MX30LF2G18AC), 2,048 + 64-byte pages, 128 KiB erase blocks, BCH8 per
 512 bytes. The kernel's 7-partition table, which the loader's tree carries:
 
-| Region | Offset | Size | Before | After |
+| Region | Offset | Size | Before the cut-over | Since (2026-12-06) |
 |---|---|---|---|---|
 | boot: FCBs (pages 0, 64, 128, 192), DBBTs (256 to 448) | `0x0000000` | blocks 0 to 7 | stock | FCBs name copy 2 only while copy 1 is written |
-| boot: loader copy 1 | `0x0100000` | 1 MiB | 386283b6 | the new loader |
-| boot: loader copy 2 | `0x0200000` | 1 MiB | 386283b6 | the new loader |
+| boot: loader copy 1 | `0x0100000` | 1 MiB | 386283b6 | 58680191-ab |
+| boot: loader copy 2 | `0x0200000` | 1 MiB | 386283b6 | 58680191-ab |
 | bb1 | `0x0300000` | 1 MiB | untouched | untouched |
 | env (the unit's identity: read, never written) | `0x0400000` | 1 MiB | untouched | untouched |
-| kernel_a | `0x0500000` | 10 MiB, 80 blocks | the stock uImage, which a FIT-only loader rejects | the release FIT |
-| kernel_b | `0x0f00000` | 10 MiB, 80 blocks | the old recovery FIT | the new recovery FIT |
-| ubi | `0x1900000` | `0xe600000`, 1,840 blocks; eraseblock 1486 bad | laid out: system, config, data | the new system volume; config and data kept |
+| kernel_a | `0x0500000` | 10 MiB, 80 blocks | the stock uImage, which a FIT-only loader rejects | the release FIT, kernel 5def0f99 |
+| kernel_b | `0x0f00000` | 10 MiB, 80 blocks | the old recovery FIT | the recovery FIT, kernel 5def0f99 |
+| ubi | `0x1900000` | `0xe600000`, 1,840 blocks; eraseblock 1486 bad | laid out: system, config, data | system volume 112ab4dc; config and data kept |
 | bbt | `0xff00000` | 1 MiB | untouched | untouched |
 
 After the cut-over a boot is: the network (DHCP, then TFTP of `xdj/boot.itb`); kernel_a;
@@ -45,7 +49,7 @@ after 10 s.
 
 | # | Step | Command (from the host) | Writes | Proves |
 |---|---|---|---|---|
-| 0 | The display and power-controller work landed; run file and loader committed and published; the TFTP server and the unit lease up | | | |
+| 0 | Run file and loader committed and published; every image emulator-qualified on the same bytes; the TFTP server up | | | |
 | 1 | Serve the new recovery; restart or power on: the installed loader fetches it | `xs select <recovery>`; restart on the owner's word | none | the new recovery and its writer tools on the unit |
 | 2 | A whole-NAND snapshot and a loader capture into the vault; compare with the rehearsal's start outside `ubi` (a difference: rehearse again from the new snapshot) | `xs bootloader capture --out <vault dir>` | none | the unit is what was rehearsed |
 | 3 | Copy 2: the install package, then its restore package against the state it leaves; plan, install; a restart selecting copy 2 | `xzboot boot-package --copy 2 --snapshot S --target hardware --out I`; `xzboot boot-package --copy 2 --snapshot S --target hardware --restore S/boot.raw --after I --out R`; `xs bootloader plan I`; `xs bootloader install I`; `xs bootloader restart --mode secondary I` | copy 2's declared blocks | the new loader runs on the unit and fetches recovery |
@@ -65,7 +69,7 @@ only), so the unit can be recreated from any point.
 
 | From | If a write is cut or fails | Back |
 |---|---|---|
-| A loader copy | Every state a power cut can leave starts a complete, known loader: about 900 states checked on the host against the ROM's rules ([testing](testing.md#interrupted-loader-writes)) | its restore package (386283b6's bytes) |
+| A loader copy | Every state a power cut can leave starts a complete, known loader: about 900 states checked on the host against the ROM's rules ([testing](testing.md#interrupted-loader-writes)) | its restore package (the copy's previous bytes) |
 | kernel_b | kernel_a's uImage and a torn kernel_b are both rejected, so the loader stops at its console. The network comes first at every boot and recovery is being served | its restore package |
 | ubi | The system volume is left unmountable (UBI's update marker); nothing boots it yet | `xs flashroot restore <save>` |
 | kernel_a | kernel_a is rejected; recovery starts from kernel_b | its restore package |
@@ -90,13 +94,4 @@ restarts go through the writer's tool.
 
 ## Open
 
-| Item | Owner | State |
-|---|---|---|
-| The emulator's IOMUXC pad registers, so boots compare the loader's pads with the tree | xz-emu | done: v20261205-12 and later; every diagnostic boot reads back 336 pad values, and the run files pin v20261205-13 |
-| A kernel key on the current tree | xz-linux | done: 06ff7cae (source 08655e4c3e24), 75 of 75 emulator cases; its recovery and utility run on the unit by kexec. In the run file |
-| Restoring an update's save after the release has written config and data | xzii-services | settled: the restore compares the volumes' names and sizes with the update's record and proves config and data unchanged by the restore itself, as they are now; `--plan` says so. The rehearsal runs that order |
-| The stage-2 flash-root save is only in services' store (`store/flashroot/20261205-014201/`) | copy into the vault | before the sitting |
-| Per-case evidence and CI; a host state check for kernel slots | this repository | later |
-| A boot count with fallback to recovery | the owner | deferred |
-| Read-disturb refresh of the loader copies and kernel_a; a rule for new bad blocks | this repository | later |
-| The network wait in the field: up to 60 s with a link and no DHCP, about 25 s with DHCP and no TFTP server; a file-not-found answer fails at once | the owner | a product decision |
+What is left for the loader and the flash is in [status](status.md#remaining-work).

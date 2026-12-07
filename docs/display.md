@@ -1,15 +1,10 @@
 # Main-screen bring-up
 
-The board port now attempts main-screen initialization in `board_late_init()`,
-before a kernel is loaded or started. It uses xzii's mapped XZ values and the
-vendor backlight sequence. The implementation builds and has host policy tests
-and emulator failure-path coverage. **The user observed magenta on the first
-physical secondary reset, followed by a blank screen and then stock UI.**
-The intended utility Linux handoff was not established; the trial is recorded in
-[arming-readiness.json](../reference/arming-readiness.json).
-A later B trial with LAN-hub initialization booted the recovery FIT successfully.
-Recovery has no graphical stack, so its blank screen is expected; utility display
-takeover remains a separate physical check.
+The loader brings the main screen up in `board_late_init()`, before a kernel is loaded: the
+panel's mode, its clocks and the backlight all from the board tree, a solid magenta frame, the
+backlight lit after one whole frame of it. Every kernel variant takes the running display over
+(simpledrm holding the tree's simple-framebuffer clocks, then imx-drm). Seen on the unit
+(2026-12-06): a clean start warm and cold, and the hand-over held in recovery and release.
 Jog displays use separate controllers and are outside this change.
 
 ## Source and sequence

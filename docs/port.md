@@ -50,11 +50,9 @@ The USB-A TUSB4020 hub is configured by stock Linux and by xzii's kernel, not
 by either loader. Untested differences remain hardware candidates: the TFTP ACK
 delay, VGEN5 and the SNVS settings.
 
-The third physical secondary trial booted recovery through B with this hub
-sequence and the longer network limits. The earlier trials returned to stock.
-That verifies the combined change; it does not isolate which register sequence
-or timeout was decisive. Current identity and NAND readback are recorded in
-[arming-readiness.json](../reference/arming-readiness.json).
+With this hub sequence and the network limits the loader boots by TFTP on the unit at every
+restart since the cut-over ([status](status.md)); which register step or limit was decisive in
+the first trials was not isolated.
 
 ## DDR source adaptation
 

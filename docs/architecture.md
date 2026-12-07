@@ -77,8 +77,7 @@ The settings are part of the boot command and the build configuration:
 - **TFTP** allows ten timeouts of two seconds each.
 - There is no retry of the whole step: a failure goes straight to the kernel slots.
 
-The ARP and DHCP changes are in build 1471a695, proven in the emulator. They are not on
-the unit yet: the loader installed there tries ARP once.
+The ARP and DHCP changes are on the unit since the cut-over (2026-12-06).
 
 ## The FIT
 
@@ -113,7 +112,7 @@ A slot is written by a declared-bytes package: `xzboot slot-package` lists every
 block it changes, with its before and after contents. ZLKTR-Services' `xs kernel` writes
 it on the unit. Packages are bound to a fresh capture of the unit's flash and can
 restore a captured slot byte for byte. The procedure and its records are in
-[kernel-slot-b.md](kernel-slot-b.md).
+[cutover](cutover.md).
 
 ## The loader copies and how they are written
 
