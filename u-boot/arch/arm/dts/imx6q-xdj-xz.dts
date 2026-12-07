@@ -328,9 +328,11 @@
 	mcu@1 {
 		compatible = "pioneerdj,xdj-xz-panel-mcu";
 		reg = <1>;
-		label = "panel";
+		label = "panel-update";
 		spi-max-frequency = <1500000>;
 		spi-cpha;
+		
+		spi-cs-hold-delay-ns = <150000>;
 		request-gpios = <&gpio5 16 GPIO_ACTIVE_HIGH>;
 	};
 };
