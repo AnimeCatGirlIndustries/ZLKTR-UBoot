@@ -20,13 +20,13 @@ indexed by [validation.json](../reference/validation.json); the unit's state is 
 The bootloader environment is RAM-only. The board reads the factory environment
 region only to obtain a CRC-checked, valid unicast MAC. It imports no saved boot
 commands. With valid identity, a one-second interruptible countdown starts
-the boot command. The LAN switch's port 0 is given up to 5 s for its link first (it comes up 2.2 to 2.3 s after the loader starts, measured on the unit); with no link
+the boot command. The LAN switch's port 0 (the factory's host port, the only port the loader watches: a cable in another jack gets the network in Linux but no network boot) is given up to 5 s for its link first (it comes up 2.2 to 2.4 s after the loader starts, measured on the unit; with no cable the release starts from kernel_a at 7.3 s); with no link
 (`xz_link=down`) the network step is skipped and the slots are read at once (`XZ_NETWORK_SKIPPED`).
 Otherwise DHCP and then the TFTP fetch run as two steps, each one's end recorded in `/bootstage`
 (with the link's: `lan link up`, `dhcp done`, `tftp done`). DHCP supplies the address and server; B asks for its own file,
 `xdj/boot.itb`, while the router's answer keeps naming stock A's legacy
 `xdj/boot.img`. Services serves each name from its own selection, so a FIT never
-reaches A and the TFTP log names the requesting loader. DHCP is given 10 s (it answers 1.1 to 1.4 s after the link on the unit), resending at most 4 s apart (U-Boot checks the window only when it resends); the TFTP server's address then gets five ARP tries a second apart, since one try missed transient gaps on the unit's wireless relay; the fetch asks for 1468-byte blocks and a window of 16 blocks per acknowledgement, and each block may stall 2 s, ten times. The loader verifies the FIT's
+reaches A and the TFTP log names the requesting loader. DHCP is given 10 s (it answers 1.1 to 1.4 s after the link on the unit), resending at most 4 s apart (U-Boot checks the window only when it resends); the TFTP server's address then gets five ARP tries a second apart, since one try missed transient gaps on the unit's wireless relay; the fetch asks for 1468-byte blocks and a window of 16 blocks per acknowledgement (the 3.9 MB recovery in 3.0 to 7.1 s on the unit, against 28 s one block at a time), and each block may stall 2 s, ten times. The loader verifies the FIT's
 kernel, DTB and initramfs, or kernel and DTB alone for a release that mounts its root
 from flash (proven by the release suite), and uses its complete packaged command line,
 adding `zlktr.source=tftp`. If DHCP, the transfer or the FIT fails, it reads kernel slot B,
