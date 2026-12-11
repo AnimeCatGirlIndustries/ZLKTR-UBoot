@@ -42,7 +42,7 @@ from hashlib import sha256 as _sha256
 from .contract import PAGE, ROOT, require, sha256, verify_build
 from .emulator import B_BOOT_FILE, RunDir, free_port, guest, tftp_put
 from .fit import XS, ensure
-from .installation import LOCKED, delivery, guard_rows, slot_delivery, to_recovery, wait_ssh
+from .installation import LOCKED, delivery, guard_rows, names_source, slot_delivery, to_recovery, wait_ssh
 from .nand import MARKER_PAGES, RAW_PAGE, SLOTS, physical
 from .slot import forward_state
 from .release import INIT, LOADER_BANNER, MOUNTED, RELEASE_HOLD, chip, ubi_writes_only
@@ -306,7 +306,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
             qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)
             console.until(b"Not backgrounding", args.seconds + 60)
             text = console.data.decode(errors="replace")
-            require(banner not in text and "zlktr.source=tftp" in text, "the restored chip did not boot recovery through the starting loader")
+            require(banner not in text and names_source(text, "tftp"), "the restored chip did not boot recovery through the starting loader")
             note("power-on: the starting loader runs again and fetches recovery by TFTP")
             if args.run.laid_out:
                 machine = wait_ssh(framework, void.parent, port, args.seconds)
