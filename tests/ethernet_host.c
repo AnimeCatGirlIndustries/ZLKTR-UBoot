@@ -2,6 +2,9 @@
 #define XZ_ETHERNET_HOST_TEST
 #include "../u-boot/board/pioneerdj/xdj_xz/ethernet.c"
 
+static char link_env[8];
+static int link_marks;
+
 u32 test_gpio4[2], test_iomuxc[2];
 static ulong now_ms;
 static int gpio_writes[4], gpio_write_count, anatop_calls, enet_clk_calls, config_calls;
@@ -94,6 +97,8 @@ static struct phy_device phydev = { &bus, &fixed };
 
 static void reset(void)
 {
+	link_env[0] = 0;
+	link_marks = 0;
 	memset(&hub, 0, sizeof(hub));
 	hub.mac[HUB_MODE_PAGE][HUB_MODE_PHY][HUB_MODE_REG] = 0x00f4;
 	hub.mac[HUB_ABILITY_PAGE][HUB_ABILITY_PHY][HUB_ABILITY_REG] = 0xab70;
@@ -108,6 +113,19 @@ static bool has_op(const char *text)
 		if (!strcmp(hub.ops[i], text))
 			return true;
 	return false;
+}
+
+/* The link result the boot command reads (xz_link), and the stage marks. */
+int env_set(const char *name, const char *value)
+{
+	assert(!strcmp(name, "xz_link"));
+	snprintf(link_env, sizeof(link_env), "%s", value);
+	return 0;
+}
+void xz_stage_mark(enum xz_stage stage)
+{
+	assert(stage == XZ_STAGE_LINK_UP);
+	link_marks++;
 }
 
 int main(void)
@@ -140,17 +158,20 @@ int main(void)
 	assert(has_op("W 8 16 ab0f") && has_op("W 8 31 7fff"));
 	assert(hub.status_reads == 3 && now_ms == 2 * XZ_HUB_LINK_POLL_MS);
 	assert(hub.select == HUB_PAGE_MAC_RETURN);
+	assert(!strcmp(link_env, "up") && link_marks == 1);
 
 	/* No MDIO peer (the emulator FEC): no writes, bounded probe, networking continues. */
 	reset();
 	hub.absent = true;
 	assert(board_phy_config(&phydev) == 0 && config_calls == 1);
 	assert(hub.writes == 0 && now_ms >= XZ_HUB_READY_MS && now_ms < XZ_HUB_READY_MS + 20);
+	assert(link_env[0] == 0 && link_marks == 0);	/* unknown link: the network is still tried */
 
-	/* No cable link: stock's 20 s bound, then networking continues. */
+	/* No cable link: stock's 20 s bound, then xz_link=down: the boot command skips the network. */
 	reset();
 	assert(board_phy_config(&phydev) == 0 && config_calls == 1);
 	assert(now_ms == XZ_HUB_LINK_MS && hub.status_reads == XZ_HUB_LINK_MS / XZ_HUB_LINK_POLL_MS + 1);
+	assert(!strcmp(link_env, "down") && link_marks == 0);
 
 	/* A field that does not read back is reported; link wait and networking continue. */
 	reset();

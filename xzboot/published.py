@@ -28,7 +28,7 @@ SLOT_LABELS = {"a": "kernel_a", "b": "kernel_b"}
 MEMORY = dict(unpack=(0x10008000, KERNEL - 0x10008000), kernel=(KERNEL, FDT - KERNEL), fdt=(FDT, 0x100000),
               ramdisk=(INITRD, SCRATCH - INITRD), scratch=(SCRATCH, 0x40000), fit=(FIT, 0x20000000 - FIT))
 BOOTM_SIZE = 0x10000000
-NETWORK = dict(dhcp_window_ms=60000, dhcp_resend_max_ms=4000, arp_timeout_ms=1000, arp_tries=5, tftp_timeout_ms=2000, tftp_timeouts=10)
+NETWORK = dict(link_wait_ms=20000, skip_without_link=True, dhcp_window_ms=60000, dhcp_resend_max_ms=4000, arp_timeout_ms=1000, arp_tries=5, tftp_timeout_ms=2000, tftp_timeouts=10)
 BOARD = ROOT / "u-boot/board/pioneerdj/xdj_xz/boot.c"
 
 
@@ -49,8 +49,14 @@ def compose(build, partitions):
     for word, value in (("kernel_addr_r", KERNEL), ("fdt_addr_r", FDT), ("ramdisk_addr_r", INITRD),
                         ("bootm_size", BOOTM_SIZE)):
         require(f"{word}=0x{value:x}\0".encode() in binary, f"compiled environment lacks {word}=0x{value:x}")
-    script = f"dhcp {FIT:x} {BOOT_FILE}; then bootm {FIT:x}#{FIT_CONFIG}".encode()
+    script = f"elif dhcp && xzmark dhcp && tftpboot {FIT:x} {BOOT_FILE} && xzmark tftp; then bootm {FIT:x}#{FIT_CONFIG}".encode()
     require(script in binary, "compiled boot command does not fetch the contract's file into the FIT region")
+    # No link on the switch's port 0: no network step (the contract's skip_without_link), after
+    # the link wait the contract names.
+    skip = b'if test "$xz_link" = down; then echo XZ_NETWORK_SKIPPED'
+    require((skip in binary) == NETWORK["skip_without_link"], "compiled boot command's no-link skip differs from the contract")
+    link_wait = defines((BOARD.parent / "ethernet.c").read_text()).get("XZ_HUB_LINK_MS", "").split()[0]
+    require(link_wait == str(NETWORK["link_wait_ms"]), f"board link wait {link_wait} ms differs from the contract's")
     require(source.get("XZ_BOOT_FILE") == f'"{BOOT_FILE}"', "board source boot file differs")
 
     # The order the compiled boot command tries its sources.
@@ -85,7 +91,7 @@ def compose(build, partitions):
     return {
         "schema": SCHEMA,
         "boot": dict(file=BOOT_FILE, fit_config=FIT_CONFIG, ramdisk=RAMDISK, order=order,
-                     source_word="xzii.source", build_property="/chosen/xzii,u-boot-build", network=NETWORK),
+                     source_word="zlktr.source", build_property="/chosen/zlktr,u-boot-build", network=NETWORK),
         "memory": dict(ram=dict(addr=RAM_START, size=RAM_END - RAM_START), bootm_size=BOOTM_SIZE,
                        **{name: dict(addr=addr, size=size) for name, (addr, size) in MEMORY.items()}),
         "nand": dict(page=PAGE, raw_page=RAW_PAGE, oob=OOB, erase=ERASE, bch=BCH,

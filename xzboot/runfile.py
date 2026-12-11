@@ -126,8 +126,9 @@ class Run:
         """Select the emulator and services projects for the modules that start them."""
         os.environ["XZ_EMU"] = str(self.tools["emulator"])
         os.environ["XZ_SERVICES"] = str(self.tools["services"])
-        # A store entry of the emulator is not beside the services checkout; xz-emu finds it by this.
-        os.environ["XZII_SERVICES"] = str(self.tools["services"])
+        # The emulator's launcher (zlktr-emu, from tag v20261210-1) takes the services checkout
+        # whose xs holds the lease from this; it has no fallback.
+        os.environ["ZLKTR_SERVICES_DIR"] = str(self.tools["services"])
 
     def report(self):
         return dict(file=str(self.path), sha256=sha256(self.path), build=str(self.build), next_build=str(self.next_build),

@@ -4,9 +4,9 @@
 # services clone, another kernel's specs.
 
 [tools]
-# A tagged build of the emulator, never changed once made: v20261205-13 (commit b625a2b61fc8): IOMUXC pad registers,
-# SRC_GPR10 kept over a warm reset only, the ROM's last page a bus error.
-emulator = "/Volumes/PMD/build/emulator/v20261205-13"
+# A tagged build of the emulator, never changed once made: v20261210-1 (commit 5f32fc3fc69b), the
+# command zlktr-emu, the services checkout in ZLKTR_SERVICES_DIR.
+emulator = "/Volumes/PMD/build/emulator/v20261210-1"
 services = "../xzii-services"
 framework = ".tmp/xzii-181cd7b1b8d3"
 

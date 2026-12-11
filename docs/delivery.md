@@ -20,7 +20,10 @@ indexed by [validation.json](../reference/validation.json); the unit's state is 
 The bootloader environment is RAM-only. The board reads the factory environment
 region only to obtain a CRC-checked, valid unicast MAC. It imports no saved boot
 commands. With valid identity, a one-second interruptible countdown starts
-DHCP/TFTP. DHCP supplies the address and server; B asks for its own file,
+the boot command. The LAN switch's port 0 is given up to 20 s for its link first; with no link
+(`xz_link=down`) the network step is skipped and the slots are read at once (`XZ_NETWORK_SKIPPED`).
+Otherwise DHCP and then the TFTP fetch run as two steps, each one's end recorded in `/bootstage`
+(with the link's: `lan link up`, `dhcp done`, `tftp done`). DHCP supplies the address and server; B asks for its own file,
 `xdj/boot.itb`, while the router's answer keeps naming stock A's legacy
 `xdj/boot.img`. Services serves each name from its own selection, so a FIT never
 reaches A and the TFTP log names the requesting loader. DHCP may take 60 s (the
@@ -31,12 +34,12 @@ five ARP tries a second apart, since one try missed transient gaps on the unit's
 wireless relay; transfers allow ten 2 s timeouts. The loader verifies the FIT's
 kernel, DTB and initramfs, or kernel and DTB alone for a release that mounts its root
 from flash (proven by the release suite), and uses its complete packaged command line,
-adding `xzii.source=tftp`. If DHCP, the transfer or the FIT fails, it reads kernel slot B,
+adding `zlktr.source=tftp`. If DHCP, the transfer or the FIT fails, it reads kernel slot B,
 then kernel slot A (`xzslot b|a`, board boot.c); a build with `--slot-order ab` reads
 A first, for when a release kernel is in A and recovery in B. The build's
 `contract.json` records the order. Each read takes the FIT header and
 exactly its `totalsize`, skipping bad blocks only inside that slot. The slot's FIT
-is booted with the same hash checks, adding `xzii.source=nand-b` or `nand-a`. If
+is booted with the same hash checks, adding `zlktr.source=nand-b` or `nand-a`. If
 all fail, a loader entered as secondary resets to primary A, but only when copy
 1's header (its IVT at 0x400 in the first page) reads back intact. One entered
 as primary (modern U-Boot in loader A's copy) stops at its console

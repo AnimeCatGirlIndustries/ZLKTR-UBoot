@@ -81,7 +81,7 @@ UART capture continues while SSH/QMP checks run, preserving the complete console
 
 ## The loader contract
 
-A build's id (`build_id`, and `/chosen/xzii,u-boot-build`) is the first 8 hex digits of the git
+A build's id (`build_id`, and `/chosen/zlktr,u-boot-build`) is the first 8 hex digits of the git
 tree object `u-boot/`'s working content would commit as, so it does not change when that
 content is committed: the evidence names the committed bytes. `-ab` marks an A-first build.
 

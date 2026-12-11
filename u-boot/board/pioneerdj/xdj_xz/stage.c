@@ -28,6 +28,9 @@ static const char *const stage_names[XZ_STAGE_COUNT] = {
 	[XZ_STAGE_HANDOVER] = "handover",
 	[XZ_STAGE_IPU_RUNNING] = "ipu running",
 	[XZ_STAGE_KERNEL_JUMP] = "kernel jump",
+	[XZ_STAGE_LINK_UP] = "lan link up",
+	[XZ_STAGE_DHCP_DONE] = "dhcp done",
+	[XZ_STAGE_TFTP_DONE] = "tftp done",
 };
 
 static struct {

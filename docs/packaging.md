@@ -43,9 +43,9 @@ A build from modified sources must retain its input stamps and source changes;
 it is not a clean revision merely because the last commit is named.
 
 The manifest records original input hashes separately from the packaged DTB,
-which receives the complete bootargs and derived `xzii.image` identity. Changing
+which receives the complete bootargs and derived `zlktr.image` identity. Changing
 boot policy changes FIT bytes. The loader clears `bootargs`, so the DTB's line is
-the one Linux sees; the boot route adds `xzii.source`. TFTP publication alone does
+the one Linux sees; the boot route adds `zlktr.source`. TFTP publication alone does
 not start the image.
 
 The FIT uses the addresses below. Each build publishes them, with the boot file,

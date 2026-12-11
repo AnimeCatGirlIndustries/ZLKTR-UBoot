@@ -122,11 +122,17 @@ void xz_boot_policy_init(void)
 		 * resends at most 4 s apart: U-Boot checks the 60 s only when it
 		 * resends, and its doubling backoff could otherwise run to ~2 min.
 		 */
-		env_set("bootcmd", "setenv verify yes; setenv autoload yes; setenv netretry no; "
+		/* No link on the switch's port 0 (xz_link=down, set by the LAN hub's link
+		 * wait) means no network step: straight to the slots. DHCP and the fetch
+		 * are separate so that each one's end is recorded in /bootstage.
+		 */
+		env_set("bootcmd", "setenv verify yes; setenv autoload no; setenv netretry no; "
 			"setenv bootpretryperiod 60000; setenv bootpretransmitperiodmax 4000; "
 			"setenv tftptimeout 2000; setenv tftptimeoutcountmax 10; "
 			"setenv bootargs; setenv xz_source tftp; "
-			"if dhcp 18000000 " XZ_BOOT_FILE "; then bootm 18000000#conf-xz; fi; "
+			"if test \"$xz_link\" = down; then echo XZ_NETWORK_SKIPPED: no link on the LAN switch port; "
+			"elif dhcp && xzmark dhcp && tftpboot 18000000 " XZ_BOOT_FILE " && xzmark tftp; "
+			"then bootm 18000000#conf-xz; fi; "
 			"echo XZ_NETWORK_BOOT_FAILED; "
 			XZ_SLOT_STEP(XZ_SLOT_FIRST) XZ_SLOT_STEP(XZ_SLOT_SECOND)
 			"echo XZ_SLOT_BOOT_FAILED; setenv xz_source; "
@@ -218,6 +224,22 @@ static int do_xzslot(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv
 	return CMD_RET_SUCCESS;
 }
 
+static int do_xzmark(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
+{
+	if (argc != 2)
+		return CMD_RET_USAGE;
+	if (!strcmp(argv[1], "dhcp"))
+		xz_stage_mark(XZ_STAGE_DHCP_DONE);
+	else if (!strcmp(argv[1], "tftp"))
+		xz_stage_mark(XZ_STAGE_TFTP_DONE);
+	else
+		return CMD_RET_USAGE;
+	return CMD_RET_SUCCESS;
+}
+
+U_BOOT_CMD(xzmark, 2, 0, do_xzmark, "record a network step's end in /bootstage",
+	   "dhcp|tftp");
+
 U_BOOT_CMD(xzslot, 3, 0, do_xzslot, "read the FIT in a kernel slot",
 	   "a|b addr - bounded read of kernel_a (0x500000) or kernel_b (0xf00000), 10 MiB each, to addr");
 
@@ -232,8 +254,8 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 		printf("Bootstage: records not added (%d)\n", ret);
 	/* The build beside U-Boot's own /chosen/u-boot,version, which names no build. */
 	chosen = fdt_path_offset(blob, "/chosen");
-	if (chosen >= 0 && fdt_setprop_string(blob, chosen, "xzii,u-boot-build", XZ_BUILD_ID))
-		puts("Build: /chosen/xzii,u-boot-build not added\n");
+	if (chosen >= 0 && fdt_setprop_string(blob, chosen, "zlktr,u-boot-build", XZ_BUILD_ID))
+		puts("Build: /chosen/zlktr,u-boot-build not added\n");
 	/* Upstream helper: completes the kernel tree's disabled simple-framebuffer
 	 * node and reserves the frame. Only for a lit panel: video_is_active() is
 	 * also true for a probed device whose scanout B refused to light.
@@ -248,9 +270,9 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 	chosen = fdt_path_offset(blob, "/chosen");
 	args = fdt_getprop(blob, chosen, "bootargs", &len);
 	if (!args || len < 1 || len > sizeof(line) - 32 ||
-	    strnlen(args, len) != len - 1 || strstr(args, "xzii.source="))
+	    strnlen(args, len) != len - 1 || strstr(args, "zlktr.source="))
 		return -EINVAL;
-	snprintf(line, sizeof(line), "%s xzii.source=%s", args, source);
+	snprintf(line, sizeof(line), "%s zlktr.source=%s", args, source);
 	return fdt_setprop_string(blob, chosen, "bootargs", line);
 }
 

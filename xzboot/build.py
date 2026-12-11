@@ -62,7 +62,7 @@ def build(args):
     env.setdefault("SOURCE_DATE_EPOCH", "1791158400")  # upstream release date, 2026-10-05 UTC
     out = args.build.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    # The loader's own build name for /chosen/xzii,u-boot-build: the git tree hash of u-boot/'s
+    # The loader's own build name for /chosen/zlktr,u-boot-build: the git tree hash of u-boot/'s
     # current content (through a temporary index, so it is the same before and after that
     # content is committed). `xzboot publish` accepts only an id equal to HEAD:u-boot.
     tree = content_tree(env)

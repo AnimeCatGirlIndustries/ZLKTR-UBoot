@@ -42,7 +42,7 @@ panel timing or the unit's network ([testing](testing.md#evidence-and-its-limits
 | Per-case evidence and CI | a suite's result per case with its inputs' hashes, so an edit reruns only what it touches; a CI that runs the host checks | development speed |
 | Kernel-slot state check | the host model of interrupted writes covers loader copies; kernel slots rely on the FIT's hashes and fallback (proven by boot) | robustness |
 | Boot count | a release that boots but fails reaches recovery only by the network (or a corrupt kernel_a): a count with fallback to kernel_b | deferred by the owner (2026-11-30) |
-| Network wait in the field | with a link and no DHCP the loader waits up to 60 s before the slots; with DHCP and no TFTP server about 25 s | a product decision |
+| Network wait | no cable: the switch's link wait (20 s), then the slots (the network step is skipped without link, since 1c082596). A cable and no DHCP server: the link, then DHCP's 60 s window. DHCP and no TFTP server: about 25 s. The 20 s and the 60 s are stock's and a router port's allowance: to set from what the unit measures (`/bootstage`: lan link up, dhcp done, tftp done) at cold and warm starts | the owner's go (2026-12-06): measure, then set |
 | DDR calibration report | the plugin runs Pioneer's calibration every boot but does not report it; print it to /bootstage and compare cold and warm | margin evidence |
 | Read-disturb refresh, new bad blocks | no refresh of the loader copies or kernel_a; no rule for a block going bad in a slot | long-term |
 | Loader on the unit | 58680191 is functionally HEAD's; update only with the next change that matters to the loader | none |

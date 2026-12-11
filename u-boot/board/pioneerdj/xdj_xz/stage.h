@@ -7,6 +7,9 @@ enum xz_stage {
 	XZ_STAGE_HANDOVER,	/* bootm OS_PREP: the lit frame is handed to Linux */
 	XZ_STAGE_IPU_RUNNING,	/* bootm_final, after arch_preboot_os, IPUv3 still scanning */
 	XZ_STAGE_KERNEL_JUMP,	/* last board hook before cache cleanup and the jump */
+	XZ_STAGE_LINK_UP,	/* the LAN switch's port 0 reports link (unset: no link, or not seen) */
+	XZ_STAGE_DHCP_DONE,	/* DHCP answered: address and TFTP server */
+	XZ_STAGE_TFTP_DONE,	/* the FIT fetched by TFTP */
 	XZ_STAGE_COUNT
 };
 

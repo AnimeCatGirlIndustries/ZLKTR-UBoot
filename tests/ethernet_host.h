@@ -28,6 +28,7 @@ extern u32 test_gpio4[2], test_iomuxc[2];
 #define GPIO4_BASE_ADDR ((uintptr_t)test_gpio4)
 #define IOMUXC_BASE_ADDR ((uintptr_t)test_iomuxc)
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
+int env_set(const char *name, const char *value);
 #define MUX_PAD_CTRL(x) ((uint64_t)(x) << 32)
 #define MDIO_DEVAD_NONE (-1)
 #define MII_BMSR 0x01

@@ -138,7 +138,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 require(refused() == 0, f"the copy {copy} write touched a block its package did not declare")
                 text = restart(loader, mode, f"copy{copy}")
                 require(banner in text and text.count("U-Boot 2026.10-xdj-xz-dev") == 1, f"the restart did not run the next loader from copy {copy}")
-                require("xzii.source=tftp" in text and text.count("sha256+ OK") == 3, f"copy {copy} did not fetch and verify recovery")
+                require("zlktr.source=tftp" in text and text.count("sha256+ OK") == 3, f"copy {copy} did not fetch and verify recovery")
                 if copy == 1:
                     require("failure stops at the console" in text, "copy 1 was not entered as primary")
                 note(f"next loader written to copy {copy} ({len(manifest['steps'])} blocks); restart ran it and it fetched recovery by TFTP")
@@ -306,7 +306,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
             qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)
             console.until(b"Not backgrounding", args.seconds + 60)
             text = console.data.decode(errors="replace")
-            require(banner not in text and "xzii.source=tftp" in text, "the restored chip did not boot recovery through the starting loader")
+            require(banner not in text and "zlktr.source=tftp" in text, "the restored chip did not boot recovery through the starting loader")
             note("power-on: the starting loader runs again and fetches recovery by TFTP")
             if args.run.laid_out:
                 machine = wait_ssh(framework, void.parent, port, args.seconds)
@@ -372,7 +372,7 @@ def booted_release(console, qmp, release, seconds, start, running):
     require("XZ_NETWORK_BOOT_FAILED" in text, "the network step did not fail with no file served")
     require(f"Slot A: FIT of {size} bytes read from kernel_a" in text and "Slot B:" not in text,
             "the loader did not read the release FIT from kernel_a first")
-    require(text.count("sha256+ OK") == 2 and "xzii.source=nand-a" in text and "root=ubi0:system" in text,
+    require(text.count("sha256+ OK") == 2 and "zlktr.source=nand-a" in text and "root=ubi0:system" in text,
             "the release FIT was not verified and started from kernel_a")
     require("Kernel panic" not in text, "the release kernel panicked")
     require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the boot attempted a NAND write")

@@ -96,7 +96,7 @@ def to_recovery(framework, args, console, run, port, tftp, recovery, start=0):
     machine = wait_ssh(framework, run, port, args.seconds)
     rc, command_line = machine.ssh('cat /proc/cmdline')
     words = command_line.split()
-    require(rc == 0 and 'xzii.image=' + recovery[1]['image_id'] in words and 'xzii.source=tftp' in words,
+    require(rc == 0 and 'zlktr.image=' + recovery[1]['image_id'] in words and 'zlktr.source=tftp' in words,
             'the modern loader booted another recovery')
     return machine
 
@@ -198,7 +198,7 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                 require(f"Filename '{B_BOOT_FILE}'" in boot, 'B did not request its own boot file')
                 machine = wait_ssh(framework, void.parent, port, args.seconds)
                 rc, line = machine.ssh('cat /proc/cmdline')
-                require(rc == 0 and 'xzii.source=tftp' in line.split(), 'automatic delivery source absent')
+                require(rc == 0 and 'zlktr.source=tftp' in line.split(), 'automatic delivery source absent')
                 start = len(console.data)
                 result['restart_primary'] = delivery(port, 'restart', update, directory / 'restart-primary.json', mode='normal')
                 console.until(b'Not backgrounding', args.seconds, start)
@@ -428,7 +428,7 @@ def network_failure(framework, args, info, package, out, case):
                 source = expected_source(layout, order)
                 result['slot_order'], result['source'] = order, source
                 require('Starting kernel' in text and text.count('sha256+ OK') == 3, 'B did not verify and start the FIT')
-                require(f'xzii.source={source}' in text, f'Linux command line does not name source {source}')
+                require(f'zlktr.source={source}' in text, f'Linux command line does not name source {source}')
                 tried = [] if source == 'tftp' else order[:order.index(source.removeprefix('nand-')) + 1]
                 require(('XZ_NETWORK_BOOT_FAILED' in text) == bool(tried), 'the network step outcome differs')
                 for slot in tried:
@@ -616,7 +616,7 @@ def slot_case(framework, args, info, recovery, out, case, fault=None):
                         text.count('sha256+ OK') == 3, 'B did not boot the installed slot')
                 machine = wait_ssh(framework, void.parent, port, args.seconds)
                 rc, line = machine.ssh('cat /proc/cmdline')
-                require(rc == 0 and f'xzii.source=nand-{which}' in line.split(), f'Linux does not report slot {which.upper()} as its source')
+                require(rc == 0 and f'zlktr.source=nand-{which}' in line.split(), f'Linux does not report slot {which.upper()} as its source')
                 # Restore: the same writer back to the stock capture, bound to a fresh capture.
                 snapshot2 = directory / 'snapshot-installed'
                 delivery(port, 'capture', snapshot2, directory / 'capture-installed.json')
@@ -852,7 +852,7 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
                 console.until(b'Not backgrounding', args.seconds + 30)
                 text = console.data.decode(errors='replace')
                 require('U-Boot 2009.08' not in text and text.count('U-Boot 2026.10-xdj-xz-dev') == 1, 'modern A did not start as primary')
-                require('failure stops at the console' in text and 'xzii.source=tftp' in text and text.count('sha256+ OK') == 3,
+                require('failure stops at the console' in text and 'zlktr.source=tftp' in text and text.count('sha256+ OK') == 3,
                         'modern A did not boot the TFTP FIT as primary')
                 wait_ssh(framework, void.parent, port, args.seconds)
                 snapshot2 = directory / 'snapshot-installed'

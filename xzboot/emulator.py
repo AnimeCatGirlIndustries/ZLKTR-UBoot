@@ -34,7 +34,7 @@ WRITE_GUARD = "fail program 0-131071 times=always;fail erase 0-131071 times=alwa
 
 
 def emu_command():
-    command = emu() / ".venv/bin/xz-emu"
+    command = emu() / ".venv/bin/zlktr-emu"
     require(command.is_file(), f"xz-emu is not installed at {command}; run uv sync there")
     return command
 
@@ -346,7 +346,7 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
         (directory / "argv.json").write_text(json.dumps(argv, indent=2) + "\n")
         # xz-emu takes the lease and becomes QEMU with this process id.
         process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=error,
-                                   env=dict(os.environ, XZII_HOLDER=os.environ.get("XZII_HOLDER", "xz-uboot")))
+                                   env=dict(os.environ, ZLKTR_HOLDER=os.environ.get("ZLKTR_HOLDER", "xz-uboot")))
         deadline = time.monotonic() + args.lease_wait + 10
         while not (run / "qmp").exists() or not (run / "uart").exists():
             if process.poll() is not None:

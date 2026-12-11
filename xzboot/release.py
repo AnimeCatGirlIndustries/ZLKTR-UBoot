@@ -116,7 +116,7 @@ def release_boot(framework, args, info, package, out, case, base=None):
             require(text.count("sha256+ OK") == 2, "bootm did not verify exactly the kernel and the tree")
             require("Loading Ramdisk" not in text and "Starting kernel" in text, "bootm loaded a ramdisk or did not start Linux")
             line = re.search(r"Kernel command line: (.*)", text)
-            require(line and f"xzii.source={source}" in line[1] and "root=ubi0:system" in line[1] and "rdinit=" not in line[1],
+            require(line and f"zlktr.source={source}" in line[1] and "root=ubi0:system" in line[1] and "rdinit=" not in line[1],
                     f"Linux command line is not the release line from {source}")
             result["command_line"] = line[1].strip()
             require("Kernel panic" not in text[:text.find(MOUNTED.decode())], "kernel panicked before mounting its root")

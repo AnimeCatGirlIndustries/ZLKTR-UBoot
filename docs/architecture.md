@@ -53,7 +53,7 @@ The boot command is written out in full in `board/pioneerdj/xdj_xz/boot.c`. In o
      the same copy again: the ROM sets the secondary bit itself when it falls back from
      an unreadable copy 1.
 
-Linux learns which source booted it from `xzii.source=tftp`, `nand-b` or `nand-a`, which
+Linux learns which source booted it from `zlktr.source=tftp`, `nand-b` or `nand-a`, which
 the loader appends to the kernel command line.
 
 A build option reverses the slot order: `xzboot build --slot-order ab` makes a loader
@@ -92,8 +92,8 @@ in the emulator only.
   loader at each build.
 - **The kernel command line** comes from the image's device tree (`/chosen/bootargs`).
   The loader clears its own `bootargs` so nothing overrides it, and appends only
-  `xzii.source`.
-- **The loader's build id** is placed in `/chosen/xzii,u-boot-build`.
+  `zlktr.source`.
+- **The loader's build id** is placed in `/chosen/zlktr,u-boot-build`.
 - **FITs are made by** ZLKTR-Services' `xs package --loader BUILD`, from a spec. It takes
   the addresses and the configuration name from the build's contract (below).
   [packaging.md](packaging.md) describes the format and the specs.

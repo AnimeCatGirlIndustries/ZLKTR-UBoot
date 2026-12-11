@@ -328,7 +328,8 @@ def readback(qmp, nand, baseline, attaches_ubi=False):
 
 
 def hub_no_link(framework, args, info, package, out, case):
-    """LINK cable out: stock A's and B's 20 s port-0 waits expire and B still tries DHCP/TFTP.
+    """LINK cable out: stock A's and B's 20 s port-0 waits expire; B records the link as down
+    (xz_link=down), so its boot command skips the network and goes to the kernel slots.
 
     The hub's registers after each loader are recorded for xz-emu, not asserted.
     """
@@ -370,13 +371,10 @@ def hub_no_link(framework, args, info, package, out, case):
             require(wait is not None, "B's link wait did not expire")
             result["b_link_wait_ms"] = int(wait[1])
             result["hub"]["after_B"] = hub_state(qmp)
-            for command in ("setenv ethaddr 02:00:00:00:00:01", "setenv netretry no"):
-                console.command(command)
-            delivered = console.command(f"dhcp {FIT:x} boot.itb", args.seconds)
-            require("BOOTP broadcast" in delivered, "B did not go on to DHCP")
-            result["dhcp_bound"] = "DHCP client bound" in delivered
-            result["transfer_completed"] = f"Bytes transferred = {package[0].stat().st_size}" in delivered
-            result["checks"].append("stock A and B link waits expire with the LINK cable out; B goes on to DHCP")
+            link = console.command("printenv xz_link")
+            require("xz_link=down" in link, f"B did not record the link as down: {link!r}")
+            result["checks"].append("stock A and B link waits expire with the LINK cable out; B records xz_link=down, "
+                                    "on which its boot command skips the network")
             result["cold_boots"] = [readback(qmp, nand, baseline)]
         result["nand_after_sha256"] = sha256(nand)
         require(result["nand_before_sha256"] == result["nand_after_sha256"], "NAND changed after guest exit")

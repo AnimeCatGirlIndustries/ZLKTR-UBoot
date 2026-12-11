@@ -11,7 +11,8 @@
  *  - hub external MAC port Ext0 (the SoC side) forced to RMII, 100 Mb/s full
  *    duplex, link up, no autonegotiation and no pause: two MAC-page writes;
  *  - before networking, wait up to 20 s for cable link on the factory
- *    lanhub_host_port (0).
+ *    lanhub_host_port (0). Unlike stock, no link means no network step: the
+ *    boot command goes straight to the kernel slots (xz_link=down).
  * Deliberate differences: the reset line is driven high before it becomes an
  * output (stock enabled the output first, briefly driving it low); host-port
  * autonegotiation is not restarted; the read-only port 6 (usblan_port_half=0)
@@ -21,6 +22,7 @@
 #ifdef XZ_ETHERNET_HOST_TEST
 #include "ethernet_host.h"
 #else
+#include <env.h>
 #include <miiphy.h>
 #include <phy.h>
 #include <time.h>
@@ -33,6 +35,7 @@
 #include <linux/errno.h>
 #include <linux/mii.h>
 #endif
+#include "stage.h"
 
 #define GPIO_DR			0x0
 #define GPIO_GDIR		0x4
@@ -208,11 +211,14 @@ static void hub_wait_link(struct mii_dev *bus)
 		if (status & BMSR_LSTATUS) {
 			printf("LAN hub: port %d link up after %lu ms\n",
 			       XZ_HUB_HOST_PORT, get_timer(start));
+			xz_stage_mark(XZ_STAGE_LINK_UP);
+			env_set("xz_link", "up");
 			return;
 		}
 		if (get_timer(start) >= XZ_HUB_LINK_MS) {
 			printf("LAN hub: port %d no link after %d ms\n",
 			       XZ_HUB_HOST_PORT, XZ_HUB_LINK_MS);
+			env_set("xz_link", "down");	/* the boot command skips the network */
 			return;
 		}
 		mdelay(XZ_HUB_LINK_POLL_MS);

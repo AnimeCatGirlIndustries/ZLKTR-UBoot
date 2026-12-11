@@ -83,7 +83,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/boot.c",
-      "sha256": "87ba48ed61fa1db6643441493eea9bf2148fb6d8c67ecb2efa594619f107f16d"
+      "sha256": "15f31fd39084bd0e5242a3b7b5baec662669494c0ca63b2d8876bf93712c6741"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ddr-calibration.inc",
@@ -99,7 +99,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/ethernet.c",
-      "sha256": "75746b77d8f84273fe82782a1433a0924f7b36497a0d5f68cb0ba9fcb7864ade"
+      "sha256": "e1373269305a7b8b13708a50337a771da620e806af1ed1c13a0bd793acaa4a5e"
     },
     {
       "path": "board/pioneerdj/xdj_xz/imximage.cfg",
@@ -111,11 +111,11 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/stage.c",
-      "sha256": "78fbf1ca35e68306548ad0149a8a84200c1f5e008ea51a52bb14507374058eff"
+      "sha256": "847dc6e9aab1cf0d181d0fcf10079451073252b564b7d34dd51ec636fab92fba"
     },
     {
       "path": "board/pioneerdj/xdj_xz/stage.h",
-      "sha256": "37e5eeceb85f3ca8237cee9631ef4d30bf09c26819d28b3975ce79bd5f629ae2"
+      "sha256": "1669f318ab6584b8a55ff137415be8fe4520371a3036ebe2f33300b610237ab9"
     },
     {
       "path": "board/pioneerdj/xdj_xz/xdj_xz.c",
