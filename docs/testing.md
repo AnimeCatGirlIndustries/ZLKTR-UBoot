@@ -106,9 +106,8 @@ A full run of a suite writes its entry in [validation.json](../reference/validat
 with the hashes of everything it ran. A passed case keeps its logs and records but not
 its bulk (captures, package images, network captures); a failed case keeps everything.
 
-The entries in that file are the latest full campaign: loader a91d84ee (and a91d84ee-ab),
-kernel 5def0f99, recovery root 1a1adf75, system volume 112ab4dc, emulator v20261205-13; every
-suite passed, and the rollout from the unit's own snapshot. Per-case evidence, which lets an edit rerun only
+The entries in that file are the latest full campaign, each naming the loader, kernel,
+roots and emulator it ran on; the rollout runs from the unit's own snapshot. Per-case evidence, which lets an edit rerun only
 the cases it touches, is not built yet.
 
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's
