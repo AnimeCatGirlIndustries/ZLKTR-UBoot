@@ -20,18 +20,13 @@ indexed by [validation.json](../reference/validation.json); the unit's state is 
 The bootloader environment is RAM-only. The board reads the factory environment
 region only to obtain a CRC-checked, valid unicast MAC. It imports no saved boot
 commands. With valid identity, a one-second interruptible countdown starts
-the boot command. The LAN switch's port 0 is given up to 20 s for its link first; with no link
+the boot command. The LAN switch's port 0 is given up to 5 s for its link first (it comes up 2.2 to 2.3 s after the loader starts, measured on the unit); with no link
 (`xz_link=down`) the network step is skipped and the slots are read at once (`XZ_NETWORK_SKIPPED`).
 Otherwise DHCP and then the TFTP fetch run as two steps, each one's end recorded in `/bootstage`
 (with the link's: `lan link up`, `dhcp done`, `tftp done`). DHCP supplies the address and server; B asks for its own file,
 `xdj/boot.itb`, while the router's answer keeps naming stock A's legacy
 `xdj/boot.img`. Services serves each name from its own selection, so a FIT never
-reaches A and the TFTP log names the requesting loader. DHCP may take 60 s (the
-hub and the router's port after a warm restart), resending at most 4 s apart (U-Boot's
-doubling backoff checks the window only when it resends, so it could otherwise take about
-two minutes to give up); the TFTP server's address then gets
-five ARP tries a second apart, since one try missed transient gaps on the unit's
-wireless relay; transfers allow ten 2 s timeouts. The loader verifies the FIT's
+reaches A and the TFTP log names the requesting loader. DHCP is given 10 s (it answers 1.1 to 1.4 s after the link on the unit), resending at most 4 s apart (U-Boot checks the window only when it resends); the TFTP server's address then gets five ARP tries a second apart, since one try missed transient gaps on the unit's wireless relay; the fetch asks for 1468-byte blocks and a window of 16 blocks per acknowledgement, and each block may stall 2 s, ten times. The loader verifies the FIT's
 kernel, DTB and initramfs, or kernel and DTB alone for a release that mounts its root
 from flash (proven by the release suite), and uses its complete packaged command line,
 adding `zlktr.source=tftp`. If DHCP, the transfer or the FIT fails, it reads kernel slot B,

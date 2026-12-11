@@ -10,8 +10,9 @@
  *  - hub reset GPIO4_IO31 released (board_init, before any network use);
  *  - hub external MAC port Ext0 (the SoC side) forced to RMII, 100 Mb/s full
  *    duplex, link up, no autonegotiation and no pause: two MAC-page writes;
- *  - before networking, wait up to 20 s for cable link on the factory
- *    lanhub_host_port (0). Unlike stock, no link means no network step: the
+ *  - before networking, wait for cable link on the factory lanhub_host_port
+ *    (0): 5 s, from the unit's measured link time (stock waited 20 s). Unlike
+ *    stock, no link means no network step: the
  *    boot command goes straight to the kernel slots (xz_link=down).
  * Deliberate differences: the reset line is driven high before it becomes an
  * output (stock enabled the output first, briefly driving it low); host-port
@@ -64,7 +65,7 @@
 
 #define XZ_HUB_HOST_PORT	0	/* captured factory lanhub_host_port */
 #define XZ_HUB_READY_MS		200
-#define XZ_HUB_LINK_MS		20000	/* stock: 200 polls, 100 ms apart */
+#define XZ_HUB_LINK_MS		5000	/* measured: up 2.2 to 2.3 s after the loader starts (2026-12-10); stock waited 20 s */
 #define XZ_HUB_LINK_POLL_MS	100
 
 static const iomux_v3_cfg_t enet_pads[] = {

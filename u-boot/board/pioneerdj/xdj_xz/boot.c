@@ -117,18 +117,20 @@ void xz_boot_policy_init(void)
 		if (eth_env_set_enetaddr("ethaddr", mac))
 			break;
 		env_set("bootdelay", "1");
-		/* Bounded, but long enough for the hub and the router's port to
-		 * come up after a warm restart: 60 s DHCP, 20 s TFTP stall. DHCP
-		 * resends at most 4 s apart: U-Boot checks the 60 s only when it
-		 * resends, and its doubling backoff could otherwise run to ~2 min.
+		/* DHCP is given 10 s: measured on the unit, it answers 1.1 to 1.4 s after
+		 * the link at cold and warm starts (2026-12-10, /bootstage). It resends at
+		 * most 4 s apart: U-Boot checks the window only when it resends. The fetch
+		 * asks for 1468-byte blocks (CONFIG_TFTP_BLOCKSIZE) and a window of 16 per
+		 * acknowledgement (RFC 2348, 7440); a server that offers neither gets the
+		 * plain transfer. Each block may stall 2 s, ten times.
 		 */
 		/* No link on the switch's port 0 (xz_link=down, set by the LAN hub's link
 		 * wait) means no network step: straight to the slots. DHCP and the fetch
 		 * are separate so that each one's end is recorded in /bootstage.
 		 */
 		env_set("bootcmd", "setenv verify yes; setenv autoload no; setenv netretry no; "
-			"setenv bootpretryperiod 60000; setenv bootpretransmitperiodmax 4000; "
-			"setenv tftptimeout 2000; setenv tftptimeoutcountmax 10; "
+			"setenv bootpretryperiod 10000; setenv bootpretransmitperiodmax 4000; "
+			"setenv tftptimeout 2000; setenv tftptimeoutcountmax 10; setenv tftpwindowsize 16; "
 			"setenv bootargs; setenv xz_source tftp; "
 			"if test \"$xz_link\" = down; then echo XZ_NETWORK_SKIPPED: no link on the LAN switch port; "
 			"elif dhcp && xzmark dhcp && tftpboot 18000000 " XZ_BOOT_FILE " && xzmark tftp; "

@@ -28,7 +28,7 @@ SLOT_LABELS = {"a": "kernel_a", "b": "kernel_b"}
 MEMORY = dict(unpack=(0x10008000, KERNEL - 0x10008000), kernel=(KERNEL, FDT - KERNEL), fdt=(FDT, 0x100000),
               ramdisk=(INITRD, SCRATCH - INITRD), scratch=(SCRATCH, 0x40000), fit=(FIT, 0x20000000 - FIT))
 BOOTM_SIZE = 0x10000000
-NETWORK = dict(link_wait_ms=20000, skip_without_link=True, dhcp_window_ms=60000, dhcp_resend_max_ms=4000, arp_timeout_ms=1000, arp_tries=5, tftp_timeout_ms=2000, tftp_timeouts=10)
+NETWORK = dict(link_wait_ms=5000, skip_without_link=True, dhcp_window_ms=10000, dhcp_resend_max_ms=4000, arp_timeout_ms=1000, arp_tries=5, tftp_timeout_ms=2000, tftp_timeouts=10, tftp_block_size=1468, tftp_window=16)
 BOARD = ROOT / "u-boot/board/pioneerdj/xdj_xz/boot.c"
 
 
@@ -66,11 +66,12 @@ def compose(build, partitions):
     order = [{"source": "tftp", "file": BOOT_FILE}] + [
         {"source": f"nand-{s}", "partition": SLOT_LABELS[s]} for s in sorted(steps, key=steps.get)]
 
-    for setting in (f"CONFIG_NET_RETRY_COUNT={NETWORK['arp_tries']}", f"CONFIG_ARP_TIMEOUT={NETWORK['arp_timeout_ms']}"):
+    for setting in (f"CONFIG_NET_RETRY_COUNT={NETWORK['arp_tries']}", f"CONFIG_ARP_TIMEOUT={NETWORK['arp_timeout_ms']}",
+                    f"CONFIG_TFTP_BLOCKSIZE={NETWORK['tftp_block_size']}"):
         require(setting in config, f"compiled configuration lacks {setting}")
     for word, value in (("bootpretryperiod", NETWORK["dhcp_window_ms"]), ("bootpretransmitperiodmax", NETWORK["dhcp_resend_max_ms"]),
                         ("tftptimeout", NETWORK["tftp_timeout_ms"]),
-                        ("tftptimeoutcountmax", NETWORK["tftp_timeouts"])):
+                        ("tftptimeoutcountmax", NETWORK["tftp_timeouts"]), ("tftpwindowsize", NETWORK["tftp_window"])):
         require(f"setenv {word} {value};".encode() in binary, f"compiled boot command lacks {word} {value}")
 
     tree = {p["name"]: p for p in partitions}

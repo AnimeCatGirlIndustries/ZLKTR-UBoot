@@ -83,7 +83,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/boot.c",
-      "sha256": "15f31fd39084bd0e5242a3b7b5baec662669494c0ca63b2d8876bf93712c6741"
+      "sha256": "e7f4f827e4a15fdfae7745947b8b86c9a9c6fb4d9dbf35f3cde346167f68c7e8"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ddr-calibration.inc",
@@ -99,7 +99,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/ethernet.c",
-      "sha256": "e1373269305a7b8b13708a50337a771da620e806af1ed1c13a0bd793acaa4a5e"
+      "sha256": "be0a6eb5182c232e276eb251aed6bb2a2e6e7e62efee41d90b2d6f1dd4d8a75a"
     },
     {
       "path": "board/pioneerdj/xdj_xz/imximage.cfg",
