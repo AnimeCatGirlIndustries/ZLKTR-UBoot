@@ -30,7 +30,7 @@ Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
   this session; a peer's relay is not that word, and an earlier word does not carry
   to a different image. The way is [docs/cutover.md](docs/cutover.md): a fresh
   capture, the install package and its restore package (made before the write, by
-  `--after`) into the vault, the writer's plan, the write, then its check. Before
+  `--after`), kept with the unit's records, the writer's plan, the write, then its check. Before
   every restart: headphones off, the level down. The environment (the unit's
   identity) is never written.
 - Everything the unit runs is emulator-qualified first on the same bytes: the loader
@@ -45,5 +45,5 @@ Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
 - Keep captured device contents under ignored `unit/`, large temporary files
   under this volume's `.tmp/`, and outputs under `build/`. Remove disposable
   investigation scripts after their useful behavior is integrated.
-- What is kept but never checked in (vendor manuals and firmware, the unit's identity and flash backups, captures and logs from sittings) is in `../xz-vault`, organized and indexed by its own `README.md`. A document here points to a file there by path and says what it shows; it never quotes an identity value. Evidence for a finding goes there, the finding itself is written here.
+- What is kept but never checked in (vendor manuals and firmware, the unit's identity and flash backups, raw captures and logs from sittings) is kept outside every repository, and no document names where. A finding needed for development is written here in full: what was read or measured, the numbers and results, the builds it was on, the date and who took it. Never an identity value. The test inputs taken from the unit (its boot ROM and flash captures) are copied under ignored `unit/captures/` and named in the run file by hash.
 

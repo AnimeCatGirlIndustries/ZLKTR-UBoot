@@ -42,9 +42,7 @@ the tree, checked against its configuration (`build/xdj-xz*/.config`):
 ## Board findings the loader follows
 
 Each comes from the kernel project's tree commits, which cite the service manual's
-schematics and the microcontrollers' firmware reads; the evidence is in
-`../xz-vault/runs/xz-linux/` (the `20261205-dts-fill` renders and the four
-`20261205-*-firmware-read` runs).
+schematics and the four microcontrollers' firmware reads (the kernel project, 2026-12-05).
 
 | Finding (xz-linux commit) | What the loader does |
 |---|---|

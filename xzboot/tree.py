@@ -38,7 +38,7 @@ def import_tree(source):
     original = source.read_text(); output = render(original)
     require(inventory(original) == inventory(output), "board description changed during import")
     TARGET.write_text(output)
-    pin = dict(source=str(source), source_sha256=sha256(source),
+    pin = dict(source=str(Path(source).resolve().relative_to(ROOT.parent)), source_sha256=sha256(source),
                destination=str(TARGET.relative_to(ROOT)), destination_sha256=sha256(TARGET),
                transformation="remove comments only; all board definitions retained", inventory=inventory(output))
     PIN.write_text(json.dumps(pin, indent=2) + "\n")
@@ -49,7 +49,7 @@ def check():
     pin = json.loads(PIN.read_text())
     require(sha256(TARGET) == pin["destination_sha256"], "board tree changed; use import-tree and companion DTSI")
     require(inventory(TARGET.read_text()) == pin["inventory"], "board tree coverage differs")
-    source = Path(pin["source"])
+    source = ROOT.parent / pin["source"]
     require(source.is_file() and sha256(source) == pin["source_sha256"], "kernel project board tree changed; review and run xzboot import-tree")
     require(TARGET.read_text() == render(source.read_text()), "board tree is not the complete imported source")
 

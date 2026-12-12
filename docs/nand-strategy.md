@@ -3,7 +3,7 @@
 The NAND's geometry, the regions the loader owns, and the contracts between the loader, the
 kernel slots and the flash root. The unit's present contents are in [status](status.md); the
 writes that put them there, and the way back from each, in [cutover](cutover.md). Captured
-contents stay in the vault (`../xz-vault/unit/xz-1/flash/`); no identity value is quoted here.
+contents are kept with the unit's records, outside the repository; no identity value is quoted here.
 
 ## Confirmed layout
 
@@ -25,8 +25,8 @@ project's tree, which the loader's tree carries ([device-tree](device-tree.md)):
 | 6 | bbt | `0x0ff00000` | 1 MiB |
 
 `ubi` spans what stock divided into rootfs, settings, pdj, bb2, core, gui, quickboot and the
-second bb2 (`0x01900000` to `0x0ff00000`); stock's contents there are kept in the vault's
-snapshots (`../xz-vault/unit/xz-1/flash/20261205-pre-rollout-snapshot/`). There is one bad
+second bb2 (`0x01900000` to `0x0ff00000`); stock's contents there were saved in the whole-NAND
+snapshot taken before the rollout (2026-12-05, this project). There is one bad
 block, eraseblock 1486 at `0x0b9c0000`, now inside `ubi` (its PEB 1286), marked at the spare
 area's first byte of its first two pages. The audit reported none in boot, env or either
 kernel slot. The cut-over's layout, before and after, is in [cutover](cutover.md#the-layout).
@@ -42,12 +42,12 @@ new loader's persistent environment path.
 All 14 partition ranges were streamed to the host through existing BusyBox
 `nanddump -n -o --bb padbad` and `/dev/mtdNro`. Boot, environment and both kernel
 banks were read twice with identical raw hashes, then compared against separate
-ECC-enabled reads. NAND/UBI was unmounted in the running system during capture.
-Private captures, commands, stderr and analysis are under
-`../xz-vault/unit/xz-1/flash/20261118-physical-and-ecc-reads/`; they are ignored by version control.
+ECC-enabled reads. NAND/UBI was unmounted in the running system during capture. The reads
+were taken by this project on 2026-11-18; their manifest's hash is in
+[hardware-audit.json](../reference/hardware-audit.json).
 
-The installation baseline, all-partition readback and raw-read variation audit are
-in the vault's flash snapshots.
+The installation baseline (2026-11-19, before the first loader install), with its
+all-partition readback and raw-read variation audit, is kept with the unit's flash snapshots.
 That baseline has matching paired reads of all 14 partitions. Earlier GUI raw
 cell differences corrected to identical data through BCH; raw equality and
 corrected-data equality are recorded separately. Known bad-block cells remain

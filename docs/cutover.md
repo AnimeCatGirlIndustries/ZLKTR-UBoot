@@ -7,7 +7,7 @@ kernel_b, the release in kernel_a, the system volume updated; the unit's state s
 restart is made only on the owner's word, given for that step in the session that runs it; a
 peer's relay is not that word. Before each restart: headphones off, the level down
 ([device-tree](device-tree.md#the-power-controller-across-a-reset)). Each sitting's captures,
-packages, restore packages and logs are in the vault (`../xz-vault/unit/xz-1/flash/2026120*`).
+packages, restore packages and logs are kept with the unit's records, outside the repository.
 
 ## What goes on the unit
 
@@ -51,19 +51,19 @@ after 10 s.
 |---|---|---|---|---|
 | 0 | Run file and loader committed and published; every image emulator-qualified on the same bytes; the TFTP server up | | | |
 | 1 | Serve the new recovery; restart or power on: the installed loader fetches it | `xs select <recovery>`; restart on the owner's word | none | the new recovery and its writer tools on the unit |
-| 2 | A whole-NAND snapshot and a loader capture into the vault; compare with the rehearsal's start outside `ubi` (a difference: rehearse again from the new snapshot) | `xs bootloader capture --out <vault dir>` | none | the unit is what was rehearsed |
+| 2 | A whole-NAND snapshot and a loader capture, kept with the unit's records; compare with the rehearsal's start outside `ubi` (a difference: rehearse again from the new snapshot) | `xs bootloader capture --out <dir>` | none | the unit is what was rehearsed |
 | 3 | Copy 2: the install package, then its restore package against the state it leaves; plan, install; a restart selecting copy 2 | `xzboot boot-package --copy 2 --snapshot S --target hardware --out I`; `xzboot boot-package --copy 2 --snapshot S --target hardware --restore S/boot.raw --after I --out R`; `xs bootloader plan I`; `xs bootloader install I`; `xs bootloader restart --mode secondary I` | copy 2's declared blocks | the new loader runs on the unit and fetches recovery |
 | 4 | Copy 1 the same way (FCBs name copy 2 during the write); a normal restart | as 3 with `--copy 1`, `--mode normal` | copy 1, the FCBs | entered as primary |
 | 5 | kernel_b: install package, restore package against its after-state; plan, install | `xzboot slot-package --slot b --snapshot S --fit-package <recovery> --out I`; `xzboot slot-package --slot b --snapshot S --restore S/kernel_b.raw --after I --target hardware --out R`; `xs kernel plan b I`; `xs kernel install b I` | kernel_b | |
 | 5a | A restart with nothing served: kernel_a's uImage rejected, kernel_b's recovery starts from flash | `xs select --clear`; restart | none | the slot read and verify on the unit |
-| 6 | The system volume: plan (must say update), update; its save into the vault | `xs flashroot plan V`; `xs flashroot update V` | ubi only | config and data proved kept |
+| 6 | The system volume: plan (must say update), update; its save kept with the unit's records | `xs flashroot plan V`; `xs flashroot update V` | ubi only | config and data proved kept |
 | 7 | The release FIT by TFTP once, before it goes into a slot: root mounted, supervisor up, held 3 minutes with no reset | `xs select <release>`; restart | config and data (the supervisor's mounts) | the release on the unit |
 | 8 | kernel_a: install and restore packages; plan, install | as 5 with `--slot a`, the release package | kernel_a | |
 | 9 | Nothing served; a restart, then the owner's power-on | `xs select --clear`; restart; power-on | config and data | the release from kernel_a, warm and cold |
-| 10 | Every capture, package, restore package, the flash-root save and the logs into the vault; a whole-NAND snapshot after | | none | the unit can be put back to any point |
+| 10 | Every capture, package, restore package, the flash-root save and the logs kept with the unit's records; a whole-NAND snapshot after | | none | the unit can be put back to any point |
 
-A whole-NAND snapshot is taken after each stage (the vault's `tools/nand_snapshot.py`, read
-only), so the unit can be recreated from any point.
+A whole-NAND snapshot is taken after each stage (read only), so the unit can be recreated
+from any point.
 
 ## The way back
 

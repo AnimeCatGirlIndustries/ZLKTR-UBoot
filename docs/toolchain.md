@@ -12,23 +12,26 @@ Homebrew Bash/OpenSSL locations on macOS. `BUILD_BASH` and `OPENSSL_PREFIX`
 override those locations. `SOURCE_DATE_EPOCH` defaults to the pinned release
 timestamp and is recorded in the build.
 
-A fresh clone runs `uv run xzboot bootstrap` (GNU make 4+) before `build`, and
-expects three siblings beside it, read as `../NAME`. Link them in if the clone
-lives elsewhere:
+A fresh clone runs `uv run xzboot bootstrap` (GNU make 4+) before `build`; `xzboot check`
+fetches the pinned U-Boot archive into `.tmp/downloads/` the first time. The siblings are
+read as `../NAME`, as the ZLKTR workspace lays them out (each `uv sync`ed):
 - `../xzii-services`: `xs`, the FIT packager and the lease holder.
-- `../xz-emu`: machine/bch.c for the NAND codec, plus the QEMU build and launcher.
-- `../xzii`: unit/bench/unit-registers-04/bootrom.bin, the captured ROM.
+- `../xz-emu`: machine/bch.c for the NAND codec.
+- `../xz-linux`: the board tree `import-tree` and `check` read.
 
-The emulator cases also need the framework snapshot under `.tmp/` and, for the
-unit-layout fixture, `unit/research/20261122-switchover-capture-1` (a copy of
-`../xz-vault/unit/xz-1/flash/20261122-switchover-capture-1`). Both are ignored,
-so copy them read-only.
+The build store (`ZLKTR_BUILD_DIR`, else `build/` beside the checkout) holds the kernel and
+root stores, the published loaders, the tagged emulator builds and the emulator framework
+snapshot; the run file names them as `$ZLKTR_BUILD_DIR/...`. The emulator cases also need
+the unit's captures under ignored `unit/captures/`: its boot ROM, a boot partition, a capture
+of its boot and env partitions, and stock kernel_a and kernel_b, each named in the run file
+with its hash. They hold the unit's identity, so they are copied in from the unit's records,
+never committed; without them a run is blocked.
 
 | Command | Flags and purpose |
 |---|---|
 | `xzboot bootstrap` | Build hash-pinned GNU make 4.4.1 under `.tmp/tools/` if needed |
 | `xzboot build` | `--build DIR` output; `--make PATH`; `--cross-compile PREFIX` (default arm-none-eabi-); `--hostcc CC` (default clang); `--jobs N`; `--slot-order ba/ab`: kernel slots after the network, B then A (default) or A then B (build id gains `-ab`). Writes `contract.json` beside `manifest.json` |
-| `xzboot publish` | `--build DIR`. Copies a verified build whose id is the committed `u-boot/` to `/Volumes/PMD/build/loader/<build_id>/` (`XZ_LOADER_STORE` overrides): manifest.json, contract.json, u-boot-dtb.imx, tools/mkimage, scripts/dtc/dtc, at the build directory's relative paths. Write-once and read-only; xs reads loaders from there |
+| `xzboot publish` | `--build DIR`. Copies a verified build whose id is the committed `u-boot/` to the build store's `loader/<build_id>/`: manifest.json, contract.json, u-boot-dtb.imx, tools/mkimage, scripts/dtc/dtc, at the build directory's relative paths. Write-once and read-only; xs reads loaders from there |
 | `xzboot import-tree` | `--source DTS`, default xzii's complete XZ board DTS; refresh the imported tree and provenance, then rebuild |
 | `xzboot check` | `--build DIR`; host tests, vendor/upstream comparisons, full-tree import, image contracts and local documentation links |
 | `xzboot package` | `--image NAME`, an image of the run file (default `diagnostic`), or `--spec TOML` for a hand-kept spec; `--build DIR`; `--out DIR` (default build/packages/spec-stem) |
@@ -76,7 +79,6 @@ for network cases, an isolated user-network TFTP tree on the board's own FEC
 (`--tftp`, DHCP naming xdj/boot.img) and `--deck` for the deck stand-ins. The
 process it starts becomes QEMU and holds the lease. Its QEMU must match
 build/qemu/build.json there; the runner refuses a modified or mismatched build.
-Private captures default to the sibling main xzii/unit directory.
 UART capture continues while SSH/QMP checks run, preserving the complete console.
 
 ## The loader contract
@@ -106,5 +108,5 @@ numbers. A change of meaning bumps the schema.
 
 Generated outputs have one home: build/xdj-xz, build/packages, build/checks and
 build/test. Source provenance is under reference; private captures remain under
-unit or xzii/unit. Downloaded source/build dependencies stay in .tmp.
+unit/. Downloaded source/build dependencies stay in .tmp.
 

@@ -13,7 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def check():
     pin = json.loads((ROOT / "reference/upstream.json").read_text())
-    archive = ROOT / ".tmp/downloads/u-boot-v2026.10.tar.gz"
+    archive = ROOT / f".tmp/downloads/u-boot-{pin['tag']}.tar.gz"
+    if not archive.exists():  # a fresh checkout: the pinned archive, refused below unless its hash matches
+        import urllib.request
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(pin["url"], timeout=120) as response:
+            archive.with_suffix(".partial").write_bytes(response.read())
+        archive.with_suffix(".partial").rename(archive)
     require(sha256(archive) == pin["archive_sha256"], "upstream archive hash mismatch")
     source = ROOT / "u-boot"
     changed, known = [], set()

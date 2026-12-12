@@ -10,7 +10,7 @@ import os
 import re
 from pathlib import Path
 
-from .contract import FDT, FIT, INITRD, KERNEL, RAM_END, RAM_START, ROOT, SCRATCH, PAGE, check_ranges, require, sha256
+from .contract import BUILD_STORE, FDT, FIT, INITRD, KERNEL, RAM_END, RAM_START, ROOT, SCRATCH, PAGE, check_ranges, require, sha256
 from .nand import (BCH, BOOT_SIZE, COPY_SIZE, COPY_STARTS, DBBT_PAGES, ERASE, FCB_COUNT_WORDS, FCB_FIELDS,
                    FCB_PAGES, FCB_START_WORD, OOB, RAW_PAGE, SLOTS)
 
@@ -132,7 +132,7 @@ def read(build):
     return contract
 
 
-STORE = Path(os.environ.get("XZ_LOADER_STORE", "/Volumes/PMD/build/loader"))
+STORE = BUILD_STORE / "loader"
 # What xs reads from a published loader, at the same relative paths as in a build directory.
 PUBLISHED = ("manifest.json", FILE, "u-boot-dtb.imx", "tools/mkimage", "scripts/dtc/dtc")
 

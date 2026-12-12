@@ -1,14 +1,16 @@
 # What a test run uses. `xzboot test --run FILE` (this file by default) checks every entry
 # before it starts; a missing input blocks the run. Paths are relative to the repository
-# root unless absolute. Copy this file to try other inputs: another loader build, a pinned
-# services clone, another kernel's specs.
+# root; $ZLKTR_BUILD_DIR/ names the projects' build store (else build/ beside this checkout).
+# The captures are the unit's, kept under ignored unit/captures/ and named here by hash: a
+# checkout without them is blocked, never given substitutes. Copy this file to try other
+# inputs: another loader build, a pinned services clone, another kernel's specs.
 
 [tools]
 # A tagged build of the emulator, never changed once made: v20261210-1 (commit 5f32fc3fc69b), the
 # command zlktr-emu, the services checkout in ZLKTR_SERVICES_DIR.
-emulator = "/Volumes/PMD/build/emulator/v20261210-1"
+emulator = "$ZLKTR_BUILD_DIR/emulator/v20261210-1"
 services = "../xzii-services"
-framework = ".tmp/xzii-181cd7b1b8d3"
+framework = "$ZLKTR_BUILD_DIR/framework/xzii-181cd7b1b8d3"
 
 [loader]
 build = "build/xdj-xz"
@@ -20,8 +22,8 @@ next = "build/xdj-xz-ab"
 system_volume = "0f3f9661aa4a0715a295641d11ae2ea9c53dbfbbb0aed9d0b949d8275ba35af1"
 
 [stores]
-kernel = "/Volumes/PMD/build/kernel"
-root = "/Volumes/PMD/build/root"
+kernel = "$ZLKTR_BUILD_DIR/kernel"
+root = "$ZLKTR_BUILD_DIR/root"
 
 # The images, by store key. One kernel key for all of them: the current kernel lock.
 # The spec xs packages from is generated into build/specs from these and the stores' manifests.
@@ -30,7 +32,7 @@ root = "/Volumes/PMD/build/root"
 [images.diagnostic]
 profile = "diagnostic"
 target = "emulator"
-kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu-diagnostic.dtb"
 root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
@@ -39,7 +41,7 @@ root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
 [images.recovery]
 profile = "recovery"
 target = "emulator"
-kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu.dtb"
 root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
@@ -48,7 +50,7 @@ root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
 [images.recovery-hang]
 profile = "diagnostic"
 target = "emulator"
-kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu-recovery-diagnostic.dtb"
 root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
@@ -56,7 +58,7 @@ root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
 [images.utility]
 profile = "utility"
 target = "emulator"
-kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu.dtb"
 root = "acead3563dbe40a0e17b3e16fa1d3ac60502bffb43b22133e83207ddd64a6fa0"
@@ -65,7 +67,7 @@ root = "acead3563dbe40a0e17b3e16fa1d3ac60502bffb43b22133e83207ddd64a6fa0"
 [images.release]
 profile = "release"
 target = "emulator"
-kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
@@ -73,7 +75,7 @@ tree = "imx6q-xdj-xz-emu.dtb"
 [images.recovery-hardware]
 profile = "recovery"
 target = "hardware"
-kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
 variant = "recovery"
 tree = "imx6q-xdj-xz.dtb"
 root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
@@ -81,7 +83,7 @@ root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
 [images.utility-hardware]
 profile = "utility"
 target = "hardware"
-kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
 variant = "utility"
 tree = "imx6q-xdj-xz.dtb"
 root = "acead3563dbe40a0e17b3e16fa1d3ac60502bffb43b22133e83207ddd64a6fa0"
@@ -92,38 +94,38 @@ spec = "specs/stock-hardware.toml"
 
 # the SoC's boot ROM, 96 KiB, read from the unit
 [captures.rom]
-path = "../xzii/unit/bench/unit-registers-04/bootrom.bin"
+path = "unit/captures/bootrom.bin"
 sha256 = "d75a3532cb39c4e66623f1bf0105863ee83280ee06e6e8a99860b913e4cd9309"
 
 # a boot partition in physical page order: its FCBs and bad-block tables are the template for every test chip
 [captures.boot_template]
-path = "../xzii/unit/bench/nand-raw-01/mtd0.raw"
+path = "unit/captures/boot-template.raw"
 sha256 = "e33085f2bb5a059e9ec1217143252d36f18ac74ad02d8a8c6a936f1e4a8d2cb6"
 
 # a capture of the unit's boot and env partitions (boot.raw, env.raw, capture.json) for the unit-layout cases
 [captures.unit_boot]
-path = "unit/research/20261122-switchover-capture-1"
+path = "unit/captures/unit-boot"
 sha256 = "e9d90d5cd93b1910b1713735bab9d981b69bbc4884d8d2e5e5571bd9bb515e22"
 
 # kernel_a as the unit shipped, raw with spare bytes
 [captures.stock_kernel_a]
-path = "unit/research/20261119-loader-nand-before/mtd3.raw"
+path = "unit/captures/stock-kernel_a.raw"
 sha256 = "17747c80027c5a7c06435ccfbfcd2f4ab8280cc9d899353d4344bbcdca98585b"
 
 # kernel_b as the unit shipped
 [captures.stock_kernel_b]
-path = "unit/research/20261119-loader-nand-before/mtd4.raw"
+path = "unit/captures/stock-kernel_b.raw"
 sha256 = "daf9f66562caa595a954ef12f2e2f26d18b60bae2fe6d81e078c27c28f445adb"
 
 # a laid-out emulator chip with a UBI system volume, no identity; the release cases get this build's loader packed into a copy
 [captures.release_chip]
-path = "/Volumes/PMD/build/flashroot-trial/nand-laid.cells"
+path = "$ZLKTR_BUILD_DIR/flashroot-trial/nand-laid.cells"
 sha256 = "ce5f138d67f1086a0974704bf80a90ba323f9e245b0ad0f7198a383d751cb8f7"
 
 # The release image for the unit (hardware tree), written to kernel_a in the rollout.
 [images.release-hardware]
 profile = "release"
 target = "hardware"
-kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
 variant = "release"
 tree = "imx6q-xdj-xz.dtb"

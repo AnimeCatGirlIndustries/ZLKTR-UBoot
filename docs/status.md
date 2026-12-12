@@ -14,7 +14,7 @@ With nothing served by TFTP the unit boots the release from kernel_a. Seen on th
 magenta frame lit cleanly after one whole frame, warm and cold; the kernel holds the handed-over
 display (simpledrm, then imx-drm) through its turning off of unused clocks; SSH, the supervisor
 and the deck up; the release taking the watchdog over. How it got there, step by step, with the
-way back from every point and every restore package in the vault, is [cutover](cutover.md).
+way back from every point, each with its restore package made before the write, is [cutover](cutover.md).
 
 The loader on the unit is HEAD's u-boot/ (97c90f7b).
 
