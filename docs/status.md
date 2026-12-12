@@ -5,9 +5,9 @@
 | Region | Holds | Since |
 |---|---|---|
 | Loader copies 1 and 2 | build 97c90f7b-ab: TFTP (skipped without link on port 0), then kernel_a, then kernel_b; the display from the board tree | 2026-12-11 |
-| kernel_a | the release FIT of kernel 5def0f99 (no ramdisk; root `ubi0:system`, the supervisor's development plan with SSH) | 2026-12-06 |
-| kernel_b | the recovery FIT of kernel 5def0f99 (root 1a1adf75) | 2026-12-06 |
-| ubi | system volume 112ab4dc (zlktr-xz); config and data kept since the flash root was laid out | 2026-12-06 |
+| kernel_a | the release FIT of kernel b895ea0c (no ramdisk; root `ubi0:system`, the supervisor's development plan with SSH) | 2026-12-11 |
+| kernel_b | the recovery FIT of kernel b895ea0c (root 8c56fed1) | 2026-12-11 |
+| ubi | system volume 0f3f9661 (zlktr-xz 8a878cf); config and data kept since the flash root was laid out | 2026-12-11 |
 | env | the unit's identity, never written | stock |
 
 With nothing served by TFTP the unit boots the release from kernel_a. Seen on the unit: the
