@@ -2,8 +2,8 @@
   "suites": {
     "diagnostic": {
       "status": "passed",
-      "evidence": "build/test/ev-bb0d9356/diagnostic/result.json",
-      "evidence_sha256": "7e8128a0d1b2dc16638c2c2e56129c6c978ae2749a7d017c19834e361498c2f7",
+      "evidence": "build/test/ev-services-0a618dc/diagnostic/result.json",
+      "evidence_sha256": "343817fffac11ac42fa55f2218ef130af743b039591720da3919d34a996498a6",
       "build_manifest_sha256": "162f3db6732a3ff77537ea64be239b95eca0203813dc63e516ad986a6f9eb7b0",
       "cases": [
         {
@@ -120,8 +120,8 @@
     },
     "utility": {
       "status": "passed",
-      "evidence": "build/test/ev-bb0d9356/utility/result.json",
-      "evidence_sha256": "027c36429e97e61750167e0f0d8e6d78676dbffb6be9734b423104e3e24a52d3",
+      "evidence": "build/test/ev-services-0a618dc/utility/result.json",
+      "evidence_sha256": "cb3a614475bb38b6ef8bc16dca930aead4645fd3ddd9cc8b69fe509d7bbd8bfa",
       "build_manifest_sha256": "162f3db6732a3ff77537ea64be239b95eca0203813dc63e516ad986a6f9eb7b0",
       "cases": [
         {
@@ -162,8 +162,8 @@
     },
     "recovery": {
       "status": "passed",
-      "evidence": "build/test/ev-bb0d9356/recovery/result.json",
-      "evidence_sha256": "affd41b8540bec217db4a44a85ba988df68512d0ad68502119dc894239fab4b7",
+      "evidence": "build/test/ev-services-0a618dc/recovery/result.json",
+      "evidence_sha256": "7af0eec4a70298e5538fd7400c78b30f630f93a279fbfe6fbf76697513897d0b",
       "build_manifest_sha256": "162f3db6732a3ff77537ea64be239b95eca0203813dc63e516ad986a6f9eb7b0",
       "cases": [
         {
@@ -296,8 +296,8 @@
     },
     "release": {
       "status": "passed",
-      "evidence": "build/test/ev-bb0d9356/release/result.json",
-      "evidence_sha256": "baf8a7ff01e720a89f796af85d5ed49e828107b8c190cf804d545b76706233f5",
+      "evidence": "build/test/ev-services-0a618dc/release/result.json",
+      "evidence_sha256": "17ffcd009a2d7ba17918ede995daedf36e790d81bbc1d4bc3cb74bd674dc51c7",
       "build_manifest_sha256": "162f3db6732a3ff77537ea64be239b95eca0203813dc63e516ad986a6f9eb7b0",
       "cases": [
         {
@@ -342,8 +342,8 @@
     },
     "recovery-ab": {
       "status": "passed",
-      "evidence": "build/test/ev-bb0d9356/recovery-ab/result.json",
-      "evidence_sha256": "5545367a3103d93a22af2f53084f1f425328c21983cbdcaf38e3288a95849487",
+      "evidence": "build/test/ev-services-0a618dc/recovery-ab/result.json",
+      "evidence_sha256": "1a62e8e592116809bb3fc6bc5e55bb7e0d2508e16f79ec54a253da8ed75e81d0",
       "build_manifest_sha256": "4f3529041ceafc08e22394c34c44aa182f00c9c668f19985864ca19e81e44ae6",
       "cases": [
         {
@@ -420,8 +420,8 @@
     },
     "release-ab": {
       "status": "passed",
-      "evidence": "build/test/ev-bb0d9356/release-ab/result.json",
-      "evidence_sha256": "2c6b885cd52475c2bbead39b4a750b4590e12ece6ca9fe433fed6c84899fd430",
+      "evidence": "build/test/ev-services-0a618dc/release-ab/result.json",
+      "evidence_sha256": "d36dfd11ad3622956104a7430d998fecc2f0d1ed89889ab8ac9e832c544d5827",
       "build_manifest_sha256": "4f3529041ceafc08e22394c34c44aa182f00c9c668f19985864ca19e81e44ae6",
       "cases": [
         {
