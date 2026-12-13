@@ -42,3 +42,12 @@ panel timing or the unit's network ([testing](testing.md#evidence-and-its-limits
 | Boot count | a release that boots but fails reaches recovery only by the network (or a corrupt kernel_a): a count with fallback to kernel_b | deferred by the owner (2026-11-30) |
 | DDR calibration report | the plugin runs Pioneer's calibration every boot but does not report it; print it to /bootstage and compare cold and warm | margin evidence |
 | Read-disturb refresh, new bad blocks | no refresh of the loader copies or kernel_a; no rule for a block going bad in a slot | long-term |
+
+## Waiting on the owner (2026-12-13)
+
+| Item | What | Next step |
+|---|---|---|
+| Catalog revisit | xzii-services' controller-lifecycle refactor waits for a one-time live catalog pass on the unit | the owner's go, then services runs it |
+| Switch power-off | the kernel project's standby-order check needs one power-off of the unit with its switch | the owner at the unit, with the kernel project |
+| Tests and captured data | a rule relayed on 2026-12-12 that no test use real captured data was not confirmed by the owner and is not applied: the emulator suites start from the unit's captured boot ROM and flash, as AGENTS.md requires | the owner's decision |
+| Kernel slots and the run file's key | the unit's slots hold FITs packaged from kernel b895ea0c; the run file names bb0d9356, whose every zImage and tree is byte for byte the same, so no write is due | none until a kernel changes |
