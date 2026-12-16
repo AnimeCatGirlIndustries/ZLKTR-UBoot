@@ -35,7 +35,7 @@ Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
   identity) is never written.
 - Everything the unit runs is emulator-qualified first on the same bytes: the loader
   published from a committed build, the kernel and roots by store key in the run file.
-- Start machines only through the emulator project's command (`xz-emu boot`, in
+- Start machines only through the emulator project's command (`zlktr-emu boot`, in
   ../xz-emu), which takes the shared emulator lease; honor lease refusals. Do not
   edit sibling checkouts or duplicate their device models. The board tree's source
   is the kernel project (../xz-linux).

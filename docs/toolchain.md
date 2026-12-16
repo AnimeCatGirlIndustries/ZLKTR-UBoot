@@ -59,7 +59,7 @@ No xzboot command publishes a package or contacts the physical controller.
 | [tree.py](../xzboot/tree.py) | Complete board import, coverage inventory and drift checks |
 | [fit.py](../xzboot/fit.py) | Board build/memory admission; delegates packaging and payload verification to `xs` |
 | [nand.py](../xzboot/nand.py) | Disposable physical-page fixtures and bounded slot placement; imports canonical NAND/FCB rules from services |
-| [emulator.py](../xzboot/emulator.py) | xz-emu start (`xz-emu boot`), TFTP trees and their manifests, UART/QMP lifecycle; xzii framework pieces not yet moved |
+| [emulator.py](../xzboot/emulator.py) | xz-emu start (`zlktr-emu boot`), TFTP trees and their manifests, UART/QMP lifecycle; xzii framework pieces not yet moved |
 | [rehearse.py](../xzboot/rehearse.py) | ROM/NAND/TFTP cases, cold starts and unchanged-media proof |
 | [codec.py](../xzboot/codec.py), [codec/nandpack.c](../xzboot/codec/nandpack.c) | The machine's BCH page codec as a host tool (moved from xzii), compiled with xz-emu's machine/bch.c by path |
 | [bootfit.py](../xzboot/bootfit.py) | `boot-fit`: an image through the unit's boot route in the emulator |
@@ -74,7 +74,7 @@ No xzboot command publishes a package or contacts the physical controller.
 | [checks.py](../xzboot/checks.py) | Host validation and evidence |
 
 The emulator project owns machine construction and leasing: every start is
-`xz-emu boot --uart --halted` with the ROM, the NAND image, the write guard and,
+`zlktr-emu boot --uart --halted` with the ROM, the NAND image, the write guard and,
 for network cases, an isolated user-network TFTP tree on the board's own FEC
 (`--tftp`, DHCP naming xdj/boot.img) and `--deck` for the deck stand-ins. The
 process it starts becomes QEMU and holds the lease. Its QEMU must match

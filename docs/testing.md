@@ -19,7 +19,7 @@ private run file, `runs/*.local.toml`, which git ignores.
 
 ## What every case has in common
 
-Each case starts a fresh machine through the emulator project's `xz-emu boot`, at the
+Each case starts a fresh machine through the emulator project's `zlktr-emu boot`, at the
 reset vector of the SoC's captured boot ROM. Only the ROM is preloaded: the loader comes
 from the NAND image, and a kernel arrives by the loader's own TFTP client or from a
 kernel slot. A write guard refuses every NAND program and erase except the blocks a
@@ -109,6 +109,15 @@ its bulk (captures, package images, network captures); a failed case keeps every
 The entries in that file are the latest full campaign, each naming the loader, kernel,
 roots and emulator it ran on; the rollout runs from the unit's own snapshot. Per-case evidence, which lets an edit rerun only
 the cases it touches, is not built yet.
+
+A campaign is every suite on one loader, kernel and emulator: two streams side by side
+(the emulator has two places), the rollout, `recovery` and `recovery-ab` in one and
+`utility`, `diagnostic`, `release` and `release-ab` in the other, about an hour and a half
+in all, against a clone of ZLKTR-Services pinned at one commit (the run file names it), so a
+change landing there mid-campaign does not restart the tool under a suite.
+
+The host is kept quiet for it: a suite is started only with the load average below 8, and
+a timing failure read above that is void and the case is run again.
 
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's
 choices on the captured ROM image, and the order of the writers' steps. They do not
