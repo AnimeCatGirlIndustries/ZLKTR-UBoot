@@ -1,6 +1,6 @@
 # Current status and remaining work
 
-## On the unit (2026-12-11)
+## Last recorded hardware configuration (2026-12-11)
 
 | Region | Holds | Since |
 |---|---|---|
@@ -15,8 +15,6 @@ magenta frame lit cleanly after one whole frame, warm and cold; the kernel holds
 display (simpledrm, then imx-drm) through its turning off of unused clocks; SSH, the supervisor
 and the deck up; the release taking the watchdog over. How it got there, step by step, with the
 way back from every point, each with its restore package made before the write, is [cutover](cutover.md).
-
-The loader on the unit is HEAD's u-boot/ (97c90f7b).
 
 ## What is proven where
 
@@ -39,15 +37,13 @@ panel timing or the unit's network ([testing](testing.md#evidence-and-its-limits
 | Block-list package schema | the nand-blocks package format for the writers (a document and samples), which xzii-services then reads and writes | before the next format change to the writers |
 | Per-case evidence and CI | a suite's result per case with its inputs' hashes, so an edit reruns only what it touches; a CI that runs the host checks | development speed |
 | Kernel-slot state check | the host model of interrupted writes covers loader copies; kernel slots rely on the FIT's hashes and fallback (proven by boot) | robustness |
-| Boot count | a release that boots but fails reaches recovery only by the network (or a corrupt kernel_a): a count with fallback to kernel_b | deferred by the owner (2026-11-30) |
+| Boot count | a release that boots but fails reaches recovery only by the network (or a corrupt kernel_a): a count with fallback to kernel_b | deferred |
 | DDR calibration report | the plugin runs Pioneer's calibration every boot but does not report it; print it to /bootstage and compare cold and warm | margin evidence |
 | Read-disturb refresh, new bad blocks | no refresh of the loader copies or kernel_a; no rule for a block going bad in a slot | long-term |
 
-## Waiting on the owner (2026-12-13)
+## Evidence boundaries
 
-| Item | What | Next step |
-|---|---|---|
-| Catalog revisit | xzii-services' controller-lifecycle refactor waits for a one-time live catalog pass on the unit | the owner's go, then services runs it |
-| Switch power-off | the kernel project's standby-order check needs one power-off of the unit with its switch | the owner at the unit, with the kernel project |
-| Tests and captured data | a rule relayed on 2026-12-12 that no test use real captured data was not confirmed by the owner and is not applied: the emulator suites start from the unit's captured boot ROM and flash, as AGENTS.md requires | the owner's decision |
-| Kernel slots and the run file's key | the unit's slots hold FITs packaged from kernel b895ea0c; the run file names bb0d9356, whose every zImage and tree is byte for byte the same, so no write is due | none until a kernel changes |
+A fresh checkout can verify the loader build and host tests. ROM-reset tests
+use hash-pinned device captures and a provisioned run file. A passing host
+test provides no evidence about installed slots or the hardware power sequence.
+Verify the live catalog and current slot hashes before planning a write.

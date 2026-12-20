@@ -9,7 +9,7 @@ Jog displays use separate controllers and are outside this change.
 
 ## Source and sequence
 
-The sources are xzii's
+The sources are the kernel's
 [board-values.md](../../xz-linux/xz/docs/kernel/notes/board-values.md),
 [XZ device tree](../../xz-linux/arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz.dts), and the imported
 [vendor board file](../vendor/linux-display-reference/arch/arm/mach-mx6/board-mx6q_sabresd.c).
@@ -102,7 +102,7 @@ including any blink at the program's first mode set, is unverified.
 [stage.c](../u-boot/board/pioneerdj/xdj_xz/stage.c) hands the loader's timeline
 to Linux as `/bootstage`. Four records (`magenta visible`, `handover`,
 `ipu running`, `kernel jump`) each carry U-Boot's microsecond timer and the raw
-SNVS LP SRTC count. That 32 kHz counter keeps running across the jump, so xzii can
+SNVS LP SRTC count. That 32 kHz counter keeps running across the jump, so the runtime can
 place the records on its own clock, including zImage decompression. `board_init`
 starts the counter when it is stopped (one volatile LPCR write); `snvs-lpcr` and
 `snvs-srtc-enabled-by-loader` record its state. The emulator check reads them from

@@ -1,6 +1,9 @@
 # Working in xz-uboot
 
-Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
+Start with README.md, docs/toolchain.md, docs/delivery.md and docs/status.md.
+Work on a branch and push tested commits. Write a failing host case before
+a behavior change. Use generated fixtures in host tests. Keep the affected
+contract and its checks current. Run only the affected cases while iterating.
 
 - One interface: `uv run xzboot`. New reusable Python functionality belongs in
   `xzboot/`, with a command in `cli.py` only when it needs a public entrypoint.
@@ -40,7 +43,7 @@ Read README.md, docs/toolchain.md, docs/delivery.md and docs/status.md first.
   edit sibling checkouts or duplicate their device models. The board tree's source
   is the kernel project (../xz-linux).
 - Use uv for Python and call the sibling `xs` executable directly for leases.
-- Run `xzboot check`; run the ROM suite for boot/image/runner changes. A targeted
+- Run `xzboot check` on a built loader. Run the ROM suite for boot/image/runner changes. A targeted
   case is useful while debugging; current full-suite evidence needs all cases.
 - Keep captured device contents under ignored `unit/`, large temporary files
   under this volume's `.tmp/`, and outputs under `build/`. Remove disposable

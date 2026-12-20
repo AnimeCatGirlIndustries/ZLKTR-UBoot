@@ -19,10 +19,10 @@ The loader boots one kind of image, a FIT holding a Linux kernel, its device tre
 If that fails it reads one of the two kernel slots in NAND. How that works is in
 [docs/architecture.md](docs/architecture.md).
 
-On the unit, an earlier build of this loader has been in both loader copies since
-2026-11-22, with a recovery image in kernel slot B. Newer builds are qualified in the emulator before
-they are installed. [docs/status.md](docs/status.md) says what is on the unit now and
-what is proven only in the emulator.
+[Qualification](docs/status.md) separates the last recorded hardware observations
+from emulator coverage. Run `uv run --locked python -m unittest discover -s tests`
+for synthetic host tests from a fresh checkout. Full image verification requires
+a loader build. ROM-reset trials require separately provisioned captures.
 
 ## Layout
 

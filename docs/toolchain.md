@@ -32,7 +32,7 @@ never committed; without them a run is blocked.
 | `xzboot bootstrap` | Build hash-pinned GNU make 4.4.1 under `.tmp/tools/` if needed |
 | `xzboot build` | `--build DIR` output; `--make PATH`; `--cross-compile PREFIX` (default arm-none-eabi-); `--hostcc CC` (default clang); `--jobs N`; `--slot-order ba/ab`: kernel slots after the network, B then A (default) or A then B (build id gains `-ab`). Writes `contract.json` beside `manifest.json` |
 | `xzboot publish` | `--build DIR`. Copies a verified build whose id is the committed `u-boot/` to the build store's `loader/<build_id>/`: manifest.json, contract.json, u-boot-dtb.imx, tools/mkimage, scripts/dtc/dtc, at the build directory's relative paths. Write-once and read-only; xs reads loaders from there |
-| `xzboot import-tree` | `--source DTS`, default xzii's complete XZ board DTS; refresh the imported tree and provenance, then rebuild |
+| `xzboot import-tree` | `--source DTS`, default xz-linux's complete XZ board DTS; refresh the imported tree and provenance, then rebuild |
 | `xzboot check` | `--build DIR`; host tests, vendor/upstream comparisons, full-tree import, image contracts and local documentation links |
 | `xzboot package` | `--image NAME`, an image of the run file (default `diagnostic`), or `--spec TOML` for a hand-kept spec; `--build DIR`; `--out DIR` (default build/packages/spec-stem) |
 | `xzboot boot-fit` | `--fit BOOT.ITB` (an emulator FIT), `--stick`, `--watch S`. Boots it by the unit's route (modern U-Boot as primary, its own DHCP/TFTP, no typed commands) and records the loader's fetch, kernel line, DHCP hostnames, WDOG1 resets, SSH and reads from inside in build/test/fit-<stamp>/result.json. Not suite evidence: a check of an image, for whoever packages it |
@@ -59,9 +59,9 @@ No xzboot command publishes a package or contacts the physical controller.
 | [tree.py](../xzboot/tree.py) | Complete board import, coverage inventory and drift checks |
 | [fit.py](../xzboot/fit.py) | Board build/memory admission; delegates packaging and payload verification to `xs` |
 | [nand.py](../xzboot/nand.py) | Disposable physical-page fixtures and bounded slot placement; imports canonical NAND/FCB rules from services |
-| [emulator.py](../xzboot/emulator.py) | xz-emu start (`zlktr-emu boot`), TFTP trees and their manifests, UART/QMP lifecycle; xzii framework pieces not yet moved |
+| [emulator.py](../xzboot/emulator.py) | xz-emu start (`zlktr-emu boot`), TFTP trees and their manifests, UART/QMP lifecycle |
 | [rehearse.py](../xzboot/rehearse.py) | ROM/NAND/TFTP cases, cold starts and unchanged-media proof |
-| [codec.py](../xzboot/codec.py), [codec/nandpack.c](../xzboot/codec/nandpack.c) | The machine's BCH page codec as a host tool (moved from xzii), compiled with xz-emu's machine/bch.c by path |
+| [codec.py](../xzboot/codec.py), [codec/nandpack.c](../xzboot/codec/nandpack.c) | The machine's BCH page codec as a host tool, compiled with xz-emu's machine/bch.c by path |
 | [bootfit.py](../xzboot/bootfit.py) | `boot-fit`: an image through the unit's boot route in the emulator |
 | [bootcopy.py](../xzboot/bootcopy.py) | ROM/BCH admission and snapshot-bound loader-copy packages (copy 1 or 2), step order |
 | [slot.py](../xzboot/slot.py) | Snapshot-bound kernel-slot packages (slot A or B) |

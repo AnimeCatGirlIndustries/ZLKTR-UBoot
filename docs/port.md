@@ -14,7 +14,7 @@ remain immutable. [Baseline](baseline.md) records their provenance.
 | Console | UART1 on CSI0_DAT10/11, 115200 baud; serial remains the interactive console |
 | NAND | Upstream GPMI/MXS with XZ pads, 66 MHz ENFC clock and upstream gate erratum sequence; BCH8/512 and marker swapping |
 | Ethernet | Upstream FEC, XZ RMII pads/internal 50 MHz reference and fixed 100/full link; stock RTL8309M hub release, Ext0 forcing and host-port link wait ([below](#stock-loader-board-behavior)); physical recovery FIT delivery verified |
-| Device tree | Complete imported xzii board description plus a U-Boot companion DTSI |
+| Device tree | Complete imported kernel board description plus a U-Boot companion DTSI |
 | Linux | One FIT, delivered by NAND or TFTP; target Linux DTB from the package specification, bootargs from that DTB |
 | Display | IPU1 DI0/LVDS0, 800×480 at 30 MHz; magenta RGB565 frame, PWM1 and GPIO5_IO19 pulse |
 | Environment | RAM only; CRC-checked factory MAC enables bounded DHCP/TFTP; no saved commands or automatic persistent BBT/boot counters |
@@ -40,13 +40,13 @@ XZ build. Every XZ-specific action of that build and its counterpart here:
 | Wait up to 20 s for link on `lanhub_host_port` (0), after restarting its autonegotiation | `setFecDuplexSpeed` | Bounded 20 s wait through the hub's PHY-page accessor; autonegotiation is not restarted |
 | Report port 6 abilities (`usblan_port_half=0`, no write) | `set_usblan_port_half` | Omitted: read-only report |
 | BOOTP up to 100 tries; 100 µs delay before each TFTP ACK | `CONFIG_NET_RETRY_COUNT`, `net/tftp.c` | 60 s DHCP, 2 s × 10 TFTP stall; no ACK delay |
-| Debug red LED and all twelve key LEDs on | `setup_expio` | Not driven; xzii's `gpio-leds` owns them in Linux |
-| PFUZE100 VGEN5 (VDDHIGH_IN) 2.8 → 3.0 V after I2C bus recovery | `board_late_init` | Not set; xzii DT allows 1.8–3.3 V and leaves the value |
+| Debug red LED and all twelve key LEDs on | `setup_expio` | Not driven; the kernel's `gpio-leds` owns them in Linux |
+| PFUZE100 VGEN5 (VDDHIGH_IN) 2.8 → 3.0 V after I2C bus recovery | `board_late_init` | Not set; the Linux DT allows 1.8–3.3 V and leaves the value |
 | SNVS LPPGDR glitch value and LPSR clear, for later power-off | `board_init` | Not set |
 | VDDSOC 1.2 V, VDDPU off, WDOG power-down disabled | generic `arch_cpu_init` | Upstream: VDDSOC 1.175 V, WDOG power-down disabled |
 | DDR calibration report | `board_late_init` | Not printed; calibration runs in the plugin |
 
-The USB-A TUSB4020 hub is configured by stock Linux and by xzii's kernel, not
+The USB-A TUSB4020 hub is configured by stock Linux and by the XZ kernel, not
 by either loader. Untested differences remain hardware candidates: the TFTP ACK
 delay, VGEN5 and the SNVS settings.
 

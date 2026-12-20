@@ -9,8 +9,8 @@ indexed by [validation.json](../reference/validation.json); the unit's state is 
 | Mechanism | Stages | Code |
 |---|---|---|
 | ROM/NAND loader | Reset → FCB/DBBT → first IVT/plugin → DDR → ROM body copy → second IVT → U-Boot | board plugin.S/ddr-*.inc; upstream mx6_plugin.S; xzboot contract.py and nand.py |
-| Loader B installation | Repeated capture → ROM/BCH admission → bound package → B erase/program/readback → FCB 3/2/1/0 → whole-region comparison | xzboot bootcopy.py and nand.py; services image/bootloader.py and delivery/bootloader.py; xzii recovery/mtd.zig |
-| Secondary entry | RAM arm script → RESTART2 secondary → masked GPR10[30] → internal watchdog reset → ROM/B → early selector consumption | services delivery/bootloader.py; xzii recovery/reboot.zig and recovery DTS; U-Boot xdj_xz.c |
+| Loader B installation | Repeated capture → ROM/BCH admission → bound package → B erase/program/readback → FCB 3/2/1/0 → whole-region comparison | xzboot bootcopy.py and nand.py; services image/bootloader.py and delivery/bootloader.py; zlktr-xz recovery/mtd.zig |
+| Secondary entry | RAM arm script → RESTART2 secondary → masked GPR10[30] → internal watchdog reset → ROM/B → early selector consumption | services delivery/bootloader.py; zlktr-xz recovery/reboot.zig and recovery DTS; U-Boot xdj_xz.c |
 | Automatic TFTP | Factory environment CRC/MAC admission → DHCP server/file → FEC/TFTP at 0x18000000 → FIT hashes → Linux | board boot.c and ethernet.c; upstream networking and bootm; services TFTP server |
 | NAND kernel | Read selected bounded slot → FIT hashes → Linux | rehearsal.py diagnostic tests; upstream NAND driver/commands; production slot installer/policy remains separate work |
 | Recovery kexec | Admit Linux payload → storage preflight → hashed RAM staging → load/recheck/execute → changed boot ID/identity | services delivery/{kexec,quiesce}.py; xzboot recovery.py |

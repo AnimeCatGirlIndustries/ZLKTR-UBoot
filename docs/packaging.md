@@ -25,22 +25,16 @@ The run file names each image by kernel store key, variant, device tree and root
 key; the spec `xs package` reads is generated from those and the stores' manifests
 (`build/specs/`). Only `specs/stock-hardware.toml`, the factory kernel, is kept by hand.
 
-Each spec pins standalone zImage, target DTB, initramfs and matching System.map by
-SHA-256. Kernel and tree come from the kernel project's store by key (the key xzii's
-kernel.lock names); roots are xzii builds copied under ignored build/inputs. Relative
-paths are relative to the spec. Specs carry no command line: the shared packager
-takes it from the tree's /chosen and adds only the image identity. The full xzii board description is retained;
-recovery applies its device-enable policy in a separate DTS include. Packaging
-refuses a wrong board/target, changed input bytes, ambiguous flags or unsafe
-memory layout. Hardware and emulator payloads have different identities.
+Each spec pins the kernel, target DTB, matching System.map and any initramfs
+by SHA-256. Relative inputs resolve from the spec. The kernel project supplies
+the trees and kernel. ZLKTR-XZ supplies the roots. Use the run file's exact
+keys with the corresponding store manifests. Preserve producer revisions
+and hashes. Never substitute a local build with a matching filename.
 
-Build inputs in an isolated xzii checkout with `make app`, `make kernel
-VARIANTS=recovery` under the `kernel-build` lease, and `make rootfs
-VARIANTS=recovery`. `make package VARIANT=recovery TARGET=hardware FORMAT=fit`
-resolves current build stamps into the same `xs` spec; `TARGET=emulator` changes
-the DTB. Snapshot inputs and producer provenance before pinning a spec here.
-A build from modified sources must retain its input stamps and source changes;
-it is not a clean revision merely because the last commit is named.
+The packager reads the command line from /chosen and adds the image identity.
+Recovery uses a separate DTS include for its device policy. Hardware and
+emulator payloads have different identities. Packaging rejects a wrong board,
+target, input digest, ambiguous flags or unsafe memory layout.
 
 The manifest records original input hashes separately from the packaged DTB,
 which receives the complete bootargs and derived `zlktr.image` identity. Changing

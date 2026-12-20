@@ -67,7 +67,7 @@ Two qualifications matter for restoration:
   restore-qualified chip backup. A full-chip restore is not qualified. The bounded B installer requires good
   boot/environment regions and preserves the captured A and redundant FCBs.
 
-The decoded boot partition matches the earlier xzii capture. The two stock kernel
+The decoded boot partition matches the stock capture. The two stock kernel
 images are identical after ECC, with valid header/data CRCs and image length
 4,359,916 bytes. Their raw bytes differ because of correctable cells (six bits in
 A, seven in B, at most one per BCH chunk). The boot decode corrects one bit and
@@ -157,8 +157,7 @@ deferred by the owner ([status](status.md#remaining-work)).
 The modern environment remains RAM-only. The board's identity reader searches
 the whole factory environment region, validates ECC reads and CRC, and imports
 only a valid MAC. It does not execute saved commands. DHCP supplies the network
-server and filename; the FIT supplies bootargs. xzii retains its own identity
-reader. No persistent selector or retry counter repurposes factory identity or
+server and filename; the FIT supplies bootargs. No persistent selector or retry counter repurposes factory identity or
 settings storage.
 
 The factory environment has no redundant transaction. Stock default-environment
