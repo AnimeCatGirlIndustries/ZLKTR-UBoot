@@ -83,7 +83,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/boot.c",
-      "sha256": "e7f4f827e4a15fdfae7745947b8b86c9a9c6fb4d9dbf35f3cde346167f68c7e8"
+      "sha256": "51350444a05c79ad026383266f8c9954cefb8c885b510939763338c5e84a1258"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ddr-calibration.inc",
@@ -123,7 +123,7 @@
     },
     {
       "path": "configs/xdj_xz_defconfig",
-      "sha256": "7d061e13060dfc8d9e663630d00354e2a5d1bb46e3eb37a53824161dfe4eb636"
+      "sha256": "5ec6e1a2dfbc836845afbb9853685347742fff8b93a95d954d9e0063a7c5a09e"
     },
     {
       "path": "include/configs/xdj_xz.h",
