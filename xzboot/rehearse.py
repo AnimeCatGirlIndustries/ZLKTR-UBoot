@@ -25,7 +25,7 @@ DIAGNOSTIC_CASES = ("slot-a", "slot-b", "slot-bad-block", "slot-ecc-correctable"
 # image then does (the deck, the display takeover, loading recovery) is its own projects' test.
 UTILITY_CASES = ("utility-tftp",)
 INIT_STARTED = b" as init process"  # the kernel's "Run /init as init process"
-RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-tftp-missing", "auto-fit-corrupt", "auto-linux-hang",
+RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-server-missing", "auto-tftp-missing", "auto-fit-corrupt", "auto-linux-hang",
                   "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize", "auto-tftp-first",
                   "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "primary-stop",
                   "loader-states", "loader-a-states", "rollout",

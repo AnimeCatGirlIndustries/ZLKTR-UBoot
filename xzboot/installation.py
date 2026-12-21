@@ -420,9 +420,13 @@ def network_failure(framework, args, info, package, out, case):
                 tftp_put(tftp, B_BOOT_FILE, bytes(payload))
             if case == 'auto-linux-hang':
                 tftp_put(tftp, B_BOOT_FILE, hang_package(args, package, run.path))
-            if case == 'auto-tftp-first':
+            if case in ('auto-tftp-first', 'auto-server-missing'):
                 tftp_put(tftp, B_BOOT_FILE, package[0])
-        with guest(framework, args, nand, directory / 'boot-1', tftp) as (console, qmp, void):
+        # No boot server on the network: the lease is given and the network's own file server
+        # holds a bootable FIT under B's name, which a loader reading the lease's server field
+        # would fetch. B takes its server only from a boot server's answer, and there is none.
+        served = case != 'auto-server-missing'
+        with guest(framework, args, nand, directory / 'boot-1', tftp, boot_host=served) as (console, qmp, void):
             stock_prompt(console, args.seconds)
             initial = secondary_register(console)
             console.command(f'mw.l 20d8044 {initial | SECONDARY_BIT:x} 1')
@@ -464,6 +468,10 @@ def network_failure(framework, args, info, package, out, case):
                 require('U-Boot 2026.10-xdj-xz-dev' in text and 'XZ_NETWORK_BOOT_FAILED' in text,
                         'unattended network failure did not return through stock A')
                 require('Starting kernel' not in text, 'failed network payload entered Linux')
+                if case == 'auto-server-missing':
+                    require('DHCP client bound to address' in text, 'B got no lease from the network')
+                    require('TFTP from server' not in text and "`serverip' not set" in text,
+                            'B asked a server for its file with no boot server on the network')
                 require('XZ_SLOT_BOOT_FAILED' in text and 'XZ_PRIMARY_STOPPED' not in text,
                         'B did not try both slots, then restart the primary')
                 for slot in slot_order(info):

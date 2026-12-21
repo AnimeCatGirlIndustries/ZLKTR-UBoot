@@ -66,18 +66,22 @@ count is not implemented.
 
 The settings are part of the boot command and the build configuration:
 
-- **DHCP** may take 60 seconds, enough for the hub and the router's port after a warm
-  restart. Requests are resent at most 4 seconds apart. U-Boot checks the 60 seconds
-  only when it resends, so without that cap its doubling backoff could take about two
-  minutes to give up.
-- **The file name** is always `xdj/boot.itb`. The DHCP answer supplies the address and
-  the TFTP server; the file name in the answer is ignored.
+- **DHCP** may take 10 seconds (it answers 1.1 to 1.4 s after the link on the unit).
+  Requests are resent at most 4 seconds apart: U-Boot checks the window only when it
+  resends, so without that cap its doubling backoff would overrun it.
+- **The boot server** is the station that answers the loader's DHCP broadcast with a
+  reply that gives no address and names a server (proxyDHCP). The loader names itself
+  by the vendor class `zlktr.loader`, waits 100 ms past the first offer for that
+  answer, and reads neither the server nor the file field of its lease. With no such
+  answer there is no server and the fetch ends at once.
+- **The file name** is always `xdj/boot.itb`.
 - **ARP** for the server gets five tries, one second apart. A single try missed short
   gaps on a real network, which made network boot fall back to slot B intermittently.
 - **TFTP** allows ten timeouts of two seconds each.
 - There is no retry of the whole step: a failure goes straight to the kernel slots.
 
-The ARP and DHCP changes are on the unit since the cut-over (2026-12-06).
+The ARP and DHCP changes are on the unit since the cut-over (2026-12-06); the boot
+server's answer is not on the unit yet: its loader (build 97c90f7b) reads its lease's server.
 
 ## The FIT
 

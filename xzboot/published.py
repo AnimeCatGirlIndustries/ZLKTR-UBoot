@@ -28,7 +28,10 @@ SLOT_LABELS = {"a": "kernel_a", "b": "kernel_b"}
 MEMORY = dict(unpack=(0x10008000, KERNEL - 0x10008000), kernel=(KERNEL, FDT - KERNEL), fdt=(FDT, 0x100000),
               ramdisk=(INITRD, SCRATCH - INITRD), scratch=(SCRATCH, 0x40000), fit=(FIT, 0x20000000 - FIT))
 BOOTM_SIZE = 0x10000000
-NETWORK = dict(link_wait_ms=5000, skip_without_link=True, dhcp_window_ms=10000, dhcp_resend_max_ms=4000, arp_timeout_ms=1000, arp_tries=5, tftp_timeout_ms=2000, tftp_timeouts=10, tftp_block_size=1468, tftp_window=16)
+# The boot server is not the lease's: it is the station that answers the loader's vendor class
+# with a reply giving no address (proxyDHCP), waited for boot_server_wait_ms past the first offer.
+NETWORK = dict(link_wait_ms=5000, skip_without_link=True, boot_server="proxydhcp", vendor_class="zlktr.loader",
+               boot_server_wait_ms=100, dhcp_window_ms=10000, dhcp_resend_max_ms=4000, arp_timeout_ms=1000, arp_tries=5, tftp_timeout_ms=2000, tftp_timeouts=10, tftp_block_size=1468, tftp_window=16)
 BOARD = ROOT / "u-boot/board/pioneerdj/xdj_xz/boot.c"
 
 
@@ -69,6 +72,13 @@ def compose(build, partitions):
     for setting in (f"CONFIG_NET_RETRY_COUNT={NETWORK['arp_tries']}", f"CONFIG_ARP_TIMEOUT={NETWORK['arp_timeout_ms']}",
                     f"CONFIG_TFTP_BLOCKSIZE={NETWORK['tftp_block_size']}"):
         require(setting in config, f"compiled configuration lacks {setting}")
+    for setting in ("CONFIG_SERVERIP_FROM_PROXYDHCP=y", f"CONFIG_SERVERIP_FROM_PROXYDHCP_DELAY_MS={NETWORK['boot_server_wait_ms']}"):
+        require(setting in config, f"compiled configuration lacks {setting}: the boot server would be the lease's")
+    require("# CONFIG_BOOTP_SERVERIP is not set" in config and "# CONFIG_BOOTP_PREFER_SERVERIP is not set" in config,
+            "compiled configuration keeps a server address over the boot server's answer")
+    require(source.get("XZ_BOOT_CLASS") == f'"{NETWORK["vendor_class"]}"', "board source vendor class differs")
+    require(f"setenv bootp_vci {NETWORK['vendor_class']};".encode() in binary,
+            "compiled boot command does not name the contract's vendor class")
     for word, value in (("bootpretryperiod", NETWORK["dhcp_window_ms"]), ("bootpretransmitperiodmax", NETWORK["dhcp_resend_max_ms"]),
                         ("tftptimeout", NETWORK["tftp_timeout_ms"]),
                         ("tftptimeoutcountmax", NETWORK["tftp_timeouts"]), ("tftpwindowsize", NETWORK["tftp_window"])):

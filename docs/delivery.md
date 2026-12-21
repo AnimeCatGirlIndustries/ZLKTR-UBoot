@@ -23,10 +23,19 @@ commands. With valid identity, a one-second interruptible countdown starts
 the boot command. The LAN switch's port 0 (the factory's host port, the only port the loader watches: a cable in another jack gets the network in Linux but no network boot) is given up to 5 s for its link first (it comes up 2.2 to 2.4 s after the loader starts, measured on the unit; with no cable the release starts from kernel_a at 7.3 s); with no link
 (`xz_link=down`) the network step is skipped and the slots are read at once (`XZ_NETWORK_SKIPPED`).
 Otherwise DHCP and then the TFTP fetch run as two steps, each one's end recorded in `/bootstage`
-(with the link's: `lan link up`, `dhcp done`, `tftp done`). DHCP supplies the address and server; B asks for its own file,
-`xdj/boot.itb`, while the router's answer keeps naming stock A's legacy
-`xdj/boot.img`. Services serves each name from its own selection, so a FIT never
-reaches A and the TFTP log names the requesting loader. DHCP is given 10 s (it answers 1.1 to 1.4 s after the link on the unit), resending at most 4 s apart (U-Boot checks the window only when it resends); the TFTP server's address then gets five ARP tries a second apart, since one try missed transient gaps on the unit's wireless relay; the fetch asks for 1468-byte blocks and a window of 16 blocks per acknowledgement (the 3.9 MB recovery in 3.0 to 7.1 s on the unit, against 28 s one block at a time), and each block may stall 2 s, ten times. The loader verifies the FIT's
+(with the link's: `lan link up`, `dhcp done`, `tftp done`). The network's DHCP server supplies the address only. The boot server is whichever station
+answers the loader's own DHCP broadcast with a boot server's answer: the loader names itself
+by the vendor class `zlktr.loader` (option 60), and a reply that gives no address and names
+a server (proxyDHCP, `CONFIG_SERVERIP_FROM_PROXYDHCP`) sets the server; the lease's own
+server and file fields are not read, so the network's router need know nothing of the unit
+or of what serves it. Services' `xs serve` gives that answer on the development host. The
+answer is taken from the broadcast until the lease is bound, and the loader waits 100 ms
+past the first offer for it; with none there is no server, the fetch ends at once
+(`serverip not set`) and the slots are read (the `auto-server-missing` case: a lease, a
+bootable FIT on the network's own file server, and no boot server). B asks for its own file,
+`xdj/boot.itb`; stock A asks its lease's server for the legacy `xdj/boot.img`. Services
+serves each name from its own selection, so a FIT never reaches A and the TFTP log names
+the requesting loader. DHCP is given 10 s (it answers 1.1 to 1.4 s after the link on the unit), resending at most 4 s apart (U-Boot checks the window only when it resends); the TFTP server's address then gets five ARP tries a second apart, since one try missed transient gaps on the unit's wireless relay; the fetch asks for 1468-byte blocks and a window of 16 blocks per acknowledgement (the 3.9 MB recovery in 3.0 to 7.1 s on the unit, against 28 s one block at a time), and each block may stall 2 s, ten times. The loader verifies the FIT's
 kernel, DTB and initramfs, or kernel and DTB alone for a release that mounts its root
 from flash (proven by the release suite), and uses its complete packaged command line,
 adding `zlktr.source=tftp`. If DHCP, the transfer or the FIT fails, it reads kernel slot B,
@@ -85,8 +94,8 @@ this selection from captured ROM reset.
 
 The local server and catalog are owned by `../zlktr-services`. A published name
 identifies immutable bytes and its recorded check. `xs image add`, `xs image check`
-and `xs select` publish and select the package; the server advertises the
-selected boot file through its existing network interface; the loader's
+and `xs select` publish and select the package; the server answers the loader's
+DHCP broadcast as its boot server and serves the selected boot file; the loader's
 `contract.json` (in its build) names that file, `xdj/boot.itb`.
 Selection alone neither loads Linux nor writes NAND.
 

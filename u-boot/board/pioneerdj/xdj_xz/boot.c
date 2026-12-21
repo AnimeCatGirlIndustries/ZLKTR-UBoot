@@ -29,6 +29,9 @@ bool xz_entered_secondary(void);
  * while still taking the address and TFTP server from it.
  */
 #define XZ_BOOT_FILE "xdj/boot.itb"
+/* The vendor class (DHCP option 60) this loader names itself by: a boot server of ours on
+ * the network answers that class alone. */
+#define XZ_BOOT_CLASS "zlktr.loader"
 
 /* Kernel slots in the order the boot command tries them after the network. */
 #ifdef XZ_SLOT_ORDER_AB
@@ -124,6 +127,12 @@ void xz_boot_policy_init(void)
 		 * acknowledgement (RFC 2348, 7440); a server that offers neither gets the
 		 * plain transfer. Each block may stall 2 s, ten times.
 		 */
+		/* The address is the network's DHCP server's; the boot server is whoever on
+		 * the network answers this loader's class with a reply that gives no address
+		 * and names itself (CONFIG_SERVERIP_FROM_PROXYDHCP: a lease's own server
+		 * field is not read). With no such answer by the lease's end, 100 ms after
+		 * the first offer at the least, there is no server and the fetch ends at once.
+		 */
 		/* No link on the switch's port 0 (xz_link=down, set by the LAN hub's link
 		 * wait) means no network step: straight to the slots. DHCP and the fetch
 		 * are separate so that each one's end is recorded in /bootstage.
@@ -131,7 +140,7 @@ void xz_boot_policy_init(void)
 		env_set("bootcmd", "setenv verify yes; setenv autoload no; setenv netretry no; "
 			"setenv bootpretryperiod 10000; setenv bootpretransmitperiodmax 4000; "
 			"setenv tftptimeout 2000; setenv tftptimeoutcountmax 10; setenv tftpwindowsize 16; "
-			"setenv bootargs; setenv xz_source tftp; "
+			"setenv bootargs; setenv xz_source tftp; setenv bootp_vci " XZ_BOOT_CLASS "; "
 			"if test \"$xz_link\" = down; then echo XZ_NETWORK_SKIPPED: no link on the LAN switch port; "
 			"elif dhcp && xzmark dhcp && tftpboot 18000000 " XZ_BOOT_FILE " && xzmark tftp; "
 			"then bootm 18000000#conf-xz; fi; "

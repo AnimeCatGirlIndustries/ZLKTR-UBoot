@@ -322,7 +322,7 @@ PCAP_KEEP = 8 * 1024 * 1024  # bytes of each SSH machine's network capture kept 
 
 
 @contextmanager
-def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True, gdb=None, pcap_keep=None):
+def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True, gdb=None, pcap_keep=None, boot_host=True):
     """A new CPU/RAM instance from the ROM reset vector, started by xz-emu; never restore VM state."""
     directory.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="xzb.", dir="/tmp"))  # Unix socket paths are short
@@ -335,6 +335,8 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
             require("," not in str(tftp), "TFTP directory cannot contain a comma")
             write_tftp_manifest(tftp)
             argv += ["--tftp", str(tftp), "--bootfile", DHCP_BOOT_FILE]
+            if not boot_host:
+                argv += ["--no-boot-host"]  # nothing on the network answers the loader's vendor class
             if utility_port is not None:
                 # SSH machines also capture their network (net.pcap, tens of KB): recovery's
                 # rare SSH stall can only be read from outside, since its console has no shell.
