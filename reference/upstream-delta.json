@@ -123,7 +123,7 @@
     },
     {
       "path": "configs/xdj_xz_defconfig",
-      "sha256": "5ec6e1a2dfbc836845afbb9853685347742fff8b93a95d954d9e0063a7c5a09e"
+      "sha256": "0747e32e04c5388f293dc8096c6994e0f86541fbc1ebae8538d62ef942e22c8a"
     },
     {
       "path": "include/configs/xdj_xz.h",
