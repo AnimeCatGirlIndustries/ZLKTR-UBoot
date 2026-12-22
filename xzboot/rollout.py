@@ -64,7 +64,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
         release = ensure(args.run.image("release"), nxt)
         result.update(next=info["manifest"]["build_id"],
                       recovery_fit_sha256=sha256(recovery[0]), release_fit_sha256=sha256(release[0]))
-        banner = f"Build: {info['manifest']['build_id']}\n"         # the next loader names itself on the console
+        banner = f"Build: {info['manifest']['build_id']}\r"         # the next loader names itself on the console
 
         if "unit_chip" in args.run.captures:
             # The unit's own flash.
