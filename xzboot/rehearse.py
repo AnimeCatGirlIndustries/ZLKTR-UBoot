@@ -645,7 +645,7 @@ def suite_finish(args, out, report):
         (out / "result.json").write_text(json.dumps(report, indent=2) + "\n")
         prune(out, report)
         print(f"evidence: {out}", flush=True)
-    if report["status"] == "passed" and not args.only:
+    if report["status"] == "passed":
         evidence = out / "result.json"
         summary = dict(status="passed", evidence=str(evidence.relative_to(ROOT) if evidence.is_relative_to(ROOT) else evidence),
                        evidence_sha256=sha256(out / "result.json"), build_manifest_sha256=report["build_manifest_sha256"],
@@ -655,7 +655,13 @@ def suite_finish(args, out, report):
                        automatic_loader_body_fallback=False)
         index_path = ROOT / "reference/validation.json"
         index = json.loads(index_path.read_text()) if index_path.exists() else {"suites": {}}
-        index["suites"][report["suite"]] = summary
+        if args.only:
+            # A run of selected cases stands beside the suite's last full pass, never in its place:
+            # for a change to an input only those cases read (another kernel in the run file's images).
+            index.setdefault("selected", {}).setdefault(report["suite"], []).append(summary)
+        else:
+            index["suites"][report["suite"]] = summary
+            index.get("selected", {}).pop(report["suite"], None)   # the full pass covers them
         index_path.write_text(json.dumps(index, indent=2) + "\n")
     return 0 if report["status"] == "passed" else 75 if report["status"] == "blocked" else 1
 
