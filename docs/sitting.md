@@ -33,9 +33,34 @@ recovery. The owner chooses one:
 
 | Way | What it takes | State |
 |---|---|---|
-| A boot entry on the router for the sitting only, removed once both copies hold the new loader | no new code; the rehearsed path | needs the owner's word: it is the entry he had removed |
+| A boot entry on the router for the sitting only, removed once both copies hold the new loader | no new code; the rehearsed path | recommended; needs the owner's word: it is the entry he had removed |
 | The loader written from the running release over SSH | the write tools delivered to the release, the writer taught to run there, a new rehearsal | not built, not rehearsed |
 | A serial console at the unit: the installed loader stopped at its prompt and given the server by hand | a serial adapter and the owner at the unit | not rehearsed with this loader |
+
+The router way, exactly. One boot entry in the router's DHCP configuration and nothing else:
+no address reservation, no host entry, no name for the unit. The entry names the development
+host as the boot server by the address that host holds at that moment, read at the sitting.
+The installed loader reads only the server from it; it asks for its own file name.
+
+```sh
+# set, on the router, at step 1
+uci add dhcp boot
+uci set dhcp.@boot[-1].filename='xdj/boot.itb'
+uci set dhcp.@boot[-1].serveraddress='<the development host's address, read then>'
+uci commit dhcp && /etc/init.d/dnsmasq restart
+# removed, at step 6
+uci delete dhcp.@boot[-1]
+uci commit dhcp && /etc/init.d/dnsmasq restart
+```
+
+It is in place from step 1 to step 6 and is checked gone there: the generated configuration
+holds no boot line, and step 6 is repeated without it. It is an address in the router for
+those steps. It is recommended all the same, because it is the only way whose every step,
+and whose way back, has run end to end in the rehearsal, and because it is needed once: from
+step 4 the new loader finds the boot server by itself.
+
+Whether the installed loader would take its server from a second, proxy answer beside its
+lease is unknown. Its build has no setting for it, and it is not tried on the unit.
 
 ## Before the sitting
 
@@ -45,6 +70,7 @@ recovery. The owner chooses one:
 | 2 | The system volume built from the deck project's main, in the root store, and named in the run file's `[rollout] system_volume` | not built |
 | 3 | The full campaign from the committed run file on the final bytes: `diagnostic`, `utility`, `recovery` with the rollout, `release`, every case, the host quiet (load below 8) | not run on kernel 5673a1b1 in full: `release` passed in full, `recovery` passed for selected cases, the others stand from kernel bb0d9356 ([validation.json](../reference/validation.json)) |
 | 4 | The boot server on the development host running with its store set, and the recovery image selected | the owner starts it |
+| 4a | The unit's lease held for the whole sitting by this session, holder `power-standby`, taken before step 1 and released after step 13; no other session uses the unit meanwhile | at the sitting |
 | 5 | A whole-NAND snapshot of the unit and a loader capture, taken at the sitting from recovery; the rollout rehearsed again from that snapshot if it differs from the rehearsal's start outside `ubi` | at the sitting |
 
 ## The steps
@@ -53,7 +79,7 @@ Each row is one step. "Word" marks a write or a restart that waits for the owner
 
 | # | Step | Word | Check before going on |
 |---|---|---|---|
-| 1 | Recovery reaches the unit by the way chosen above | restart | recovery answers; its write tools are the qualified ones |
+| 1 | The delivered program the unit runs now is ended (it is a deck program put there by `xs deck`, not the system volume's own). Then recovery reaches the unit by the way chosen above | restart | recovery answers; its write tools are the qualified ones |
 | 2 | Snapshot and loader capture, kept with the unit's records | | repeated reads equal; compared with the rehearsal's start |
 | 3 | Loader copy 2: install package and its restore package made; plan; install | write | the plan names only copy 2's blocks; the copy reads back through ECC as the package says |
 | 4 | Restart naming the second copy | restart | the console says `Build: fa124c35`; the new loader fetches recovery from the boot server's answer, with no router entry in play |
@@ -62,17 +88,19 @@ Each row is one step. "Word" marks a write or a restart that waits for the owner
 | 7 | kernel_b: the recovery image | write | the slot reads back as the package says |
 | 8 | Nothing served; a restart naming the second copy | restart | recovery starts from kernel_b: `zlktr.source=nand-b` |
 | 9 | The system volume: plan must say update; update | write | config and data kept; the save kept with the unit's records |
-| 10 | The release served once by TFTP before it goes into a slot | restart | root mounted, the supervisor and the deck up, held 3 minutes with no reset |
+| 10 | The release served once by TFTP before it goes into a slot. The audio timing and the watchdog's margin are measured here (below) | restart | root mounted, the supervisor and the deck up, held 3 minutes with no reset; no late audio period; the margin inside 60 s. A late period stops the sitting before kernel_a is written |
 | 11 | kernel_a: the release image | write | the slot reads back as the package says |
-| 12 | Nothing served; a restart, then the owner's power-on from cold | restart | the release from kernel_a, warm and cold: `zlktr.source=nand-a` |
+| 12 | Nothing served; a restart, then the owner's power-on from cold. The audio timing and the watchdog's margin are measured again, from flash | restart | the release from kernel_a, warm and cold: `zlktr.source=nand-a`; the figures as at step 10 |
 | 13 | Records kept; a whole-NAND snapshot after; the run file's `[rollout] present` and [status](status.md) moved to what the unit holds | | |
 
 The way back from any step is that step's restore package, made before its write
 ([cutover](cutover.md#the-way-back)).
 
-## Measured at the sitting, once the release runs from flash
+## Measured at the sitting
 
-None of these has been measured on the unit with these builds.
+None of these has been measured on the unit with these builds. The audio timing and the
+watchdog's margin are taken at step 10, before kernel_a is written, and again at step 12; the
+rest once the release runs from flash.
 
 | What | How | Passes when |
 |---|---|---|
