@@ -1,6 +1,6 @@
 """Disposable NAND fixtures for captured-ROM boot tests; never a flash installer.
 
-Reuse the captured ROM control area and xzii's BCH codec, replacing the firmware
+Reuse the captured ROM control area and the archived deck project's BCH codec, replacing the firmware
 counts and two firmware copies in a host file. All offsets are data offsets;
 the file stores physical interleaved data/ECC/OOB pages. No controller access.
 """
@@ -202,7 +202,7 @@ def put_payload(codec, path, start, span, data, bad_blocks=()):
 
 
 def damage_page(path, page, count=64):
-    """Change cells after ECC encoding, like xzii's stock ROM fault fixture."""
+    """Change cells after ECC encoding, like the archived deck project's stock ROM fault fixture."""
     with path.open("r+b") as stream:
         stream.seek(page * RAW_PAGE + 10 + 16)
         data = stream.read(count)

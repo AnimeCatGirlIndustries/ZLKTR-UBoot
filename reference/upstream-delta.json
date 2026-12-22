@@ -67,7 +67,7 @@
   "added": [
     {
       "path": "arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi",
-      "sha256": "d64ecb2a99beb8db6ceea867d2da898180d9f469e848a93d7c1f272f6bbd812a"
+      "sha256": "e5a684fbdd43ebf553e514b5ed2e361dc66a61f3c2d70c33416c32536b2b6c9b"
     },
     {
       "path": "arch/arm/dts/imx6q-xdj-xz.dts",
@@ -119,7 +119,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/xdj_xz.c",
-      "sha256": "f83689d34896d5c8335716063f2183452fda66a3bd30e29975e02a0408e61164"
+      "sha256": "b79040be8bdd442f35c8c2128a9681b60cb8c27bd76fc0e41fa61bdf1e726381"
     },
     {
       "path": "configs/xdj_xz_defconfig",

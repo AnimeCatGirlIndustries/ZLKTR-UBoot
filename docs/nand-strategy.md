@@ -59,7 +59,7 @@ Two qualifications matter for restoration:
   raw captures use physical interleaving. The host analysis reverses the mainline
   transform, checks every page's round trip, and verifies BCH-decoded boot/env/A/B
   bytes against the controller's ECC reads. Feeding the unconverted dump into
-  xzii's physical-page codec gives false failures. The rejected direct-decode
+  the archived deck project's physical-page codec gives false failures. The rejected direct-decode
   result is labeled and retained with the corrected analysis.
 - `padbad` preserves offsets by substituting `0xff`. The cells and OOB of known
   bad block 1486 were not read. Other partitions have one raw capture each;

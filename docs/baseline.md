@@ -6,7 +6,7 @@ read-only controller audit, including the changed saved boot command, is in
 
 ## Source identity
 
-The imported source is `xzii/sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/u-boot-2009.08`,
+The imported source is `sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/u-boot-2009.08`,
 from the vendor's GPL 1.23 package. Its bytes were compared with the original
 `pioneerdj_xdj_xz.tar.bz2`; the full identity is in
 [vendor-import.json](../reference/vendor-import.json).
@@ -40,7 +40,7 @@ Paths in the table are relative to `vendor/u-boot-2009.08/` unless linked elsewh
 | NAND | Prior captures identify 256 MiB raw NAND, 2,048-byte pages, 64-byte OOB, 128 KiB erase blocks; BCH strength 8 per 512 bytes and bad-block-marker swapping. FCB/DBBT ROM metadata and the data/ECC layout both matter. [Existing NAND evidence](../../xz-emu/docs/reference/nand/unit.md). |
 | Boot copies | The prior audit found identical 232,088-byte images at NAND offsets 1 MiB and 2 MiB, inside the 3 MiB `boot` partition. A larger modern image needs an explicit layout and bad-block allowance; these offsets are evidence, not an installation recipe. |
 | Environment | 128 KiB record searched within the 1 MiB region starting at 4 MiB. `common/env_nand.c` implements the vendor search; `common/env_common.c:set_default_env()` calls `saveenv()` for this variant. A bad environment can therefore trigger a write during ordinary startup. |
-| Kernel slots | Vendor defaults read 7 MiB from A at 5 MiB or B at 15 MiB, each a 10 MiB partition. This is the old image contract, not a size budget for the new xzii image. `common/env_common.c`. |
+| Kernel slots | Vendor defaults read 7 MiB from A at 5 MiB or B at 15 MiB, each a 10 MiB partition. This is the old image contract, not a size budget for the new image. `common/env_common.c`. |
 | Network | FEC RMII with Realtek RTL8309N switch initialization over MDIO. `board/freescale/mx6q_sabresd/mx6q_sabresd.c`, `drivers/net/mxc_fec.c`, `rtk_api.c`, `rtl8309n_asicdrv.c`, `mdcmdio.c`. Generic SABRE SD Ethernet settings are insufficient. |
 | Console / recovery | UART1, 115200. The old configuration has no USB mass-storage boot or netconsole. Its `download_mode` command is a ROM recovery path, whose physical usability must be established separately. [Audit](../reference/uboot-audit-2026-11-13.json). |
 | Countdown | Header value is 3, but the Pioneer NAND default is `bootdelay=0`; the prior environment audit also reported 0. Removing a three-second countdown is not an established saving. |
@@ -58,7 +58,7 @@ this in [resolved-vendor-config.json](../reference/resolved-vendor-config.json).
 Simply enabling it would select the
 reference board's **1024×768** LVDS mode and its backlight setup.
 
-The XZ's values come from the selected vendor Linux sources and xzii's recorded
+The XZ's values come from the selected vendor Linux sources and the archived deck project's recorded
 board measurements:
 
 | Property | Baseline |
@@ -86,9 +86,9 @@ therefore needs a joint U-Boot/Linux clock, framebuffer and backlight contract.
 The jog displays have their own microcontrollers; this first display milestone is
 the main LCD.
 
-## xzii handoff and delivery
+## Handoff and delivery
 
-The inspected xzii checkout was `9fcb75108c32cf6eeb5d0d5c5656ef62481ac3e1`,
+The inspected checkout of the archived deck project was `9fcb75108c32cf6eeb5d0d5c5656ef62481ac3e1`,
 with Linux gitlink `7595a62d45ee1a2297eafa5f2ef5d0a45142d84d`.
 The inspected zlktr-services checkout was `e6e3b8f6eee4b64b9d30c6dce285975b5d86cd5c`.
 These are inspection snapshots, not new dependency pins.

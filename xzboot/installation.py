@@ -3,6 +3,7 @@ import filecmp
 import errno
 import json
 import os
+import re
 import shutil
 import signal
 import struct
@@ -23,14 +24,16 @@ from .nand import put_payload
 
 
 
-# The loader's source word: zlktr.source= since build 36ecbea7; loaders installed before it (the
-# unit's captured copies these cases start from) write xzii.source=. Either is that loader's report.
-SOURCE_WORDS = ("zlktr.source", "xzii.source")
+# The loader's source word is zlktr.source= (the contract's source_word). The loader copies in
+# the unit's older captures, which some cases start from, were built before that name and report
+# the same thing under another prefix; a word of that shape from them is that loader's report.
+SOURCE_WORD = re.compile(r"(?:^|\s)[a-z]+\.source=(\S+)")
 
 
 def names_source(words, source):
-    """Whether a kernel line (text or its words) names `source` in either loader's word."""
-    return any(f"{word}={source}" in words for word in SOURCE_WORDS)
+    """Whether a kernel line (text or its words) names `source` in a loader's source word."""
+    text = words if isinstance(words, str) else " ".join(words)
+    return source in SOURCE_WORD.findall(text)
 
 def delivery(port, operation, path, out, mode='secondary', timeout=240, check=True, cut_console=None):
     runner = XS.parents[2] / 'tests/emulator/bootloader.py'

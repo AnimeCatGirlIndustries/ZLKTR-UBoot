@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "imported_on": "2026-11-18",
-  "source_project": "xzii",
+  "source_project": "the archived deck project",
   "source_project_commit": "9fcb75108c32cf6eeb5d0d5c5656ef62481ac3e1",
-  "source_tree": "xzii/sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/u-boot-2009.08",
+  "source_tree": "sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/u-boot-2009.08",
   "package": "Pioneer DJ XDJ-XZ GPL source 1.23",
   "package_url": "https://www.pioneerdj.com/en/support/open-source-code-distribution/gpl-lgpl-source-code/",
   "archive": {
-    "path": "xzii/dl/xdj-xz/pioneerdj_xdj_xz.tar.bz2",
+    "path": "dl/xdj-xz/pioneerdj_xdj_xz.tar.bz2",
     "sha256": "65167c7ced90ee94becd631978b471d8741cba0e7830c6743e54badf4e3c7806",
     "size": 262362199
   },
@@ -24,44 +24,44 @@
   "packaged_git_note": "Dormant .gitsaved metadata is preserved as shipped. Its HEAD is a Freescale base, not the identity of the modified Pioneer source tree.",
   "extra_files": {
     "bsp/make_boot": {
-      "source": "xzii/sdk/XDJ-XZ/pioneerdj_xdj_xz/make_boot",
+      "source": "sdk/XDJ-XZ/pioneerdj_xdj_xz/make_boot",
       "sha256": "b5c232cb75ef9eeb0c65c5bb5c772a9199408adec92936dfef09ef1bf2912646"
     },
     "bsp/ltib_common.sh": {
-      "source": "xzii/sdk/XDJ-XZ/pioneerdj_xdj_xz/ltib_common.sh",
+      "source": "sdk/XDJ-XZ/pioneerdj_xdj_xz/ltib_common.sh",
       "sha256": "27de22c7ea4e25ed6e64b996f6ab1245e65e128186de50243512436f915a10e3"
     },
     "bsp/readme.txt": {
-      "source": "xzii/dl/xdj-xz/readme.txt",
+      "source": "dl/xdj-xz/readme.txt",
       "sha256": "cab4f72e32947f5626214c90b8fede54fc51dcb8cb73223e5b71aebca9c0e124"
     },
     "bsp/license.txt": {
-      "source": "xzii/dl/xdj-xz/license.txt",
+      "source": "dl/xdj-xz/license.txt",
       "sha256": "02832502316714345e64b5a52f3e0f901c6695fa1815a3cd158d14fe75758969"
     },
     "linux-display-reference/COPYING": {
-      "source": "xzii/sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/linux-3.0.101/COPYING",
+      "source": "sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/linux-3.0.101/COPYING",
       "sha256": "af8067302947c01fd9eee72befa54c7e3ef8a48fecde7fd71277f2290b2bf0f7"
     },
     "linux-display-reference/arch/arm/mach-mx6/board-mx6q_sabresd.c": {
-      "source": "xzii/sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/linux-3.0.101/arch/arm/mach-mx6/board-mx6q_sabresd.c",
+      "source": "sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/linux-3.0.101/arch/arm/mach-mx6/board-mx6q_sabresd.c",
       "sha256": "83881547228b73a6a20fb77372152ace1a01b402784fb86ef6f79dfb6befe356"
     },
     "linux-display-reference/arch/arm/mach-mx6/board-mx6q_sabresd.h": {
-      "source": "xzii/sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/linux-3.0.101/arch/arm/mach-mx6/board-mx6q_sabresd.h",
+      "source": "sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/linux-3.0.101/arch/arm/mach-mx6/board-mx6q_sabresd.h",
       "sha256": "80edbfedacca7944926a9cb68d657fa765edfafacc501d7533c889018938e19c"
     },
     "linux-display-reference/drivers/video/mxc/ldb.c": {
-      "source": "xzii/sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/linux-3.0.101/drivers/video/mxc/ldb.c",
+      "source": "sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/linux-3.0.101/drivers/video/mxc/ldb.c",
       "sha256": "0ee776cc898a6f8f7763d65f852e9c97cee4003d13963c4d120691095980d12a"
     },
     "linux-display-reference/drivers/video/backlight/pwm_bl.c": {
-      "source": "xzii/sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/linux-3.0.101/drivers/video/backlight/pwm_bl.c",
+      "source": "sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/linux-3.0.101/drivers/video/backlight/pwm_bl.c",
       "sha256": "80f78139e58cc86d3bc906dfbfff2f917623e03e93675791f72f77bfe74ab317"
     }
   },
   "audit": {
-    "source": "xzii/docs/components/bench/reference/uboot-audit-2026-11-13.json",
+    "source": "docs/components/bench/reference/uboot-audit-2026-11-13.json",
     "sha256": "817213437ba8c14fce5ca18a76dd8fd0884e7cf05b4397fc1c5f571322544a6b",
     "source_hashes_rechecked": true,
     "hardware_observations_date": "2026-11-13"
@@ -74,5 +74,5 @@
   },
   "build_performed": false,
   "hardware_access_performed": false,
-  "first_linux_target": "xzii newer kernel, explicit DTB handoff"
+  "first_linux_target": "the newer kernel, explicit DTB handoff"
 }

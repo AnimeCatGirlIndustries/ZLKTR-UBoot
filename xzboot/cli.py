@@ -102,7 +102,7 @@ def main(argv=None):
             args.run = Run(args.run)
             args.run.environment()
             args.build = args.build or args.run.build
-            args.xzii = args.run.tools["framework"]
+            args.framework_dir = args.run.tools["framework"]
             if hasattr(args, "image"):
                 args.spec = args.spec or args.run.image(args.image)
             from . import bootcopy
@@ -139,7 +139,7 @@ def main(argv=None):
         elif args.command == "boot-package":
             from .emulator import load_framework
             from . import bootcopy
-            framework = load_framework(args.xzii)
+            framework = load_framework(args.framework_dir)
             if args.restore:
                 snapshot = args.snapshot
                 if args.after:
@@ -154,7 +154,7 @@ def main(argv=None):
         elif args.command == "slot-package":
             from .emulator import load_framework
             from . import slot
-            framework = load_framework(args.xzii)
+            framework = load_framework(args.framework_dir)
             if args.fit_package:
                 if args.after:
                     raise ValueError("--after goes with --restore")

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0+
-/* XDJ-XZ wiring from the Pioneer GPL 1.23 board and xzii's board DTS. */
+/* XDJ-XZ wiring from the Pioneer GPL 1.23 board and the archived deck project's board DTS. */
 #include <init.h>
 #include <dm/ofnode.h>
 #include <asm/arch/clock.h>

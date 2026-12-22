@@ -1,4 +1,4 @@
-"""Host transport and xzii framework integration for ROM-started guests."""
+"""Host transport and the archived deck project's test framework for ROM-started guests."""
 import hashlib
 import importlib
 import json
@@ -95,53 +95,53 @@ def check_tftp_tree(tftp):
     return manifest
 
 
-def xzii_commit(xzii):
-    """The xzii commit a framework tree came from: a checkout's HEAD, or a snapshot's record."""
-    record = Path(xzii) / ".xzii-commit"
+def framework_commit(tree):
+    """The commit a framework tree came from: a checkout's HEAD, or a snapshot's record."""
+    record = Path(tree) / ".framework-commit"
     if record.is_file():
         return record.read_text().strip()
-    return subprocess.check_output(["git", "-C", str(xzii), "rev-parse", "HEAD"], text=True).strip()
+    return subprocess.check_output(["git", "-C", str(tree), "rev-parse", "HEAD"], text=True).strip()
 
 
 RECOVERY_TOOLS = ("app/sbin/mtd-block-write", "app/sbin/recovery-reboot")
 FIXTURES = ("emu/stick.img",)  # the shared USB stick the utility-recovery case detaches
 
 
-def xzii_snapshot(xzii):
-    """A suite's pinned copy of an xzii checkout: its tracked tree at HEAD plus the recovery
+def framework_snapshot(tree):
+    """A suite's pinned copy of a checkout of the archived deck project: its tracked tree at HEAD plus the recovery
     tools of its app build when that build is current (only the installer cases need them),
     under this checkout's .tmp. A moving checkout cannot then change a running suite. The
     checkout must be clean."""
-    xzii = Path(xzii)
-    if (xzii / ".xzii-commit").is_file():
-        return xzii  # already a snapshot
-    commit = xzii_commit(xzii)
-    require(not subprocess.check_output(["git", "-C", str(xzii), "status", "--porcelain", "--untracked-files=no"], text=True).strip(),
-            "xzii checkout has tracked changes; snapshot needs a clean tree")
+    tree = Path(tree)
+    if (tree / ".framework-commit").is_file():
+        return tree  # already a snapshot
+    commit = framework_commit(tree)
+    require(not subprocess.check_output(["git", "-C", str(tree), "status", "--porcelain", "--untracked-files=no"], text=True).strip(),
+            "the framework checkout has tracked changes; snapshot needs a clean tree")
     sys.dont_write_bytecode = True
-    sys.path.insert(0, str(xzii))
+    sys.path.insert(0, str(tree))
     stamps = importlib.import_module("tools.build.stamps")
-    sys.path.remove(str(xzii))
-    unfit = stamps.unfit(stamps.status(xzii, xzii / "build"), ["app"])
-    target = ROOT / ".tmp" / f"xzii-{commit[:12]}"
-    if not (target / ".xzii-commit").is_file():
-        stage = Path(tempfile.mkdtemp(prefix="xzii-stage.", dir=ROOT / ".tmp"))
-        archive = subprocess.run(["git", "-C", str(xzii), "archive", commit], check=True, capture_output=True).stdout
+    sys.path.remove(str(tree))
+    unfit = stamps.unfit(stamps.status(tree, tree / "build"), ["app"])
+    target = ROOT / ".tmp" / f"framework-{commit[:12]}"
+    if not (target / ".framework-commit").is_file():
+        stage = Path(tempfile.mkdtemp(prefix="framework-stage.", dir=ROOT / ".tmp"))
+        archive = subprocess.run(["git", "-C", str(tree), "archive", commit], check=True, capture_output=True).stdout
         subprocess.run(["tar", "-x", "-C", str(stage)], input=archive, check=True)
         tools = {}
         for name in RECOVERY_TOOLS if not unfit else ():
             (stage / "build" / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(xzii / "build" / name, stage / "build" / name)
+            shutil.copyfile(tree / "build" / name, stage / "build" / name)
             os.chmod(stage / "build" / name, 0o755)
             tools[name] = sha256(stage / "build" / name)
         fixtures = {}
         for name in FIXTURES:
             (stage / "build" / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(xzii / "build" / name, stage / "build" / name)
+            shutil.copyfile(tree / "build" / name, stage / "build" / name)
             fixtures[name] = sha256(stage / "build" / name)
-        (stage / ".xzii-app.json").write_text(json.dumps(dict(commit=commit, tools=tools, fixtures=fixtures,
+        (stage / ".framework-app.json").write_text(json.dumps(dict(commit=commit, tools=tools, fixtures=fixtures,
                                                              app_build=unfit[0]["why"] if unfit else "current"), indent=2) + "\n")
-        (stage / ".xzii-commit").write_text(commit + "\n")
+        (stage / ".framework-commit").write_text(commit + "\n")
         shutil.rmtree(target, ignore_errors=True)
         stage.rename(target)
     return target
@@ -158,11 +158,11 @@ def display_tree(dtb):
     return status.stdout.strip() in ("okay", "ok")
 
 
-def load_framework(xzii):
-    """xzii's monitor library, MCU cases and NAND packer, read from `xzii` (a checkout or a
+def load_framework(tree):
+    """The archived deck project's monitor library, MCU cases and NAND packer, read from `tree` (a checkout or a
     pinned snapshot) without creating caches or build products there."""
     sys.dont_write_bytecode = True
-    sys.path.insert(0, str(xzii))
+    sys.path.insert(0, str(tree))
     modules = {key: importlib.import_module(name) for key, name in (
         ("stamps", "tools.build.stamps"), ("steps", "tools.build.steps"),
         ("monitor", "tests.e2e.emulator.lib"),
@@ -268,7 +268,7 @@ class Console:
     def send(self, command):
         for byte in (command + "\n").encode("ascii"):
             self.uart.sendall(bytes([byte]))
-            time.sleep(0.01)  # xzii UART input FIFO pacing, as in its stock probes
+            time.sleep(0.01)  # the framework's UART input FIFO pacing, as in its stock probes
 
     def command(self, command, seconds=30):
         start = len(self.data)

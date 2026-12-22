@@ -10,7 +10,7 @@
 # command zlktr-emu, the services checkout in ZLKTR_SERVICES_DIR.
 emulator = "$ZLKTR_BUILD_DIR/emulator/v20261210-1"
 services = "../zlktr-services"
-framework = "$ZLKTR_BUILD_DIR/framework/xzii-181cd7b1b8d3"
+framework = "$ZLKTR_BUILD_DIR/framework/deck-181cd7b1b8d3"
 
 [loader]
 build = "build/xdj-xz"

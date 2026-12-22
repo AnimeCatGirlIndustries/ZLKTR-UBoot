@@ -107,13 +107,13 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
     out = Path(out) if out else ROOT / 'build/test' / ('fit-' + time.strftime('%Y%m%d-%H%M%S'))
     out.mkdir(parents=True, exist_ok=False)
     run_file.check()
-    xzii, rom = run_file.tools['framework'], run_file.captures['rom']
-    args = Namespace(build=build, xzii=xzii, rom=rom, run=run_file, lease_wait=lease_wait, seconds=120)
+    tree, rom = run_file.tools['framework'], run_file.captures['rom']
+    args = Namespace(build=build, framework_dir=tree, rom=rom, run=run_file, lease_wait=lease_wait, seconds=120)
     result = dict(fit=str(fit), fit_sha256=sha256(fit), fit_bytes=fit.stat().st_size,
                   route='ROM -> modern U-Boot (copy 1, primary) -> DHCP/TFTP xdj/boot.itb', status='failed')
     run = RunDir()
     try:
-        framework = load_framework(xzii)
+        framework = load_framework(tree)
         nand = run.path / 'nand.img'
         unit_fixture(framework, args, None, nand)
         tftp = run.path / 'tftp'
@@ -144,7 +144,7 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
                 pass
             if stick:
                 image = run.path / 'stick.img'
-                shutil.copyfile(Path(xzii) / 'build/emu/stick.img', image)
+                shutil.copyfile(Path(tree) / 'build/emu/stick.img', image)
                 time.sleep(8)
                 qmp.cmd('blockdev-add', driver='raw', **{'node-name': 'stick0'}, file={'driver': 'file', 'filename': str(image)})
                 qmp.cmd('device_add', driver='usb-storage', drive='stick0', id='stick', bus='usb-bus.1', port='1.1', removable=True)

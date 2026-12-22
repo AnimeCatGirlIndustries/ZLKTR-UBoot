@@ -1,6 +1,6 @@
 """The machine's BCH page codec as a host tool: data into and out of an emulator NAND image.
 
-The C wrapper (xzboot/codec/nandpack.c) moved here from xzii; the BCH code itself is
+The C wrapper (xzboot/codec/nandpack.c) moved here from the archived deck project; the BCH code itself is
 xz-emu's machine/bch.c, compiled by path, so encoder and emulated controller cannot drift.
 `pack` writes whole pages at a data offset and leaves all-ones pages unprogrammed; `unpack`
 reads them back through the code and reports what it corrected.

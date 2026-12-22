@@ -10,7 +10,7 @@ import traceback
 import zlib
 
 from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
-from .emulator import (COUNTERS, emu, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, xzii_commit, xzii_snapshot,
+from .emulator import (COUNTERS, emu, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, framework_commit, framework_snapshot,
                        guest, hub_state, load_framework, tftp_put)
 from .fit import XS, load_spec, load_regions, verify_package
 from .published import BOOTM
@@ -37,7 +37,7 @@ RELEASE_CASES = ("release-tftp", "release-slot-a")  # xzboot/release.py
 ORDER_CASES = ("auto-dhcp-missing", "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize",
                "auto-tftp-first", "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "primary-stop")
 CASES = DIAGNOSTIC_CASES + UTILITY_CASES + RECOVERY_CASES + RELEASE_CASES
-RAMOOPS_END = 0x4d100000  # xzii recovery pstore: 0x4d000000, 1 MiB
+RAMOOPS_END = 0x4d100000  # recovery's pstore: 0x4d000000, 1 MiB
 
 STOCK_PROMPT = b"U-Boot(NAND) > "
 SECONDARY_BIT = 1 << 30
@@ -236,7 +236,7 @@ def inspect_board(console, qmp, build=None):
     reloc = re.search(r"relocaddr\s*=\s*0x([0-9a-fA-F]+)", memory)
     require(fb and reloc and "800x480x16" in memory, "missing RGB565 reservation")
     require(0x20000000 <= int(reloc[1], 16) < int(fb[1], 16) and int(fb[1], 16) + 768000 <= 0x50000000, "display/U-Boot overlaps Linux")
-    # xzii's recovery ramoops region (reserved in the control tree) must lie below
+    # the archived deck project's recovery ramoops region (reserved in the control tree) must lie below
     # all of U-Boot, its stack included, with 1 MiB of stack margin.
     stack = re.search(r"sp start\s*=\s*0x([0-9a-fA-F]+)", memory)
     require(stack and int(stack[1], 16) - 0x100000 >= RAMOOPS_END, "U-Boot reaches the ramoops region")
@@ -601,13 +601,13 @@ def source_record(args, framework):
                 qemu_sha256=emulator["qemu_sha256"],
                 emulator=dict(checkout=str(emu()), commit=emulator["commit"], build_record_sha256=emulator["record_sha256"],
                               launcher_sha256={str(p.relative_to(emu())): sha256(p) for p in sorted((emu() / "src/xz_emu").glob("*.py"))}),
-                xzii_checkout=str(args.xzii), xzii_commit=xzii_commit(args.xzii),
-                framework_sha256={str(Path(m.__file__).relative_to(args.xzii)): sha256(m.__file__)
+                framework_checkout=str(args.framework_dir), framework_commit=framework_commit(args.framework_dir),
+                framework_sha256={str(Path(m.__file__).relative_to(args.framework_dir)): sha256(m.__file__)
                                   for key, m in framework.items() if key != "nandpack"},
                 sources_sha256={str(p.relative_to(ROOT)): sha256(p) for p in sorted((ROOT / "xzboot").glob("*.py")) +
                                 sorted((ROOT / "xzboot/codec").glob("*.c"))},
                 services_sha256={str(p.relative_to(services)): sha256(p) for p in
-                                 sorted((services / 'src/xzii_services').rglob('*.py')) +
+                                 sorted((services / 'src/zlktr_services').rglob('*.py')) +
                                  sorted((services / 'tests/emulator').glob('*.py'))})
 
 
@@ -636,7 +636,7 @@ def suite_finish(args, out, report):
             for name, digest in report["sources_sha256"].items():
                 require(sha256(ROOT / name) == digest, f"tooling changed during suite: {name}")
             for name, digest in report["framework_sha256"].items():
-                require(sha256(args.xzii / name) == digest, f"framework changed during suite: {name}")
+                require(sha256(args.framework_dir / name) == digest, f"framework changed during suite: {name}")
             for name, digest in report['services_sha256'].items():
                 require(sha256(services / name) == digest, f"services changed during suite: {name}")
             require(emulator_build()["record_sha256"] == report["emulator"]["build_record_sha256"] and
@@ -684,8 +684,8 @@ def run(args):
         require(not args.only or set(args.only) <= set(cases), "selected cases do not match the spec's init program")
         package = verify_package(args.package, args.build, inputs)
         check_ranges(load_regions(info, artifacts) + [("FIT", FIT, package[0].stat().st_size)])
-        args.xzii = xzii_snapshot(args.xzii)
-        framework = load_framework(args.xzii)
+        args.framework_dir = framework_snapshot(args.framework_dir)
+        framework = load_framework(args.framework_dir)
         shutil.copyfile(args.build / "manifest.json", out / "build-manifest.json")
         shutil.copyfile(args.package / "manifest.json", out / "package-manifest.json")
         shutil.copyfile(emu() / "build/qemu/build.json", out / "qemu-build.json")

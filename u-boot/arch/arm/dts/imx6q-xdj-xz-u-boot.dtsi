@@ -15,7 +15,7 @@
 		#size-cells = <1>;
 		ranges;
 
-		/* xzii recovery and recovery-stock ramoops (pstore). Kept out of
+		/* recovery and recovery-stock ramoops (pstore). Kept out of
 		 * U-Boot's allocations so a crash log survives a pass through B.
 		 */
 		ramoops@4d000000 {

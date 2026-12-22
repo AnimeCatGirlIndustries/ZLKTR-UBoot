@@ -77,7 +77,7 @@ def verify_package(directory, build, inputs):
     require(manifest['uboot']['build_manifest_sha256'] == sha256(build / 'manifest.json'), 'package build differs; repackage')
     for name, expected in manifest['uboot']['sources_sha256'].items():
         require(sha256(ROOT / name) == expected, f'packaging adapter changed: {name}')
-    packager = XS.parents[2] / 'src/xzii_services/image'
+    packager = XS.parents[2] / 'src/zlktr_services/image'
     require({p.name: sha256(p) for p in packager.glob('*.py')} == manifest['packager_sha256'], 'canonical packager changed; repackage')
     require(admitted['bootargs'] == inputs['bootargs'] and admitted['target'] == inputs['target'], 'package boot policy differs')
     require(manifest['image']['load'] == FIT and manifest['image']['configuration'] == FIT_CONFIG, 'unexpected FIT contract')

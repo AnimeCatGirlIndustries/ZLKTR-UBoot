@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Moved from xzii's images/nand/ (xzii wound down 2026-11-22); built by xzboot/codec.py.
+// Moved from the archived deck project's images/nand/ (that project wound down 2026-11-22); built by xzboot/codec.py.
 // Error-corrected pages into and out of a NAND image file, with the
 // machine's own BCH code (xz-emu's machine/bch.c, compiled by path) and the page layout every client uses on
 // the deck's chip: 10 metadata bytes, four blocks of 512 data bytes each with 13 parity
