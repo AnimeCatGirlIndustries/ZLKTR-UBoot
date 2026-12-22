@@ -66,10 +66,7 @@ def build(args):
     # current content (through a temporary index, so it is the same before and after that
     # content is committed). `xzboot publish` accepts only an id equal to HEAD:u-boot.
     tree = content_tree(env)
-    # The slot order is a build input (see the board Makefile); a non-default order names itself.
-    require(args.slot_order in ("ba", "ab"), "--slot-order is ba or ab")
-    env["XZ_SLOT_ORDER"] = args.slot_order
-    env["XZ_BUILD_ID"] = tree + ("" if args.slot_order == "ba" else "-" + args.slot_order)
+    env["XZ_BUILD_ID"] = tree
     command = [str(Path(make).resolve()), "-C", str(ROOT / "u-boot"), f"O={out}",
                f"CROSS_COMPILE={args.cross_compile}", f"HOSTCC={args.hostcc}",
                f"HOSTCFLAGS={hostflags}", f"HOSTLDFLAGS={hostldflags}"]
@@ -93,7 +90,7 @@ def build(args):
         "drivers/video/imx/mxc_ipuv3_fb.c", "drivers/video/imx/ipu_disp.c")]
     manifest = {
         "upstream": json.loads((ROOT / "reference/upstream.json").read_text()),
-        "command": command, "slot_order": args.slot_order, "source_date_epoch": env["SOURCE_DATE_EPOCH"], "build_id": env["XZ_BUILD_ID"],
+        "command": command, "source_date_epoch": env["SOURCE_DATE_EPOCH"], "build_id": env["XZ_BUILD_ID"],
         "tools": {"make": output([make, "--version"]).splitlines()[0],
                   "bash": output([bash, "--version"]).splitlines()[0],
                   "compiler": output([args.cross_compile + "gcc", "--version"]).splitlines()[0],

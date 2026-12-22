@@ -14,8 +14,8 @@ framework = "$ZLKTR_BUILD_DIR/framework/deck-181cd7b1b8d3"
 
 [loader]
 build = "build/xdj-xz"
-# The build the rollout case installs over it: tries kernel slot A before B.
-next = "build/xdj-xz-ab"
+# The build the rollout case installs over the chip's loader.
+next = "build/xdj-xz"
 
 # The rollout case also installs this system volume (a root store entry) into the UBI partition.
 [rollout]

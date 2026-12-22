@@ -70,8 +70,8 @@ def chip(framework, args, info, fit, nand, base=None):
 def release_boot(framework, args, info, package, out, case, base=None):
     """Power-on into modern A as primary, which boots a kernel+fdt FIT with no ramdisk that mounts
     the UBI system volume read-only. release-tftp: by its own DHCP/TFTP. release-slot-a: the FIT is
-    in kernel_a and the server has no file, so it comes from NAND in the build's slot order
-    (an A-first build reads A at once; a B-first one finds B empty first)."""
+    in kernel_a and the server has no file, so it comes from NAND in the plain start's slot
+    order, A first."""
     from .installation import slot_order
     directory = out / case
     directory.mkdir()
@@ -88,7 +88,7 @@ def release_boot(framework, args, info, package, out, case, base=None):
             source, tried = "tftp", []
         else:
             result["slot_a_plan"] = put_payload(framework["nandpack"], nand, *SLOTS["a"], package[0].read_bytes())
-            order = slot_order(info)
+            order = slot_order(info, 'plain')
             source, tried = "nand-a", order[:order.index("a") + 1]
             result["slot_order"] = order
         from .emulator import free_port
@@ -111,7 +111,7 @@ def release_boot(framework, args, info, package, out, case, base=None):
                     line = (f"Slot A: FIT of {size} bytes read from kernel_a" if slot == "a" else
                             f"Slot {slot.upper()}: no bootable FIT")
                     require(line in text, f"slot {slot.upper()} was not read as expected: {line}")
-                require(all(f"Slot {slot.upper()}:" not in text for slot in slot_order(info)[len(tried):]),
+                require(all(f"Slot {slot.upper()}:" not in text for slot in slot_order(info, 'plain')[len(tried):]),
                         "a slot after A was read")
             require(text.count("sha256+ OK") == 2, "bootm did not verify exactly the kernel and the tree")
             require("Loading Ramdisk" not in text and "Starting kernel" in text, "bootm loaded a ramdisk or did not start Linux")
@@ -183,10 +183,9 @@ def system_chip(framework, args, info, fit, out):
 
 
 def run(args):
-    """The release suite ("release", or "release-ab" for an A-first build); writes its validation.json entry on a full pass."""
+    """The release suite; writes its validation.json entry on a full pass."""
     from .rehearse import RELEASE_CASES, source_record, suite_finish, suite_setup
-    order = json.loads((args.build / "manifest.json").read_text()).get("slot_order", "ba")
-    out, report, ok = suite_setup(args, "release" if order == "ba" else f"release-{order}")
+    out, report, ok = suite_setup(args, "release")
     if not ok:
         return suite_finish(args, out, report)
     try:

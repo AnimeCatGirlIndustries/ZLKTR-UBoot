@@ -144,7 +144,7 @@ the stock 7 MiB read command. A slot reader must validate size,
 read only inside that slot, skip bad blocks within it and reject insufficient
 capacity. The ROM suite boots FITs from both slots, tests bad-block/ECC
 handling and rejection of corrupted FITs, and exercises an explicit RAM-only
-A-to-B script. The slot reader (`xzslot`) is the loader's, in its build's slot order; the
+A-to-B script. The slot reader (`xzslot`) is the loader's, in the order of its entry; the
 slot writer is zlktr-services', from recovery ([cutover](cutover.md)).
 
 The images in the slots today are small against the 10 MiB slots: the release FIT about 2.5 MB

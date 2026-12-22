@@ -9,7 +9,7 @@ tree has moved on, so the loader never runs a tree the kernel has corrected.
 
 ```sh
 uv run xzboot import-tree
-uv run xzboot build && uv run xzboot build --slot-order ab --build build/xdj-xz-ab
+uv run xzboot build
 uv run xzboot check
 ```
 

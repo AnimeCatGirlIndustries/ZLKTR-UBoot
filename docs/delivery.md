@@ -38,10 +38,10 @@ serves each name from its own selection, so a FIT never reaches A and the TFTP l
 the requesting loader. DHCP is given 10 s (it answers 1.1 to 1.4 s after the link on the unit), resending at most 4 s apart (U-Boot checks the window only when it resends); the TFTP server's address then gets five ARP tries a second apart, since one try missed transient gaps on the unit's wireless relay; the fetch asks for 1468-byte blocks and a window of 16 blocks per acknowledgement (the 3.9 MB recovery in 3.0 to 7.1 s on the unit, against 28 s one block at a time), and each block may stall 2 s, ten times. The loader verifies the FIT's
 kernel, DTB and initramfs, or kernel and DTB alone for a release that mounts its root
 from flash (proven by the release suite), and uses its complete packaged command line,
-adding `zlktr.source=tftp`. If DHCP, the transfer or the FIT fails, it reads kernel slot B,
-then kernel slot A (`xzslot b|a`, board boot.c); a build with `--slot-order ab` reads
-A first, for when a release kernel is in A and recovery in B. The build's
-`contract.json` records the order. Each read takes the FIT header and
+adding `zlktr.source=tftp`. If DHCP, the transfer or the FIT fails, it reads the kernel
+slots (`xzslot a|b`, board boot.c): A, then B on a plain start; B, then A when a restart
+named the second copy, which is how recovery in B is asked for. The build's
+`contract.json` records both orders. Each read takes the FIT header and
 exactly its `totalsize`, skipping bad blocks only inside that slot. The slot's FIT
 is booted with the same hash checks, adding `zlktr.source=nand-b` or `nand-a`. If
 all fail, a loader entered as secondary resets to primary A, but only when copy

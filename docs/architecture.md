@@ -44,8 +44,13 @@ The boot command is written out in full in `board/pioneerdj/xdj_xz/boot.c`. In o
 
 1. **Network.** DHCP, then TFTP of `xdj/boot.itb` (next section). If the FIT arrives and
    verifies, the loader boots it.
-2. **Kernel slot B, then kernel slot A.** The `xzslot` command reads a FIT from a slot
-   (see [Kernel slots](#kernel-slots)). The first one that reads and verifies is booted.
+2. **The kernel slots, in the order of the entry.** Slot A holds the kernel the unit
+   runs and slot B holds recovery. On a plain start (copy 1, or the ROM's own fallback
+   from a copy 1 it could not read) the order is A, then B. When a restart named the
+   second copy (the persistent secondary selection, with copy 1's header intact), that is
+   the request for recovery, and the order is B, then A. The `xzslot` command reads a FIT
+   from a slot (see [Kernel slots](#kernel-slots)). The first one that reads and verifies
+   is booted.
 3. **If every source fails**, the loader prints `XZ_SLOT_BOOT_FAILED`. Then:
    - if it was entered as the secondary copy, and copy 1's header reads back intact, it
      resets, so copy 1 runs;
@@ -53,13 +58,11 @@ The boot command is written out in full in `board/pioneerdj/xdj_xz/boot.c`. In o
      the same copy again: the ROM sets the secondary bit itself when it falls back from
      an unreadable copy 1.
 
-Linux learns which source booted it from `zlktr.source=tftp`, `nand-b` or `nand-a`, which
+Linux learns which source booted it from `zlktr.source=tftp`, `nand-a` or `nand-b`, which
 the loader appends to the kernel command line.
 
-A build option reverses the slot order: `xzboot build --slot-order ab` makes a loader
-that tries slot A before slot B, for when a release kernel is in A and recovery is in
-B. Its build id ends in `-ab`. The default order is B, then A. Neither order counts
-failed boots: a kernel that boots and then panics is booted again on each reset. A boot
+Both orders are in the one build, and its `contract.json` records them as `order` and
+`recovery_order`. Neither order counts failed boots: a kernel that boots and then panics is booted again on each reset. A boot
 count is not implemented.
 
 ## The network step

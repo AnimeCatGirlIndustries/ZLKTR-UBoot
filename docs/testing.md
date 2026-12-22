@@ -43,13 +43,14 @@ line, and reached its init. What the image then does is its own project's test:
 |---|---|---|
 | diagnostic | `diagnostic` (a console shell as init) | The loader's own mechanisms at its prompt: reading a FIT from each kernel slot, bad blocks, correctable and uncorrectable ECC, a corrupted FIT and corrupted components, slot fallback, the RAM-only environment, TFTP delivery, missing and corrupted files, the ROM's choices (`fcb-fallback`, `fcb-missing`, `fcb-redirect`, `loader-header-fallback`, `loader-headers-missing`, `loader-body-fault`), selecting copy 2 from the stock loader (`secondary-cycle`), and no Ethernet link (`hub-no-link`) |
 | utility | `utility` | `utility-tftp`: the loader fetches, verifies and starts the utility image and its kernel reaches init. The `ubi` range is laid out, from the run file's `release_chip`, as on the unit |
-| recovery | `recovery` | Unattended boot (`auto-*`: no DHCP, no file, a corrupted file, a kernel that hangs until the watchdog, each kernel slot, fallback between slots, TFTP first), the stop at the console (`primary-stop`), the interrupted-write states (`loader-states`, `loader-a-states`), the writers end to end (`loader-install`, `loader-a-install`, `kernel-install`, `kernel-install-a`, each with its restore, and one power cut resumed plus one refused write per kind in `loader-faults`, `loader-a-faults`, `kernel-faults`), and `rollout` |
+| recovery | `recovery` | Unattended boot (`auto-*`: no DHCP, no file, a corrupted file, a kernel that hangs until the watchdog, each kernel slot, fallback between slots, recovery in B chosen over a kernel in A when the second copy was named, TFTP first), the stop at the console (`primary-stop`), the interrupted-write states (`loader-states`, `loader-a-states`), the writers end to end (`loader-install`, `loader-a-install`, `kernel-install`, `kernel-install-a`, each with its restore, and one power cut resumed plus one refused write per kind in `loader-faults`, `loader-a-faults`, `kernel-faults`), and `rollout` |
 | release | `release` (no ramdisk) | `release-tftp`, `release-slot-a`: a kernel and device tree only, on a chip whose `ubi` holds the run file's system volume, put there by `xs flashroot update` from recovery as on the unit. The kernel mounts `ubi0:system` read-only and starts `/sbin/supervisor` with no NAND write up to init; then it stays up 3 minutes with no reset, writes only inside `ubi`, and answers an SSH login (the development plan, its host key on config) |
 
-A build made with `--slot-order ab` runs the same recovery and release images as suites
-`recovery-ab` (the cases the order changes) and `release-ab`. Slot cases take their
-expectations from the build's contract: which source boots, which slots are read first,
-and which are not read at all.
+Slot cases take their expectations from the build's contract, by the case's entry: a
+case that restarts into the second copy from the first expects the recovery order (B, then
+A), and a case that starts the first copy expects the plain order (A, then B). The
+contract says which source boots, which slots are read first, and which are not read at
+all.
 
 ## Interrupted loader writes
 

@@ -63,11 +63,14 @@ def compose(build, partitions):
     require(source.get("XZ_BOOT_FILE") == f'"{BOOT_FILE}"', "board source boot file differs")
 
     # The order the compiled boot command tries its sources.
-    steps = {s: binary.find(f"setenv xz_source nand-{s}; if xzslot {s} {FIT:x}; then bootm {FIT:x}#{FIT_CONFIG}".encode())
-             for s in SLOTS}
-    require(all(at > binary.find(script) for at in steps.values()), "compiled boot command lacks a slot step")
-    order = [{"source": "tftp", "file": BOOT_FILE}] + [
-        {"source": f"nand-{s}", "partition": SLOT_LABELS[s]} for s in sorted(steps, key=steps.get)]
+    # After the network the slots come in one of two compiled orders, chosen by how the copy was
+    # entered: A then B on a plain start, B then A when a restart named the second copy (recovery).
+    def slots(first, second):
+        text = "".join(f"setenv xz_source nand-{s}; if xzslot {s} {FIT:x}; then bootm {FIT:x}#{FIT_CONFIG}; fi; " for s in (first, second))
+        require(binary.count(text.encode() + b"\0") == 1, f"compiled loader lacks the slot order {first}, {second}")
+        return [{"source": "tftp", "file": BOOT_FILE}] + [{"source": f"nand-{s}", "partition": SLOT_LABELS[s]} for s in (first, second)]
+    require(b"run xz_slots; echo XZ_SLOT_BOOT_FAILED" in binary, "compiled boot command does not run the entry's slot order")
+    order, recovery_order = slots("a", "b"), slots("b", "a")
 
     for setting in (f"CONFIG_NET_RETRY_COUNT={NETWORK['arp_tries']}", f"CONFIG_ARP_TIMEOUT={NETWORK['arp_timeout_ms']}",
                     f"CONFIG_TFTP_BLOCKSIZE={NETWORK['tftp_block_size']}"):
@@ -101,7 +104,7 @@ def compose(build, partitions):
 
     return {
         "schema": SCHEMA,
-        "boot": dict(file=BOOT_FILE, fit_config=FIT_CONFIG, ramdisk=RAMDISK, order=order,
+        "boot": dict(file=BOOT_FILE, fit_config=FIT_CONFIG, ramdisk=RAMDISK, order=order, recovery_order=recovery_order,
                      source_word="zlktr.source", build_property="/chosen/zlktr,u-boot-build", network=NETWORK),
         "memory": dict(ram=dict(addr=RAM_START, size=RAM_END - RAM_START), bootm_size=BOOTM_SIZE,
                        **{name: dict(addr=addr, size=size) for name, (addr, size) in MEMORY.items()}),

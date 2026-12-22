@@ -27,15 +27,11 @@ UTILITY_CASES = ("utility-tftp",)
 INIT_STARTED = b" as init process"  # the kernel's "Run /init as init process"
 RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-server-missing", "auto-tftp-missing", "auto-fit-corrupt", "auto-linux-hang",
                   "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize", "auto-tftp-first",
-                  "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "primary-stop",
+                  "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "auto-slot-recovery", "primary-stop",
                   "loader-states", "loader-a-states", "rollout",
                   "loader-install", "loader-faults", "kernel-install", "kernel-install-a", "kernel-faults",
                   "loader-a-install", "loader-a-faults")
 RELEASE_CASES = ("release-tftp", "release-slot-a")  # xzboot/release.py
-# What a non-default slot order (xzboot build --slot-order ab) changes: the unattended slot cases
-# and the stop after every source fails.
-ORDER_CASES = ("auto-dhcp-missing", "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize",
-               "auto-tftp-first", "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "primary-stop")
 CASES = DIAGNOSTIC_CASES + UTILITY_CASES + RECOVERY_CASES + RELEASE_CASES
 RAMOOPS_END = 0x4d100000  # recovery's pstore: 0x4d000000, 1 MiB
 
@@ -677,10 +673,6 @@ def run(args):
         utility = inputs["profile"] == "utility"
         cases = RECOVERY_CASES if recovery else UTILITY_CASES if utility else DIAGNOSTIC_CASES
         report["suite"] = "recovery" if recovery else "utility" if utility else "diagnostic"
-        if info["manifest"]["slot_order"] != "ba":
-            # A build with another slot order is qualified on the cases that order changes.
-            require(recovery, "a non-default slot order is qualified by the recovery spec's order cases")
-            cases, report["suite"] = ORDER_CASES, f"recovery-{info['manifest']['slot_order']}"
         require(not args.only or set(args.only) <= set(cases), "selected cases do not match the spec's init program")
         package = verify_package(args.package, args.build, inputs)
         check_ranges(load_regions(info, artifacts) + [("FIT", FIT, package[0].stat().st_size)])

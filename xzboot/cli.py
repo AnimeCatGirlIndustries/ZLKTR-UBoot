@@ -20,8 +20,6 @@ def parser():
     b.add_argument("--cross-compile", default=os.environ.get("CROSS_COMPILE", "arm-none-eabi-"))
     b.add_argument("--hostcc", default=os.environ.get("HOSTCC", "clang"))
     b.add_argument("--jobs", type=int, default=min(os.cpu_count() or 2, 8))
-    b.add_argument("--slot-order", default="ba", choices=("ba", "ab"),
-                   help="kernel slots after the network: ba (B, then A; default) or ab (A first, for a release kernel in A)")
     pub = commands.add_parser("publish", help="copy a committed build to the loader store (write-once): manifest, contract, ROM image, mkimage, dtc")
     c = commands.add_parser("check", help="host tests, source provenance, build contract and documentation")
     slot = commands.add_parser("slot-package", help="declared-bytes package for a kernel slot: install a FIT or restore a capture")

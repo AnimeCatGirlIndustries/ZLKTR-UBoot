@@ -338,8 +338,9 @@ def hang_package(args, package, directory):
 
 # What each slot case stores in kernel_b and kernel_a ('fit', 'corrupt', 'oversize'),
 # and the source Linux must report (None: B must return to stock A).
-# Each slot's content; `tftp` serves the FIT too. Which source boots, and which slots are read
-# on the way, follow from the build's contract order (B then A, or A then B).
+# Each slot's content; `tftp` serves the FIT too. These cases restart into the second copy from
+# the first, so which source boots, and which slots are read on the way, follow from the
+# contract's recovery order (B, then A). auto-slot-recovery fills both: B boots, A is not read.
 SLOT_LAYOUTS = {
     'auto-slot-b': dict(b='fit'),
     'auto-slot-b-bad-block': dict(b='fit', bad=True),
@@ -349,14 +350,17 @@ SLOT_LAYOUTS = {
     'auto-slot-a': dict(a='fit'),
     'auto-slot-a-fallback': dict(b='corrupt', a='fit'),
     'auto-slot-b-fallback': dict(a='corrupt', b='fit'),
+    'auto-slot-recovery': dict(a='fit', b='fit'),
 }
 SLOT_CASES = tuple(SLOT_LAYOUTS)
 SLOT_BOOTS = tuple(c for c, layout in SLOT_LAYOUTS.items() if layout.get('tftp') or 'fit' in layout.values())
 
 
-def slot_order(info):
-    """Kernel slots in the order this build's boot command tries them (its contract)."""
-    return [step['source'].removeprefix('nand-') for step in info['contract']['boot']['order'] if step['source'].startswith('nand-')]
+def slot_order(info, entry):
+    """Kernel slots in the order the build's contract gives for an entry: 'plain' (the first copy,
+    or the ROM's fallback) or 'recovery' (a restart that named the second copy)."""
+    steps = info['contract']['boot'][{'plain': 'order', 'recovery': 'recovery_order'}[entry]]
+    return [step['source'].removeprefix('nand-') for step in steps if step['source'].startswith('nand-')]
 
 
 def expected_source(layout, order):
@@ -441,7 +445,7 @@ def network_failure(framework, args, info, package, out, case):
             text = console.data[start:].decode(errors='replace')
             size = package[0].stat().st_size
             if case in SLOT_BOOTS:
-                order = slot_order(info)
+                order = slot_order(info, 'recovery')
                 source = expected_source(layout, order)
                 result['slot_order'], result['source'] = order, source
                 require('Starting kernel' in text and text.count('sha256+ OK') == 3, 'B did not verify and start the FIT')
@@ -474,7 +478,7 @@ def network_failure(framework, args, info, package, out, case):
                             'B asked a server for its file with no boot server on the network')
                 require('XZ_SLOT_BOOT_FAILED' in text and 'XZ_PRIMARY_STOPPED' not in text,
                         'B did not try both slots, then restart the primary')
-                for slot in slot_order(info):
+                for slot in slot_order(info, 'recovery'):
                     expected = slot_outcome(layout, slot, size)
                     require(expected in text, f'slot {slot.upper()} outcome differs: expected "{expected}"')
             # Stock A's reset into B, then B's failure reset or WDOG1's, back into A.
@@ -747,9 +751,9 @@ def primary_stop(framework, args, info, package, out, case):
             require('failure stops at the console' in text, 'B did not see a primary entry')
             require('XZ_NETWORK_BOOT_FAILED' in text and 'Slot B: no bootable FIT' in text and 'Slot A: no bootable FIT' in text
                     and 'XZ_SLOT_BOOT_FAILED' in text, 'B did not try TFTP and both slots before stopping')
-            at = [text.index(f'Slot {slot.upper()}: no bootable FIT') for slot in slot_order(info)]
-            require(at == sorted(at), "the slots were not tried in the build's contract order")
-            result['slot_order'] = slot_order(info)
+            at = [text.index(f'Slot {slot.upper()}: no bootable FIT') for slot in slot_order(info, 'plain')]
+            require(at == sorted(at), "the slots were not tried in the contract's plain order")
+            result['slot_order'] = slot_order(info, 'plain')
             resets = qmp.cmd('qom-get', path='/machine', property='resets')
             reply = console.command('printenv xz_entry')
             require('xz_entry=primary' in reply, 'entry not recorded as primary')

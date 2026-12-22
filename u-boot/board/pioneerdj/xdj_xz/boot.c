@@ -33,16 +33,16 @@ bool xz_entered_secondary(void);
  * the network answers that class alone. */
 #define XZ_BOOT_CLASS "zlktr.loader"
 
-/* Kernel slots in the order the boot command tries them after the network. */
-#ifdef XZ_SLOT_ORDER_AB
-#define XZ_SLOT_FIRST  "a"
-#define XZ_SLOT_SECOND "b"
-#else
-#define XZ_SLOT_FIRST  "b"
-#define XZ_SLOT_SECOND "a"
-#endif
+/* Kernel slots after the network, by how this copy was entered. A holds the kernel
+ * the unit runs and B holds recovery. A restart that names the second copy (the
+ * persistent secondary selection, with the first copy's header intact) is the
+ * request for recovery: B, then A. Every other entry, the first copy or the ROM's
+ * own fallback from a first copy it could not read, is a plain start: A, then B.
+ */
 #define XZ_SLOT_STEP(s) "setenv xz_source nand-" s "; " \
 	"if xzslot " s " 18000000; then bootm 18000000#conf-xz; fi; "
+#define XZ_SLOTS_PLAIN    XZ_SLOT_STEP("a") XZ_SLOT_STEP("b")
+#define XZ_SLOTS_RECOVERY XZ_SLOT_STEP("b") XZ_SLOT_STEP("a")
 
 static int xz_identity_mac(const u8 *data, u8 *mac)
 {
@@ -145,7 +145,7 @@ void xz_boot_policy_init(void)
 			"elif dhcp && xzmark dhcp && tftpboot 18000000 " XZ_BOOT_FILE " && xzmark tftp; "
 			"then bootm 18000000#conf-xz; fi; "
 			"echo XZ_NETWORK_BOOT_FAILED; "
-			XZ_SLOT_STEP(XZ_SLOT_FIRST) XZ_SLOT_STEP(XZ_SLOT_SECOND)
+			"run xz_slots; "
 			"echo XZ_SLOT_BOOT_FAILED; setenv xz_source; "
 			"if test $xz_entry = secondary; then reset; fi; "
 			"echo XZ_PRIMARY_STOPPED");
@@ -157,8 +157,9 @@ void xz_boot_policy_init(void)
 		 */
 		restart = xz_entered_secondary() && xz_primary_startable(mtd, block);
 		env_set("xz_entry", restart ? "secondary" : "primary");
-		printf("Boot: factory identity verified; DHCP/TFTP, then kernel slots %s, %s; failure %s\n",
-		       XZ_SLOT_FIRST, XZ_SLOT_SECOND, restart ? "restarts primary" :
+		env_set("xz_slots", restart ? XZ_SLOTS_RECOVERY : XZ_SLOTS_PLAIN);
+		printf("Boot: factory identity verified; DHCP/TFTP, then kernel slots %s; failure %s\n",
+		       restart ? "b, a" : "a, b", restart ? "restarts primary" :
 		       xz_entered_secondary() ? "stops at the console (primary header unusable)" : "stops at the console");
 		free(block);
 		return;

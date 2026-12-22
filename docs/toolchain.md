@@ -30,7 +30,7 @@ never committed; without them a run is blocked.
 | Command | Flags and purpose |
 |---|---|
 | `xzboot bootstrap` | Build hash-pinned GNU make 4.4.1 under `.tmp/tools/` if needed |
-| `xzboot build` | `--build DIR` output; `--make PATH`; `--cross-compile PREFIX` (default arm-none-eabi-); `--hostcc CC` (default clang); `--jobs N`; `--slot-order ba/ab`: kernel slots after the network, B then A (default) or A then B (build id gains `-ab`). Writes `contract.json` beside `manifest.json` |
+| `xzboot build` | `--build DIR` output; `--make PATH`; `--cross-compile PREFIX` (default arm-none-eabi-); `--hostcc CC` (default clang); `--jobs N`. Writes `contract.json` beside `manifest.json` |
 | `xzboot publish` | `--build DIR`. Copies a verified build whose id is the committed `u-boot/` to the build store's `loader/<build_id>/`: manifest.json, contract.json, u-boot-dtb.imx, tools/mkimage, scripts/dtc/dtc, at the build directory's relative paths. Write-once and read-only; xs reads loaders from there |
 | `xzboot import-tree` | `--source DTS`, default xz-linux's complete XZ board DTS; refresh the imported tree and provenance, then rebuild |
 | `xzboot check` | `--build DIR`; host tests, vendor/upstream comparisons, full-tree import, image contracts and local documentation links |

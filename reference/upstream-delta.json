@@ -79,11 +79,11 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/Makefile",
-      "sha256": "e88b74994a788dff4e3955c35bf3efac2f025aa03d340f94f6ad5e34835f8f74"
+      "sha256": "c3cd5fd8a008d9bdb0799f48d050361a387b27d82c340a8fb156c39747b3bab7"
     },
     {
       "path": "board/pioneerdj/xdj_xz/boot.c",
-      "sha256": "51350444a05c79ad026383266f8c9954cefb8c885b510939763338c5e84a1258"
+      "sha256": "1e03a8c0f5c3db26bfd4fde3f8695b3254d000d1311a5de236c3d264a33008ee"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ddr-calibration.inc",

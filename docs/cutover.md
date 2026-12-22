@@ -13,7 +13,7 @@ packages, restore packages and logs are kept with the unit's records, outside th
 
 | Piece | What | Where it comes from |
 |---|---|---|
-| Loader | the A-first build (`xzboot build --slot-order ab`): TFTP, then kernel_a, then kernel_b | this repository, committed and published (`xzboot publish`) |
+| Loader | the published build: TFTP, then kernel_a, then kernel_b; kernel_b first when a restart named the second copy | this repository, committed and published (`xzboot publish`) |
 | Board tree | the kernel project's tree at its current head, in the loader and in every FIT | `xzboot import-tree`; the kernel key built from the same tree |
 | Recovery | the run file's `recovery-hardware` image, packaged for the loader above | kernel key + recovery root store keys in [runs/default.toml](../runs/default.toml) |
 | Release | `release-hardware`: kernel and tree, no ramdisk; mounts `ubi0:system` read-only, then config and data read-write | the same kernel key |
