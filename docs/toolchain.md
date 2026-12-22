@@ -85,7 +85,7 @@ UART capture continues while SSH/QMP checks run, preserving the complete console
 
 A build's id (`build_id`, and `/chosen/zlktr,u-boot-build`) is the first 8 hex digits of the git
 tree object `u-boot/`'s working content would commit as, so it does not change when that
-content is committed: the evidence names the committed bytes. `-ab` marks an A-first build.
+content is committed: the evidence names the committed bytes. An id ending in `-ab` in the loader store is an A-first build from before one build held both slot orders; none is made now.
 
 Each build writes `contract.json` (schema `xz-uboot.contract/1`), referenced from
 `manifest.json` by path and sha256, for xs to read instead of restating the loader's

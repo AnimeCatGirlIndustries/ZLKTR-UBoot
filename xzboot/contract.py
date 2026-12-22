@@ -92,7 +92,9 @@ def check_ranges(regions):
 
 def published_image(build):
     """What a chip fixture needs of a published build (the loader store keeps the ROM image, not the
-    build tree): the main IVT's load extent, read from the image itself."""
+    build tree): the main IVT's load extent, read from the image itself. The scan is the single
+    way: the ROM reads the extent from these bytes, and a store entry is write-once, so a record
+    beside it would only be a second copy that entries published before it lack."""
     data = (Path(build) / "u-boot-dtb.imx").read_bytes()
     for offset in range(44, len(data) - 44, 4):
         tag, jump, reserved, dcd, boot, own, csf, reserved2 = struct.unpack_from("<8I", data, offset)

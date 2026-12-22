@@ -3,7 +3,9 @@ import re
 import unittest
 from pathlib import Path
 
-from xzboot.contract import check_ranges, elf_entry, parse_imx
+import tempfile
+
+from xzboot.contract import check_ranges, elf_entry, parse_imx, published_image
 from xzboot.ddr import BOARD, VENDOR, rendered, vendor_writes
 
 
@@ -109,6 +111,27 @@ class ImageContract(unittest.TestCase):
         struct.pack_into("<I", self.plugin, 80, 0x484)
         with self.assertRaisesRegex(ValueError, "second-IVT offset"):
             self.parse()
+
+    def published(self, data):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "u-boot-dtb.imx").write_bytes(data)
+            return published_image(directory)
+
+    def test_published_image_reads_the_extent_the_build_records(self):
+        # The image alone gives what the build tree's own check gives. The fixture's extent is
+        # one page, so the file is padded to fill it as a real ROM image does.
+        built = self.parse()
+        found = self.published(bytes(self.data).ljust(2048 - 0x400, b"\0"))
+        self.assertEqual(found["second"], built["second"])
+        self.assertEqual(found["nand_pages"], built["nand_pages"])
+
+    def test_published_image_refuses_a_truncated_image(self):
+        with self.assertRaisesRegex(ValueError, "no main IVT"):
+            self.published(bytes(self.data[:150]))
+
+    def test_published_image_refuses_an_extent_shorter_than_the_file(self):
+        with self.assertRaisesRegex(ValueError, "ROM extent"):
+            self.published(bytes(self.data).ljust(4096, b"\0"))
 
     def test_rejects_truncation(self):
         self.data = self.data[:150]

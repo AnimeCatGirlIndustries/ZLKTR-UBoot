@@ -110,13 +110,12 @@ with the hashes of everything it ran. A passed case keeps its logs and records b
 its bulk (captures, package images, network captures); a failed case keeps everything.
 
 The entries in that file are the latest full campaign, each naming the loader, kernel,
-roots and emulator it ran on; the rollout runs from the unit's own snapshot. Per-case evidence, which lets an edit rerun only
+roots and emulator it ran on, and the run file it took them from (`run_file`: its name and hash); the rollout runs from the unit's own snapshot when a private run file names one. Per-case evidence, which lets an edit rerun only
 the cases it touches, is not built yet.
 
 A campaign is every suite on one loader, kernel and emulator: two streams side by side
-(the emulator has two places), the rollout, `recovery` and `recovery-ab` in one and
-`utility`, `diagnostic`, `release` and `release-ab` in the other, about an hour and a half
-in all, against a clone of ZLKTR-Services pinned at one commit (the run file names it), so a
+(the emulator has two places), `recovery` with its rollout in one and `utility`,
+`diagnostic` and `release` in the other, about an hour and a half in all, against a clone of ZLKTR-Services pinned at one commit (the run file names it), so a
 change landing there mid-campaign does not restart the tool under a suite.
 
 The host is kept quiet for it: a suite is started only with the load average below 8, and

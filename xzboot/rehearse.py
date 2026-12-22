@@ -649,6 +649,7 @@ def suite_finish(args, out, report):
         evidence = out / "result.json"
         summary = dict(status="passed", evidence=str(evidence.relative_to(ROOT) if evidence.is_relative_to(ROOT) else evidence),
                        evidence_sha256=sha256(out / "result.json"), build_manifest_sha256=report["build_manifest_sha256"],
+                       run_file=dict(name=Path(report["run"]["file"]).name, sha256=report["run"]["sha256"]),
                        cases=[dict(case=c["case"], status=c["status"]) for c in report["cases"]],
                        sources_sha256=report["sources_sha256"], normal_init_tested=report["normal_init_tested"], hardware_qualified=False,
                        automatic_loader_body_fallback=False)

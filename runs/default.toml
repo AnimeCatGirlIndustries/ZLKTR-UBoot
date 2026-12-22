@@ -17,8 +17,11 @@ build = "build/xdj-xz"
 
 # The rollout case also installs this system volume (a root store entry) into the UBI partition.
 [rollout]
-# The published loader the rollout case starts from: the one the unit holds. The case installs
-# the build above over it. A private run file's whole-chip snapshot replaces this start.
+# The published loader the rollout case starts from: the last loader written to a unit. The case
+# installs the build above over it. This line moves at each flash sitting (docs/cutover.md,
+# step 10). The entry is in the build store of the machine that published it and has no
+# published release asset: a checkout without it is blocked at the run file's check. A private
+# run file's whole-chip snapshot replaces this start.
 present = "$ZLKTR_BUILD_DIR/loader/97c90f7b-ab"
 system_volume = "0f3f9661aa4a0715a295641d11ae2ea9c53dbfbbb0aed9d0b949d8275ba35af1"
 

@@ -60,7 +60,7 @@ after 10 s.
 | 7 | The release FIT by TFTP once, before it goes into a slot: root mounted, supervisor up, held 3 minutes with no reset | `xs select <release>`; restart | config and data (the supervisor's mounts) | the release on the unit |
 | 8 | kernel_a: install and restore packages; plan, install | as 5 with `--slot a`, the release package | kernel_a | |
 | 9 | Nothing served; a restart, then the owner's power-on | `xs select --clear`; restart; power-on | config and data | the release from kernel_a, warm and cold |
-| 10 | Every capture, package, restore package, the flash-root save and the logs kept with the unit's records; a whole-NAND snapshot after | | none | the unit can be put back to any point |
+| 10 | Every capture, package, restore package, the flash-root save and the logs kept with the unit's records; a whole-NAND snapshot after; the run file's `[rollout] present` moved to the loader now on the unit, and [status](status.md) to what each region holds | | none | the unit can be put back to any point, and the next rehearsal starts from what the unit holds |
 
 A whole-NAND snapshot is taken after each stage (read only), so the unit can be recreated
 from any point.

@@ -62,7 +62,10 @@ Linux learns which source booted it from `zlktr.source=tftp`, `nand-a` or `nand-
 the loader appends to the kernel command line.
 
 Both orders are in the one build, and its `contract.json` records them as `order` and
-`recovery_order`. Neither order counts failed boots: a kernel that boots and then panics is booted again on each reset. A boot
+`recovery_order`. While copy 1's header is unusable the ROM enters copy 2 by its own
+fallback, which is a plain start: recovery cannot then be asked for by the restart
+selection. It is reached only when slot A fails or from the network, and when every
+source fails the loader stops at its console instead of restarting. Neither order counts failed boots: a kernel that boots and then panics is booted again on each reset. A boot
 count is not implemented.
 
 ## The network step

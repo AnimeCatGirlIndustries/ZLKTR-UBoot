@@ -72,6 +72,8 @@ class Run:
         for name, path in self.tools.items():
             if not path.is_dir():
                 raise Blocked(f"run file {self.path.name}: {name} not found at {path}")
+        if self.present_build is not None and not (self.present_build / "u-boot-dtb.imx").is_file():
+            raise Blocked(f"run file {self.path.name}: the rollout's present loader is not published at {self.present_build}")
         for name, path in self.captures.items():
             record = path / "capture.json" if path.is_dir() else path  # a snapshot directory is named by its record
             if not record.is_file():
