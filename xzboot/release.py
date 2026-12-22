@@ -45,15 +45,15 @@ def ubi_writes_only(build):
 IDENTITY = b"bootdelay=-1\0bootcmd=echo STOCK_PRIMARY\0baudrate=115200\0ethaddr=02:00:00:00:00:01\0\0"
 
 
-def chip(framework, args, info, fit, nand, base=None):
-    """A copy of a laid-out chip (`base`, else the run file's release_chip) with this build in both
+def chip(framework, args, info, fit, nand, base=None, build=None):
+    """A copy of a laid-out chip (`base`, else the run file's release_chip) with this build (or `build`, with its `info`) in both
     loader copies and an identity record in env (the loader sets its boot command only after
     reading a factory identity)."""
     scratch = RunDir()
     try:
         fixture = scratch.path / "boot.img"
         # 'tftp-cycle': both copies modern, FCBs for this build, kernel slots untouched.
-        made = make_fixture(framework, fixture, args.boot_raw, args.build, info, (fit, {}), "tftp-cycle")
+        made = make_fixture(framework, fixture, args.boot_raw, build or args.build, info, (fit, {}), "tftp-cycle")
         boot = fixture.read_bytes()[:BOOT_SIZE // PAGE * RAW_PAGE]
     finally:
         scratch.close(True)

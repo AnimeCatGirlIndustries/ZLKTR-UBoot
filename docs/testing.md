@@ -77,7 +77,9 @@ FIT's hashes, which `auto-slot-b-corrupt` and the diagnostic slot cases prove by
 one path in one machine, each writer allowed only the blocks its package declares:
 
 1. The present loader fetches recovery.
-2. The services writer puts the next loader (the run file's `next` build) into copy 2, then
+2. The services writer puts the next loader (the run file's build, the one under test) into
+   copy 2 over the present one (the run file's `[rollout] present`, the published build the
+   unit holds), then
    copy 1; a restart after each runs it, and it fetches recovery.
 3. A restart with nothing served: the next loader rejects kernel_a's uImage and verifies and
    starts what kernel_b holds (on the unit's snapshot, its old recovery; on stock slots,

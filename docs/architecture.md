@@ -100,7 +100,7 @@ in the emulator only.
 - **The kernel command line** comes from the image's device tree (`/chosen/bootargs`).
   The loader clears its own `bootargs` so nothing overrides it, and appends only
   `zlktr.source`.
-- **The loader's build id** is placed in `/chosen/zlktr,u-boot-build`.
+- **The loader's build id** is placed in `/chosen/zlktr,u-boot-build`, and said on the console as `Build: ID` before the identity is read.
 - **FITs are made by** ZLKTR-Services' `xs package --loader BUILD`, from a spec. It takes
   the addresses and the configuration name from the build's contract (below).
   [packaging.md](packaging.md) describes the format and the specs.

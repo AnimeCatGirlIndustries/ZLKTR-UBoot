@@ -2,11 +2,12 @@
 
 One machine, started at ROM reset, with the write guard allowing only what each package declares:
 
-  1. The present loader (the run file's build, kernel slot B before A) is in both copies; both
+  1. The present loader (the run file's `[rollout] present`, a published build: the one the
+     unit holds) is in both copies; both
      kernel slots hold the stock images; the UBI partition is laid out with a system volume.
      Power-on fetches recovery by TFTP.
-  2. From recovery, the services writer puts the next loader (the run file's `next` build:
-     slot A before B) into copy 2. A restart selects copy 2, which fetches recovery itself.
+  2. From recovery, the services writer puts the next loader (the run file's build, the one
+     under test) into copy 2. A restart selects copy 2, which fetches recovery itself.
   3. The writer puts the next loader into copy 1 (FCBs on copy 2 meanwhile). A restart enters
      it as primary; it fetches recovery: network boot through the new loader.
   4. The slot writer puts recovery into kernel_b. From that recovery, the services flash-root
@@ -28,7 +29,7 @@ With a private run file that names `unit_chip` (a whole-chip snapshot of the uni
 the unit's own flash, used whole: its installed loader copies, FCBs, environment, kernel slots and
 UBI range. On a laid-out snapshot the flash-root step is an update; on a stock one, an install
 and, on the way back, the whole-partition restore. Without it, the start is built from the run file's
-build and the stock slot captures.
+present build and the stock slot captures.
 """
 import json
 import os
@@ -39,7 +40,7 @@ import time
 import traceback
 from hashlib import sha256 as _sha256
 
-from .contract import PAGE, ROOT, require, sha256, verify_build
+from .contract import PAGE, ROOT, published_image, require, sha256, verify_build
 from .emulator import B_BOOT_FILE, RunDir, free_port, guest, tftp_put
 from .fit import XS, ensure
 from .installation import LOCKED, delivery, guard_rows, names_source, slot_delivery, to_recovery, wait_ssh
@@ -56,15 +57,14 @@ def rollout(framework, args, info, package, out, case="rollout"):
     nand = run.path / "nand.img"
     result = dict(case=case, status="failed", steps=[])
     try:
-        nxt = args.run.next_build
-        require(nxt is not None, "the run file names no [loader] next build to roll out")
+        nxt = args.build                                       # the build under test is the one rolled out
         order = [s["source"] for s in verify_build(ROOT, nxt)["contract"]["boot"]["order"]]
         require(order == ["tftp", "nand-a", "nand-b"], f"the next build's order is {order}, not TFTP, A, B")
         recovery = ensure(args.run.image("recovery"), nxt)   # packaged for the loader that will boot them
         release = ensure(args.run.image("release"), nxt)
-        result.update(present=info["manifest"]["build_id"], next=json.loads((nxt / "manifest.json").read_text())["build_id"],
+        result.update(next=info["manifest"]["build_id"],
                       recovery_fit_sha256=sha256(recovery[0]), release_fit_sha256=sha256(release[0]))
-        banner = "kernel slots a, b"
+        banner = f"Build: {info['manifest']['build_id']}\n"         # the next loader names itself on the console
 
         if "unit_chip" in args.run.captures:
             # The unit's own flash.
@@ -79,7 +79,11 @@ def rollout(framework, args, info, package, out, case="rollout"):
             # Used whole: a laid-out snapshot gets the flash-root update, a stock one its install.
             result["start"] = "the unit's whole-chip snapshot" + (", laid out" if args.run.laid_out else ", stock data in the UBI range")
         else:
-            chip(framework, args, info, recovery[0], nand)
+            present = args.run.present_build
+            require(present is not None, "the run file names neither a whole-chip snapshot nor a [rollout] present build")
+            result["present"] = json.loads((present / "manifest.json").read_text())["build_id"]
+            require(result["present"] != result["next"], "the present build is the one under test: nothing to roll out")
+            chip(framework, args, {"image": published_image(present)}, recovery[0], nand, build=present)
             with nand.open("r+b") as stream:                   # both slots as the unit shipped
                 for name in ("a", "b"):
                     start, size = SLOTS[name]
@@ -87,7 +91,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
                     require(len(data) == size // PAGE * RAW_PAGE, f"stock kernel_{name} is not a whole slot")
                     stream.seek(start // PAGE * RAW_PAGE)
                     stream.write(data)
-            result["start"] = "this build in both copies, stock kernel slots, UBI partition laid out"
+            result["start"] = "the present published build in both copies, stock kernel slots, UBI partition laid out"
         begin = run.path / "start.img"
         shutil.copyfile(nand, begin)
         restores = []                                          # (kind, package), in the order made

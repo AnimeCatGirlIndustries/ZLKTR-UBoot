@@ -14,11 +14,12 @@ framework = "$ZLKTR_BUILD_DIR/framework/deck-181cd7b1b8d3"
 
 [loader]
 build = "build/xdj-xz"
-# The build the rollout case installs over the chip's loader.
-next = "build/xdj-xz"
 
 # The rollout case also installs this system volume (a root store entry) into the UBI partition.
 [rollout]
+# The published loader the rollout case starts from: the one the unit holds. The case installs
+# the build above over it. A private run file's whole-chip snapshot replaces this start.
+present = "$ZLKTR_BUILD_DIR/loader/97c90f7b-ab"
 system_volume = "0f3f9661aa4a0715a295641d11ae2ea9c53dbfbbb0aed9d0b949d8275ba35af1"
 
 [stores]

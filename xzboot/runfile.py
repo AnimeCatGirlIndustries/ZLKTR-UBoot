@@ -49,7 +49,6 @@ class Run:
         require(not unknown, f"unknown run file sections: {sorted(unknown)}")
         self.tools = {name: resolve(data["tools"][name]) for name in TOOLS}
         self.build = resolve(data["loader"]["build"])
-        self.next_build = resolve(data["loader"]["next"]) if "next" in data["loader"] else None
         self.captures, self.record = {}, {}
         for name in CAPTURES + tuple(n for n in OPTIONAL if n in data["captures"]):
             entry = data["captures"][name]
@@ -62,6 +61,9 @@ class Run:
         self.stores = {name: resolve(data["stores"][name]) for name in ("kernel", "root")}
         self.images = data.get("images", {})
         # The system volume the rollout case installs (a root store entry of kind system-volume).
+        # The published build the rollout case starts from when it has no whole-chip snapshot.
+        present = data.get("rollout", {}).get("present")
+        self.present_build = resolve(present) if present else None
         volume = data.get("rollout", {}).get("system_volume")
         self.system_volume = self.stores["root"] / volume if volume else None
 
@@ -132,7 +134,7 @@ class Run:
         os.environ["ZLKTR_SERVICES_DIR"] = str(self.tools["services"])
 
     def report(self):
-        return dict(file=str(self.path), sha256=sha256(self.path), build=str(self.build), next_build=str(self.next_build),
+        return dict(file=str(self.path), sha256=sha256(self.path), build=str(self.build), present_build=str(self.present_build),
                     system_volume=str(self.system_volume),
                     tools={name: str(path) for name, path in self.tools.items()},
                     captures={name: dict(path=str(path), sha256=self.record[name]) for name, path in self.captures.items()},

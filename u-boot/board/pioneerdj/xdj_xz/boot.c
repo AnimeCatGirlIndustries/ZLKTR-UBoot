@@ -105,6 +105,8 @@ void xz_boot_policy_init(void)
 	bool restart;
 	int ret;
 
+	/* Which loader this is, on the console: the id Linux is given in /chosen. */
+	puts("Build: " XZ_BUILD_ID "\n");
 	if (!mtd || mtd->erasesize != XZ_ENV_BLOCK)
 		return;
 	block = malloc(XZ_ENV_BLOCK);

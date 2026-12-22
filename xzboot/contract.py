@@ -90,6 +90,21 @@ def check_ranges(regions):
         require(left[1] + left[2] <= right[1], f"{left[0]} overlaps {right[0]}")
 
 
+def published_image(build):
+    """What a chip fixture needs of a published build (the loader store keeps the ROM image, not the
+    build tree): the main IVT's load extent, read from the image itself."""
+    data = (Path(build) / "u-boot-dtb.imx").read_bytes()
+    for offset in range(44, len(data) - 44, 4):
+        tag, jump, reserved, dcd, boot, own, csf, reserved2 = struct.unpack_from("<8I", data, offset)
+        if tag != 0x402000D1 or reserved or dcd or csf or reserved2 or boot != own + 32:
+            continue
+        start, size, flag = struct.unpack_from("<3I", data, offset + 32)
+        if flag == 0 and own == start + ROM_OFFSET + offset:
+            require(ROM_OFFSET + len(data) <= size <= COPY_SPAN and size % PAGE == 0, "published image's ROM extent is not one firmware copy")
+            return {"second": dict(entry=jump, self=own, start=start, size=size, plugin=flag), "nand_pages": size // PAGE}
+    raise ValueError(f"no main IVT in the published image of {build}")
+
+
 def verify_build(root, build):
     root, build = Path(root), Path(build)
     manifest = json.loads((build / "manifest.json").read_text())
