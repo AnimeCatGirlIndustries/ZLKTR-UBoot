@@ -1,7 +1,7 @@
 # Boot packages
 
 The canonical Linux spec, identity and envelope implementation is
-[xzii-services packaging](../../xzii-services/docs/packaging.md). `xzboot package`
+[zlktr-services packaging](../../zlktr-services/docs/packaging.md). `xzboot package`
 invokes that service interface and adds admission against this exact U-Boot build
 and its memory reservations. This port uses FIT for NAND, TFTP and kexec; the
 packager makes nothing else, and specs carry no `format`. The new loader has no

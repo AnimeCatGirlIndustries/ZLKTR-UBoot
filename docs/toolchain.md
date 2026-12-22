@@ -15,7 +15,7 @@ timestamp and is recorded in the build.
 A fresh clone runs `uv run xzboot bootstrap` (GNU make 4+) before `build`; `xzboot check`
 fetches the pinned U-Boot archive into `.tmp/downloads/` the first time. The siblings are
 read as `../NAME`, as the ZLKTR workspace lays them out (each `uv sync`ed):
-- `../xzii-services`: `xs`, the FIT packager and the lease holder.
+- `../zlktr-services`: `xs`, the FIT packager and the lease holder.
 - `../xz-emu`: machine/bch.c for the NAND codec.
 - `../xz-linux`: the board tree `import-tree` and `check` read.
 
@@ -46,7 +46,7 @@ never committed; without them a run is blocked.
 `--build` defaults to `build/xdj-xz`. A changed board source requires a rebuild.
 A package is admitted only against its recorded U-Boot build and current spec.
 Exit status 0 means success, 1 failure, and 75 a blocked emulator/capture input.
-The canonical packager is sibling `xzii-services/.venv/bin/xs`; it owns spec/manifest validation, DTB bootargs and FIT construction.
+The canonical packager is sibling `zlktr-services/.venv/bin/xs`; it owns spec/manifest validation, DTB bootargs and FIT construction.
 No xzboot command publishes a package or contacts the physical controller.
 
 | Module | Responsibility |

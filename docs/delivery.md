@@ -2,7 +2,7 @@
 
 Linux packaging has one spec and manifest, described in [packaging](packaging.md).
 Loader-update packaging and controller delivery belong to
-[services](../../xzii-services/docs/packaging.md). The current qualification is
+[services](../../zlktr-services/docs/packaging.md). The current qualification is
 indexed by [validation.json](../reference/validation.json); the unit's state is in
 [status](status.md), and how it got there, step by step, in [cutover](cutover.md).
 
@@ -83,7 +83,7 @@ this selection from captured ROM reset.
 
 ## Local TFTP publication
 
-The local server and catalog are owned by `../xzii-services`. A published name
+The local server and catalog are owned by `../zlktr-services`. A published name
 identifies immutable bytes and its recorded check. `xs image add`, `xs image check`
 and `xs select` publish and select the package; the server advertises the
 selected boot file through its existing network interface; the loader's

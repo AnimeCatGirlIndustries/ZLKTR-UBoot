@@ -1,4 +1,4 @@
-"""Board memory/build admission around the canonical xzii-services Linux packager."""
+"""Board memory/build admission around the canonical zlktr-services Linux packager."""
 import json
 import os
 import subprocess
@@ -9,7 +9,7 @@ from .published import FIT_CONFIG
 
 # XZ_SERVICES names another services checkout (a read-only clone of a branch under
 # qualification); suites record its source hashes either way.
-XS = Path(os.environ.get('XZ_SERVICES') or ROOT.parent / 'xzii-services').resolve() / '.venv/bin/xs'
+XS = Path(os.environ.get('XZ_SERVICES') or ROOT.parent / 'zlktr-services').resolve() / '.venv/bin/xs'
 UNPACK_START, UNPACK_SIZE = 0x10008000, 0x1ff8000
 
 

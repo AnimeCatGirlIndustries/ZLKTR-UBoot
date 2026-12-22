@@ -132,7 +132,7 @@ binds the original boot/environment, qualified tools and exact expected result.
 An erase/program error stops at that block. Interrupted installation can resume
 only from that same package with protected bytes intact and at least two intact
 FCB copies. See the canonical
-[services contract](../../xzii-services/docs/packaging.md#loader-b-updates).
+[services contract](../../zlktr-services/docs/packaging.md#loader-b-updates).
 The factory environment's save operation is not a transactional selector.
 
 ### Kernel and root payload
@@ -145,7 +145,7 @@ read only inside that slot, skip bad blocks within it and reject insufficient
 capacity. The ROM suite boots FITs from both slots, tests bad-block/ECC
 handling and rejection of corrupted FITs, and exercises an explicit RAM-only
 A-to-B script. The slot reader (`xzslot`) is the loader's, in its build's slot order; the
-slot writer is xzii-services', from recovery ([cutover](cutover.md)).
+slot writer is zlktr-services', from recovery ([cutover](cutover.md)).
 
 The images in the slots today are small against the 10 MiB slots: the release FIT about 2.5 MB
 (20 blocks), the recovery FIT about 3.9 MB (30 blocks), leaving room for bad blocks inside each

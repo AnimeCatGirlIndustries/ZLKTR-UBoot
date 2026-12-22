@@ -153,7 +153,7 @@ def release_boot(framework, args, info, package, out, case, base=None):
 
 def system_chip(framework, args, info, fit, out):
     """The suite's chip: the run file's laid-out chip with the run file's system volume put into it
-    by xzii-services' `xs flashroot update`, run from recovery fetched through this build, as on
+    by zlktr-services' `xs flashroot update`, run from recovery fetched through this build, as on
     the unit. The release cases then boot the volume that goes on the unit, not the one the
     captured chip happened to hold."""
     from .emulator import free_port

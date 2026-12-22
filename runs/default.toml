@@ -9,7 +9,7 @@
 # A tagged build of the emulator, never changed once made: v20261210-1 (commit 5f32fc3fc69b), the
 # command zlktr-emu, the services checkout in ZLKTR_SERVICES_DIR.
 emulator = "$ZLKTR_BUILD_DIR/emulator/v20261210-1"
-services = "../xzii-services"
+services = "../zlktr-services"
 framework = "$ZLKTR_BUILD_DIR/framework/xzii-181cd7b1b8d3"
 
 [loader]

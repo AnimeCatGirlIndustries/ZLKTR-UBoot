@@ -34,7 +34,7 @@ panel timing or the unit's network ([testing](testing.md#evidence-and-its-limits
 
 | Item | What | Weight |
 |---|---|---|
-| Block-list package schema | the nand-blocks package format for the writers (a document and samples), which xzii-services then reads and writes | before the next format change to the writers |
+| Block-list package schema | the nand-blocks package format for the writers (a document and samples), which zlktr-services then reads and writes | before the next format change to the writers |
 | Per-case evidence and CI | a suite's result per case with its inputs' hashes, so an edit reruns only what it touches; a CI that runs the host checks | development speed |
 | Kernel-slot state check | the host model of interrupted writes covers loader copies; kernel slots rely on the FIT's hashes and fallback (proven by boot) | robustness |
 | Boot count | a release that boots but fails reaches recovery only by the network (or a corrupt kernel_a): a count with fallback to kernel_b | deferred |

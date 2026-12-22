@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # The build store the projects publish to (loader/, kernel/, root/, emulator/): ZLKTR_BUILD_DIR,
-# else build/ beside this checkout, as xzii-services reads it.
+# else build/ beside this checkout, as zlktr-services reads it.
 BUILD_STORE = Path(os.environ.get("ZLKTR_BUILD_DIR") or ROOT.parent / "build")
 RAM_START = 0x10000000
 RAM_END = 0x50000000

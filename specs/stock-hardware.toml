@@ -2,7 +2,7 @@ schema = 2
 profile = "stock"
 target = "hardware"
 kernel_release = "3.0.101-2790-gc248ed7-xz-observe"
-provenance = "The stock-image session's capture image: the factory 3.0.101 kernel behind the tag shim (zImage-shim), the carrier tree and the capture root, from xzii-services stock.build at xzii-services 1d249e1 (the capture root plus its DHCP rescue). One form, the hardware one, booted as is in the emulator by `xzboot boot-fit` and on the unit by TFTP. Inputs copied to build/inputs/stock-12b1340faac9."
+provenance = "The stock-image session's capture image: the factory 3.0.101 kernel behind the tag shim (zImage-shim), the carrier tree and the capture root, from zlktr-services stock.build at zlktr-services 1d249e1 (the capture root plus its DHCP rescue). One form, the hardware one, booted as is in the emulator by `xzboot boot-fit` and on the unit by TFTP. Inputs copied to build/inputs/stock-12b1340faac9."
 
 [inputs.kernel]
 path = "../build/inputs/stock-12b1340faac9/zImage-shim"

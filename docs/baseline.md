@@ -90,7 +90,7 @@ the main LCD.
 
 The inspected xzii checkout was `9fcb75108c32cf6eeb5d0d5c5656ef62481ac3e1`,
 with Linux gitlink `7595a62d45ee1a2297eafa5f2ef5d0a45142d84d`.
-The inspected xzii-services checkout was `e6e3b8f6eee4b64b9d30c6dce285975b5d86cd5c`.
+The inspected zlktr-services checkout was `e6e3b8f6eee4b64b9d30c6dce285975b5d86cd5c`.
 These are inspection snapshots, not new dependency pins.
 
 Stock U-Boot's delivery format is a legacy multi-image: zImage with an
@@ -99,7 +99,7 @@ that explicit option for our recovery kernel when stock TFTP entry is needed.
 
 Modern U-Boot accepts FIT only and passes an explicit DTB. Kernel, DTB, root and
 command line come from one identified spec. Packaging and delivery belong to
-xzii-services; [packaging](packaging.md) describes this port's admission and
+zlktr-services; [packaging](packaging.md) describes this port's admission and
 [delivery](delivery.md) maps the handoffs.
 
 The services runbook reports a **304-second emulator** DHCP failure path when
