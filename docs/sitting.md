@@ -23,50 +23,28 @@ answer to its class, so the router names nothing; a plain start reads kernel_a, 
 kernel_b; a restart that names the second copy reads kernel_b first; it says its build on
 the console. What the new kernel changes: kexec in every variant, the release included.
 
-## Open before anything else
+## How the unit reaches the writers
 
-How the unit reaches recovery for the first write. The installed loader (97c90f7b-ab) takes
-its boot server from the lease. The router no longer names one, and the boot server on the
-development host answers only the new loader's class. With nothing else done the installed
-loader boots the release from kernel_a at every start, and the writers run only from
-recovery. The owner chooses one:
+The installed loader (97c90f7b-ab) takes its boot server from the lease. The router names
+none and is not to: nothing about the unit or the development host is set in the router, for
+this sitting or any other. The boot server on the development host answers only the new
+loader's class. So the installed loader boots the release from kernel_a at every start and
+cannot fetch recovery.
 
-| Way | What it takes | State |
-|---|---|---|
-| A boot entry on the router for the sitting only, removed once both copies hold the new loader | no new code; the rehearsed path | recommended; needs the owner's word: it is the entry he had removed |
-| The loader written from the running release over SSH | the write tools delivered to the release, the writer taught to run there, a new rehearsal | not built, not rehearsed |
-| A serial console at the unit: the installed loader stopped at its prompt and given the server by hand | a serial adapter and the owner at the unit | not rehearsed with this loader |
+The loader copies are therefore written from the running release, over SSH, with recovery's
+own write tools delivered to it. The boot partition is not in use while the release runs: its
+root is the UBI system volume, read-only. This way is not built yet and has not been
+rehearsed; both come before the sitting (below). From step 4 the new loader finds the boot
+server by itself and every later write is made from recovery as rehearsed.
 
-The router way, exactly. One boot entry in the router's DHCP configuration and nothing else:
-no address reservation, no host entry, no name for the unit. The entry names the development
-host as the boot server by the address that host holds at that moment, read at the sitting.
-The installed loader reads only the server from it; it asks for its own file name.
-
-```sh
-# set, on the router, at step 1
-uci add dhcp boot
-uci set dhcp.@boot[-1].filename='xdj/boot.itb'
-uci set dhcp.@boot[-1].serveraddress='<the development host's address, read then>'
-uci commit dhcp && /etc/init.d/dnsmasq restart
-# removed, at step 6
-uci delete dhcp.@boot[-1]
-uci commit dhcp && /etc/init.d/dnsmasq restart
-```
-
-It is in place from step 1 to step 6 and is checked gone there: the generated configuration
-holds no boot line, and step 6 is repeated without it. It is an address in the router for
-those steps. It is recommended all the same, because it is the only way whose every step,
-and whose way back, has run end to end in the rehearsal, and because it is needed once: from
-step 4 the new loader finds the boot server by itself.
-
-Whether the installed loader would take its server from a second, proxy answer beside its
-lease is unknown. Its build has no setting for it, and it is not tried on the unit.
+Whether the installed loader would take its server from a proxy answer beside its lease is
+unknown. Its build has no setting for it, and it is not tried on the unit.
 
 ## Before the sitting
 
 | # | What | State |
 |---|---|---|
-| 1 | The owner's choice above | open |
+| 1 | The loader writer run from the release over SSH: the write tools delivered, the writer's checks kept (blocks declared, read back through ECC, the other copy readable before copy 1 is touched, the environment and slots unchanged), and an emulator case that installs both copies from a running release and restores them | not built |
 | 2 | The system volume built from the deck project's main, in the root store, and named in the run file's `[rollout] system_volume` | not built |
 | 3 | The full campaign from the committed run file on the final bytes: `diagnostic`, `utility`, `recovery` with the rollout, `release`, every case, the host quiet (load below 8) | not run on kernel 5673a1b1 in full: `release` passed in full, `recovery` passed for selected cases, the others stand from kernel bb0d9356 ([validation.json](../reference/validation.json)) |
 | 4 | The boot server on the development host running with its store set, and the recovery image selected | the owner starts it |
@@ -79,12 +57,12 @@ Each row is one step. "Word" marks a write or a restart that waits for the owner
 
 | # | Step | Word | Check before going on |
 |---|---|---|---|
-| 1 | The delivered program the unit runs now is ended (it is a deck program put there by `xs deck`, not the system volume's own). Then recovery reaches the unit by the way chosen above | restart | recovery answers; its write tools are the qualified ones |
-| 2 | Snapshot and loader capture, kept with the unit's records | | repeated reads equal; compared with the rehearsal's start |
-| 3 | Loader copy 2: install package and its restore package made; plan; install | write | the plan names only copy 2's blocks; the copy reads back through ECC as the package says |
-| 4 | Restart naming the second copy | restart | the console says `Build: fa124c35`; the new loader fetches recovery from the boot server's answer, with no router entry in play |
-| 5 | Loader copy 1 the same way | write | as step 3, for copy 1 and the FCBs |
-| 6 | A plain restart | restart | entered as the first copy; `Build: fa124c35`; recovery fetched. If the router held a boot entry for the sitting, it is removed here and this step is repeated without it |
+| 1 | The delivered program the unit runs now is ended (it is a deck program put there by `xs deck`, not the system volume's own). The release keeps running; the write tools are delivered to it | | the release answers over SSH; the delivered tools are the qualified ones by hash |
+| 2 | Snapshot and loader capture, taken from the release, kept with the unit's records | | repeated reads equal; compared with the rehearsal's start |
+| 3 | Loader copy 2, from the release: install package and its restore package made; plan; install | write | the plan names only copy 2's blocks; the copy reads back through ECC as the package says |
+| 4 | Restart naming the second copy | restart | the console says `Build: fa124c35`; the new loader fetches recovery from the boot server's answer |
+| 5 | Loader copy 1, from recovery as rehearsed | write | as step 3, for copy 1 and the FCBs |
+| 6 | A plain restart | restart | entered as the first copy; `Build: fa124c35`; recovery fetched. |
 | 7 | kernel_b: the recovery image | write | the slot reads back as the package says |
 | 8 | Nothing served; a restart naming the second copy | restart | recovery starts from kernel_b: `zlktr.source=nand-b` |
 | 9 | The system volume: plan must say update; update | write | config and data kept; the save kept with the unit's records |
