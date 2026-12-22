@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the XDJ-XZ development profile and record the exact inputs and outputs."""
+"""Build the XDJ-XZ loader and record the exact inputs and outputs."""
 import json
 import os
 import shutil

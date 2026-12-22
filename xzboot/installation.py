@@ -207,7 +207,7 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                 result['restart_secondary'] = delivery(port, 'restart', update, directory / 'restart-secondary.json')
                 console.until(b'Not backgrounding', args.seconds, start)
                 boot = console.data[start:].decode(errors='replace')
-                require('U-Boot 2026.10-xdj-xz-dev' in boot and 'DHCP client bound' in boot and boot.count('sha256+ OK') == 3, 'unattended B/DHCP/FIT path failed')
+                require('U-Boot 2026.10-xdj-xz' in boot and 'DHCP client bound' in boot and boot.count('sha256+ OK') == 3, 'unattended B/DHCP/FIT path failed')
                 require(f"Filename '{B_BOOT_FILE}'" in boot, 'B did not request its own boot file')
                 machine = wait_ssh(framework, void.parent, port, args.seconds)
                 rc, line = machine.ssh('cat /proc/cmdline')
@@ -216,7 +216,7 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                 result['restart_primary'] = delivery(port, 'restart', update, directory / 'restart-primary.json', mode='normal')
                 console.until(b'Not backgrounding', args.seconds, start)
                 boot = console.data[start:].decode(errors='replace')
-                require(boot.count('U-Boot 2026.10-xdj-xz-dev') == 1 and 'failure stops at the console' in boot and boot.count('sha256+ OK') == 3,
+                require(boot.count('U-Boot 2026.10-xdj-xz') == 1 and 'failure stops at the console' in boot and boot.count('sha256+ OK') == 3,
                         'the primary restart did not enter modern A and boot the TFTP FIT')
                 qmp.cmd('stop')
                 require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'boot path attempted NAND write')
@@ -464,12 +464,12 @@ def network_failure(framework, args, info, package, out, case):
                         'B did not start WDOG1 and enter Linux')
                 require(f'rdinit={HANG_INIT}' in text and 'XZ_NETWORK_BOOT_FAILED' not in text,
                         'the hung kernel did not run the fault init')
-                require(text.count('U-Boot 2026.10-xdj-xz-dev') == 1 and text.rfind('U-Boot 2009.08') > text.find(f'rdinit={HANG_INIT}'),
+                require(text.count('U-Boot 2026.10-xdj-xz') == 1 and text.rfind('U-Boot 2009.08') > text.find(f'rdinit={HANG_INIT}'),
                         'hung Linux did not return through WDOG1 to stock A')
                 result['seconds_to_stock_prompt'] = round(time.monotonic() - reset_at, 1)
                 require(result['seconds_to_stock_prompt'] >= 55, 'stock A returned before the watchdog period')
             else:
-                require('U-Boot 2026.10-xdj-xz-dev' in text and 'XZ_NETWORK_BOOT_FAILED' in text,
+                require('U-Boot 2026.10-xdj-xz' in text and 'XZ_NETWORK_BOOT_FAILED' in text,
                         'unattended network failure did not return through stock A')
                 require('Starting kernel' not in text, 'failed network payload entered Linux')
                 if case == 'auto-server-missing':
@@ -747,7 +747,7 @@ def primary_stop(framework, args, info, package, out, case):
             console.until(b'XZ_PRIMARY_STOPPED', args.seconds)
             console.until(PROMPT, 15)
             text = console.data.decode(errors='replace')
-            require('U-Boot 2009.08' not in text and text.count('U-Boot 2026.10-xdj-xz-dev') == 1, 'a loader other than one modern primary ran')
+            require('U-Boot 2009.08' not in text and text.count('U-Boot 2026.10-xdj-xz') == 1, 'a loader other than one modern primary ran')
             require('failure stops at the console' in text, 'B did not see a primary entry')
             require('XZ_NETWORK_BOOT_FAILED' in text and 'Slot B: no bootable FIT' in text and 'Slot A: no bootable FIT' in text
                     and 'XZ_SLOT_BOOT_FAILED' in text, 'B did not try TFTP and both slots before stopping')
@@ -759,7 +759,7 @@ def primary_stop(framework, args, info, package, out, case):
             require('xz_entry=primary' in reply, 'entry not recorded as primary')
             time.sleep(5)
             require(qmp.cmd('qom-get', path='/machine', property='resets') == resets and
-                    console.data.decode(errors='replace').count('U-Boot 2026.10-xdj-xz-dev') == 1, 'the stopped primary restarted')
+                    console.data.decode(errors='replace').count('U-Boot 2026.10-xdj-xz') == 1, 'the stopped primary restarted')
             result['cold'] = readback(qmp, nand, baseline)
         result['status'] = 'passed'
     except Exception as exc:
@@ -876,7 +876,7 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
             else:
                 console.until(b'Not backgrounding', args.seconds + 30)
                 text = console.data.decode(errors='replace')
-                require('U-Boot 2009.08' not in text and text.count('U-Boot 2026.10-xdj-xz-dev') == 1, 'modern A did not start as primary')
+                require('U-Boot 2009.08' not in text and text.count('U-Boot 2026.10-xdj-xz') == 1, 'modern A did not start as primary')
                 require('failure stops at the console' in text and names_source(text, 'tftp') and text.count('sha256+ OK') == 3,
                         'modern A did not boot the TFTP FIT as primary')
                 wait_ssh(framework, void.parent, port, args.seconds)

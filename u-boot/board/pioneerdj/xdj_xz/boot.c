@@ -24,9 +24,8 @@ bool xz_entered_secondary(void);
 #define XZ_ENV_START 0x400000
 #define XZ_ENV_SIZE  0x100000
 #define XZ_ENV_BLOCK 0x20000
-/* B's own FIT name. The router's DHCP answer names stock loader A's legacy
- * file (xdj/boot.img); an explicit name makes U-Boot ignore the answer's file
- * while still taking the address and TFTP server from it.
+/* The loader's own FIT name. An explicit name makes U-Boot ignore any file a
+ * DHCP answer names, while still taking the address from the lease.
  */
 #define XZ_BOOT_FILE "xdj/boot.itb"
 /* The vendor class (DHCP option 60) this loader names itself by: a boot server of ours on
@@ -168,9 +167,9 @@ void xz_boot_policy_init(void)
 	puts("Boot: no valid factory identity; manual console\n");
 }
 
-/* Kernel slots (factory kernel_a and kernel_b, 10 MiB each). B owns them: it
- * never runs stock A's NAND commands. The reader stays inside one slot: bad
- * blocks are skipped within it and never borrowed from a neighbour. The first
+/* Kernel slots (the factory partitions kernel_a and kernel_b, 10 MiB each).
+ * The reader stays inside one slot: bad blocks are skipped within it and
+ * never borrowed from a neighbour. The first
  * good page must hold a FIT (FDT) header whose totalsize fits the slot's good
  * capacity; exactly that many bytes are read. bootm's hash checks are the
  * integrity test; uncorrectable ECC fails the read.

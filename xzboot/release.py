@@ -29,7 +29,7 @@ INIT = b"Run /sbin/supervisor as init process"
 # CONFIG_WATCHDOG_OPEN_TIMEOUT) and the loader's WDOG1 period (60 s) after it, twice over. A
 # release whose init does not take the watchdog over resets inside it.
 RELEASE_HOLD = 180
-LOADER_BANNER = "U-Boot 2026.10-xdj-xz-dev"
+LOADER_BANNER = "U-Boot 2026.10-xdj-xz"
 
 
 def ubi_writes_only(build):

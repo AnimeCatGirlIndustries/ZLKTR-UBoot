@@ -113,11 +113,11 @@ def verify_build(root, build):
                     "CONFIG_SYSRESET=y", "CONFIG_SYSRESET_WATCHDOG=y", "CONFIG_IMX_WATCHDOG=y",
                     "CONFIG_BOARD_LATE_INIT=y", "CONFIG_SYS_CONSOLE_IS_IN_ENV=y",
                     "CONFIG_VIDEO=y", "CONFIG_VIDEO_IPUV3=y", "CONFIG_PWM_IMX=y"):
-        require(setting in config, f"required development setting missing: {setting}")
+        require(setting in config, f"required setting missing: {setting}")
     for option in ("ENV_IS_IN_NAND", "SYS_NAND_USE_FLASH_BBT", "NAND_MXS_USE_MINIMUM_ECC",
                    "CMD_SAVEENV", "BOOTCOUNT_LIMIT", "LEGACY_IMAGE_FORMAT", "WATCHDOG_AUTOSTART",
                    "CMD_ELF", "BOOTM_ELF", "BOOTM_PLAN9", "BOOTM_RTEMS", "BOOTM_VXWORKS"):
-        require(f"CONFIG_{option}=y" not in config, f"unexpected development setting: {option}")
+        require(f"CONFIG_{option}=y" not in config, f"unexpected setting: {option}")
     from .published import read
     return {"entry": entry, "binary_bytes": len(binary), "plugin_bytes": len(plugin),
             "image": image, "manifest": manifest, "contract": read(build)}

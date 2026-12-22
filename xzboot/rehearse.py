@@ -179,7 +179,7 @@ def pad_readback(qmp, build):
 
 def inspect_board(console, qmp, build=None):
     boot = console.data.decode(errors="replace")
-    require("U-Boot 2026.10-xdj-xz-dev" in boot and "Board: Pioneer DJ XDJ-XZ" in boot, "modern board banner missing")
+    require("U-Boot 2026.10-xdj-xz" in boot and "Board: Pioneer DJ XDJ-XZ" in boot, "modern board banner missing")
     require("PERSISTENT_ENV_USED" not in boot, "saved environment was executed")
     # The machine decides the display path: with xz-emu's IPU model B must light the
     # panel and scan out; without it, B's read-back gate must refuse and stay dark.

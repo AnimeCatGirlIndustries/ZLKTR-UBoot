@@ -151,6 +151,6 @@ int board_init(void)
 
 int checkboard(void)
 {
-	puts("Board: Pioneer DJ XDJ-XZ (development)\n");
+	puts("Board: Pioneer DJ XDJ-XZ\n");
 	return 0;
 }

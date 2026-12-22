@@ -137,7 +137,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 delivery(port, "install", loader, directory / f"install-copy{copy}.json", timeout=600)
                 require(refused() == 0, f"the copy {copy} write touched a block its package did not declare")
                 text = restart(loader, mode, f"copy{copy}")
-                require(banner in text and text.count("U-Boot 2026.10-xdj-xz-dev") == 1, f"the restart did not run the next loader from copy {copy}")
+                require(banner in text and text.count("U-Boot 2026.10-xdj-xz") == 1, f"the restart did not run the next loader from copy {copy}")
                 require("zlktr.source=tftp" in text and text.count("sha256+ OK") == 3, f"copy {copy} did not fetch and verify recovery")
                 if copy == 1:
                     require("failure stops at the console" in text, "copy 1 was not entered as primary")

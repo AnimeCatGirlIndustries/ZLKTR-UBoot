@@ -239,7 +239,7 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
             result['kernel_command_line'] = next((l.split('Kernel command line: ', 1)[1] for l in lines if 'Kernel command line:' in l), None)
             result['kernel_first_lines'] = lines[start:start + 30]
             result['supervisor_lines'] = [l for l in lines if l.startswith(('info: supervisor', 'warning: supervisor', 'info: deck', 'info: disk'))][:40]
-            result['uboot_banners'] = text.count('U-Boot 2026.10-xdj-xz-dev')
+            result['uboot_banners'] = text.count('U-Boot 2026.10-xdj-xz')
         stamps = []
         times = out / 'boot-1/console.times'
         if times.exists():
