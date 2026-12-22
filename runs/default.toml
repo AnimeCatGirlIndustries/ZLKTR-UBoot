@@ -6,9 +6,9 @@
 # inputs: another loader build, a pinned services clone, another kernel's specs.
 
 [tools]
-# A tagged build of the emulator, never changed once made: v20261210-1 (commit 5f32fc3fc69b), the
+# A tagged build of the emulator, never changed once made: v20261222-1 (commit 9dff542862fd), the
 # command zlktr-emu, the services checkout in ZLKTR_SERVICES_DIR.
-emulator = "$ZLKTR_BUILD_DIR/emulator/v20261210-1"
+emulator = "$ZLKTR_BUILD_DIR/emulator/v20261222-1"
 services = "../zlktr-services"
 framework = "$ZLKTR_BUILD_DIR/framework/deck-181cd7b1b8d3"
 
@@ -36,7 +36,7 @@ root = "$ZLKTR_BUILD_DIR/root"
 [images.diagnostic]
 profile = "diagnostic"
 target = "emulator"
-kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
+kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu-diagnostic.dtb"
 root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
@@ -45,7 +45,7 @@ root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
 [images.recovery]
 profile = "recovery"
 target = "emulator"
-kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
+kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu.dtb"
 root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
@@ -54,7 +54,7 @@ root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
 [images.recovery-hang]
 profile = "diagnostic"
 target = "emulator"
-kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
+kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu-recovery-diagnostic.dtb"
 root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
@@ -62,7 +62,7 @@ root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
 [images.utility]
 profile = "utility"
 target = "emulator"
-kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
+kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu.dtb"
 root = "acead3563dbe40a0e17b3e16fa1d3ac60502bffb43b22133e83207ddd64a6fa0"
@@ -71,7 +71,7 @@ root = "acead3563dbe40a0e17b3e16fa1d3ac60502bffb43b22133e83207ddd64a6fa0"
 [images.release]
 profile = "release"
 target = "emulator"
-kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
+kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
@@ -79,7 +79,7 @@ tree = "imx6q-xdj-xz-emu.dtb"
 [images.recovery-hardware]
 profile = "recovery"
 target = "hardware"
-kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
+kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "recovery"
 tree = "imx6q-xdj-xz.dtb"
 root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
@@ -87,7 +87,7 @@ root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
 [images.utility-hardware]
 profile = "utility"
 target = "hardware"
-kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
+kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "utility"
 tree = "imx6q-xdj-xz.dtb"
 root = "acead3563dbe40a0e17b3e16fa1d3ac60502bffb43b22133e83207ddd64a6fa0"
@@ -130,6 +130,6 @@ sha256 = "ce5f138d67f1086a0974704bf80a90ba323f9e245b0ad0f7198a383d751cb8f7"
 [images.release-hardware]
 profile = "release"
 target = "hardware"
-kernel = "bb0d9356c169c5fe7f5ca9745e0e139eb787637b6d42f544d37fd665fa85ae37"
+kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "release"
 tree = "imx6q-xdj-xz.dtb"

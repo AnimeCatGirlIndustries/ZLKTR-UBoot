@@ -131,7 +131,7 @@ class Run:
         """Select the emulator and services projects for the modules that start them."""
         os.environ["XZ_EMU"] = str(self.tools["emulator"])
         os.environ["XZ_SERVICES"] = str(self.tools["services"])
-        # The emulator's launcher (zlktr-emu, from tag v20261210-1) takes the services checkout
+        # The emulator's launcher (zlktr-emu) takes the services checkout
         # whose xs holds the lease from this; it has no fallback.
         os.environ["ZLKTR_SERVICES_DIR"] = str(self.tools["services"])
 
