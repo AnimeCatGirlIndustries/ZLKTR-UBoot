@@ -27,7 +27,7 @@ UTILITY_CASES = ("utility-tftp",)
 INIT_STARTED = b" as init process"  # the kernel's "Run /init as init process"
 RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-server-missing", "auto-tftp-missing", "auto-fit-corrupt", "auto-linux-hang",
                   "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize", "auto-tftp-first",
-                  "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "auto-slot-recovery", "primary-stop",
+                  "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "auto-slot-recovery", "auto-no-identity", "auto-other-jack", "primary-stop",
                   "loader-states", "loader-a-states", "rollout",
                   "release-write", "release-write-cut-firmware", "release-write-cut-fcb", "release-write-lost", "release-write-refused",
                   "loader-install", "loader-faults", "kernel-install", "kernel-install-a", "kernel-faults",
@@ -200,8 +200,9 @@ def inspect_board(console, qmp, build=None):
     ability = qmp.cmd("qom-get", path="/machine/rtl8309", property="ext0-ability")
     require(mode & 7 == 3 and ability & 0xff == 0x0f, f"LAN hub Ext0 not forced: mode {mode:#x} ability {ability:#x}")
     require("LAN hub: Ext0 RMII 100/full forced" in boot and "LAN hub: port 0 link up" in boot, "LAN hub set-up not reported")
-    delay = '1' if 'Boot: factory identity verified' in boot else '-1'
-    require(f"bootdelay={delay}" in console.command("printenv bootdelay"), "identity-gated network policy differs")
+    # The boot command is set whether or not the chip holds a factory record.
+    require("bootdelay=1" in console.command("printenv bootdelay") and "Boot: " in boot and "DHCP/TFTP, then kernel slots" in boot,
+            "the loader did not set its boot policy")
     # The board tree's pad group (iomuxc's pinctrl-0, hoggrp: the parked pads at the board's
     # pulls) is applied when the loader probes the pin controller. xz-emu has no pad
     # registers, so the probe is what can be seen; the values are the compiled tree's.
@@ -325,7 +326,7 @@ def readback(qmp, nand, baseline, attaches_ubi=False):
 
 
 def hub_no_link(framework, args, info, package, out, case):
-    """LINK cable out: stock A's and B's 20 s port-0 waits expire; B records the link as down
+    """LINK cable out: stock A's 20 s port-0 wait and B's wait on every port expire; B records the link as down
     (xz_link=down), so its boot command skips the network and goes to the kernel slots.
 
     The hub's registers after each loader are recorded for xz-emu, not asserted.
@@ -364,7 +365,7 @@ def hub_no_link(framework, args, info, package, out, case):
             require(rom_start(console, void, args.seconds) == "prompt", "secondary B did not reach its prompt")
             boot = console.data[start:].decode(errors="replace")
             require("LAN hub: Ext0 RMII 100/full forced" in boot, "B did not force the hub's Ext0")
-            wait = re.search(r"LAN hub: port 0 no link after (\d+) ms", boot)
+            wait = re.search(r"LAN hub: no link on any port after (\d+) ms", boot)
             require(wait is not None, "B's link wait did not expire")
             result["b_link_wait_ms"] = int(wait[1])
             result["hub"]["after_B"] = hub_state(qmp)
@@ -394,6 +395,9 @@ def run_case(framework, args, info, package, out, case):
     if case == 'primary-stop':
         from .installation import primary_stop
         return primary_stop(framework, args, info, package, out, case)
+    if case in ('auto-no-identity', 'auto-other-jack'):
+        from .installation import any_network
+        return any_network(framework, args, info, package, out, case)
     if case.startswith('auto-'):
         from .installation import network_failure
         return network_failure(framework, args, info, package, out, case)

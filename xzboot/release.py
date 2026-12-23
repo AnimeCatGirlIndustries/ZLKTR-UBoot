@@ -47,8 +47,7 @@ IDENTITY = b"bootdelay=-1\0bootcmd=echo STOCK_PRIMARY\0baudrate=115200\0ethaddr=
 
 def chip(framework, args, info, fit, nand, base=None, build=None):
     """A copy of a laid-out chip (`base`, else the run file's release_chip) with this build (or `build`, with its `info`) in both
-    loader copies and an identity record in env (the loader sets its boot command only after
-    reading a factory identity)."""
+    loader copies and an identity record in env (the unit's own address, as the unit has one)."""
     scratch = RunDir()
     try:
         fixture = scratch.path / "boot.img"

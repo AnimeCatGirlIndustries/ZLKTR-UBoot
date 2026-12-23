@@ -156,7 +156,7 @@ deferred by the owner ([status](status.md#remaining-work)).
 
 The modern environment remains RAM-only. The board's identity reader searches
 the whole factory environment region, validates ECC reads and CRC, and imports
-only a valid MAC. It does not execute saved commands. DHCP supplies the
+only a valid MAC. Booting does not depend on finding one. It does not execute saved commands. DHCP supplies the
 address and a boot server's answer the server; the FIT supplies bootargs. No persistent selector or retry counter repurposes factory identity or
 settings storage.
 

@@ -63,7 +63,7 @@
 /* nway off (bit 0), link up (1), full duplex (2), 100 Mb/s (3); pause bits 5/6 clear. */
 #define HUB_ABILITY_FORCED	0x000f
 
-#define XZ_HUB_HOST_PORT	0	/* captured factory lanhub_host_port */
+#define XZ_HUB_PORTS		8	/* the RTL8309M's PHY ports, 0 to 7: a cable in any jack is a link */
 #define XZ_HUB_READY_MS		200
 #define XZ_HUB_LINK_MS		5000	/* measured: up 2.2 to 2.3 s after the loader starts (2026-12-10); stock waited 20 s */
 #define XZ_HUB_LINK_POLL_MS	100
@@ -201,24 +201,29 @@ static bool hub_present(struct mii_dev *bus)
 static void hub_wait_link(struct mii_dev *bus)
 {
 	ulong start = get_timer(0);
-	int status;
+	int status, port;
+	bool answered;
 
 	for (;;) {
-		status = hub_phy_get(bus, XZ_HUB_HOST_PORT, MII_BMSR, 0);
-		if (status < 0 || status == 0xffff) {
-			printf("LAN hub: port %d status unavailable\n", XZ_HUB_HOST_PORT);
-			return;
-		}
-		if (status & BMSR_LSTATUS) {
-			printf("LAN hub: port %d link up after %lu ms\n",
-			       XZ_HUB_HOST_PORT, get_timer(start));
+		answered = false;
+		for (port = 0; port < XZ_HUB_PORTS; port++) {
+			status = hub_phy_get(bus, port, MII_BMSR, 0);
+			if (status < 0 || status == 0xffff)
+				continue;
+			answered = true;
+			if (!(status & BMSR_LSTATUS))
+				continue;
+			printf("LAN hub: port %d link up after %lu ms\n", port, get_timer(start));
 			xz_stage_mark(XZ_STAGE_LINK_UP);
 			env_set("xz_link", "up");
 			return;
 		}
+		if (!answered) {
+			puts("LAN hub: no port's status available\n");
+			return;
+		}
 		if (get_timer(start) >= XZ_HUB_LINK_MS) {
-			printf("LAN hub: port %d no link after %d ms\n",
-			       XZ_HUB_HOST_PORT, XZ_HUB_LINK_MS);
+			printf("LAN hub: no link on any port after %d ms\n", XZ_HUB_LINK_MS);
 			env_set("xz_link", "down");	/* the boot command skips the network */
 			return;
 		}

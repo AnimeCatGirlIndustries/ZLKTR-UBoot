@@ -96,7 +96,7 @@ compiled tree's partitions. `verify_build` recomposes it, so a stale file fails.
 
 | Section | Contents |
 |---|---|
-| `boot` | `file` (`xdj/boot.itb`), `fit_config` (`conf-xz`), `ramdisk` (`required` until a no-ramdisk FIT is proven in the suite), `order` (a list of `{source, …}` objects in the order the boot command tries them), `source_word`, `build_property`, `network` timeouts and ARP tries |
+| `boot` | `file` (`xdj/boot.itb`), `fit_config` (`conf-xz`), `ramdisk` (`optional`: the release suite boots a FIT with none), `order` (a list of `{source, …}` objects in the order the boot command tries them), `source_word`, `build_property`, `network` timeouts and ARP tries |
 | `memory` | `ram` and each load region as `{addr, size}` in bytes; `bootm_size` |
 | `nand` | page, raw page, OOB, erase, BCH; `boot` and `env` as `{label, offset, size}`; FCB and DBBT pages; both copies; fixed FCB words as `[{word, value}]`, the start word and the two count words |
 | `slots` | `a`, `b` as `{label, offset, size}`: the offsets this loader compiles in, which xs compares with the image's tree |

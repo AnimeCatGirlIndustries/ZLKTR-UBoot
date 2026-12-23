@@ -11,16 +11,17 @@ indexed by [validation.json](../reference/validation.json); the unit's state is 
 | ROM/NAND loader | Reset → FCB/DBBT → first IVT/plugin → DDR → ROM body copy → second IVT → U-Boot | board plugin.S/ddr-*.inc; upstream mx6_plugin.S; xzboot contract.py and nand.py |
 | Loader B installation | Repeated capture → ROM/BCH admission → bound package → B erase/program/readback → FCB 3/2/1/0 → whole-region comparison | xzboot bootcopy.py and nand.py; services image/bootloader.py and delivery/bootloader.py; zlktr-xz recovery/mtd.zig |
 | Secondary entry | RAM arm script → RESTART2 secondary → masked GPR10[30] → internal watchdog reset → ROM/B → early selector consumption | services delivery/bootloader.py; zlktr-xz recovery/reboot.zig and recovery DTS; U-Boot xdj_xz.c |
-| Automatic TFTP | Factory environment CRC/MAC admission → DHCP server/file → FEC/TFTP at 0x18000000 → FIT hashes → Linux | board boot.c and ethernet.c; upstream networking and bootm; services TFTP server |
+| Automatic TFTP | The unit's address from the factory record when one reads (else the processor's fuses, else random) → DHCP for the address, the boot server from the answer to the loader's class → FEC/TFTP of `xdj/boot.itb` at 0x18000000 → FIT hashes → Linux | board boot.c and ethernet.c; upstream networking and bootm; services TFTP server |
 | NAND kernel | Read selected bounded slot → FIT hashes → Linux | rehearsal.py diagnostic tests; upstream NAND driver/commands; production slot installer/policy remains separate work |
 | Recovery kexec | Admit Linux payload → storage preflight → hashed RAM staging → load/recheck/execute → changed boot ID/identity | services delivery/{kexec,quiesce}.py; xzboot recovery.py |
 
 ## Boot policy
 
 The bootloader environment is RAM-only. The board reads the factory environment
-region only to obtain a CRC-checked, valid unicast MAC. It imports no saved boot
-commands. With valid identity, a one-second interruptible countdown starts
-the boot command. The LAN switch's port 0 (the factory's host port, the only port the loader watches: a cable in another jack gets the network in Linux but no network boot) is given up to 5 s for its link first (it comes up 2.2 to 2.4 s after the loader starts, measured on the unit; with no cable the release starts from kernel_a at 7.3 s); with no link
+region only to obtain a CRC-checked, valid unicast MAC, the unit's own address. It imports no saved boot
+commands. Booting does not depend on that record: with none, the Ethernet driver takes the address in
+the processor's fuses, and with none there a random locally administered one, and the console says which.
+A one-second interruptible countdown always starts the boot command. The LAN switch's ports (all eight: a cable in any jack) are given up to 5 s for a link first (it comes up 2.2 to 2.4 s after the loader starts, measured on the unit; with no cable the release starts from kernel_a at 7.3 s); with no link
 (`xz_link=down`) the network step is skipped and the slots are read at once (`XZ_NETWORK_SKIPPED`).
 Otherwise DHCP and then the TFTP fetch run as two steps, each one's end recorded in `/bootstage`
 (with the link's: `lan link up`, `dhcp done`, `tftp done`). The network's DHCP server supplies the address only. The boot server is whichever station
@@ -51,14 +52,14 @@ as primary (modern U-Boot in loader A's copy) stops at its console
 copy 1's header. The ROM sets the persistent-secondary bit on that fallback
 too, so a reset would just fall back again, an endless loop (found by
 `loader-a-faults`, a cut during copy 1's header erase).
-Without valid identity it stays at the prompt. The unit runs the A-first build in both copies,
+The unit runs the A-first build in both copies,
 the release in kernel_a and recovery in kernel_b; slot and loader-copy packages and their
 restores are made and written as [cutover](cutover.md) records.
 
 | Setting | Purpose |
 |---|---|
 | ENV_IS_NOWHERE | No persistent environment backend |
-| BOOTDELAY=-1 | Manual default until factory identity is validated; board policy then sets RAM bootdelay=1 |
+| BOOTDELAY=-1 | The compiled default; board policy always sets RAM bootdelay=1 with its boot command |
 | FIT, FIT_VERBOSE, SHA256, SUPPORT_RAW_INITRD | One verified kernel/DTB(/initramfs) bundle |
 | NET_RETRY_COUNT=5, ARP_TIMEOUT=1000 | Five ARP tries, 1 s apart, for the TFTP server (also scales TFTP's default count, which the boot command overrides) |
 | LEGACY_IMAGE_FORMAT disabled | Modern U-Boot accepts FIT only; bootm is the FIT command too |
@@ -104,8 +105,8 @@ stock-A legacy route (`xdj/boot.img`, a legacy multi-image) is retired: both loa
 copies on the unit are modern. The installation cases reach recovery through a
 modern loader's DHCP/TFTP of `xdj/boot.itb`. From stock A's prompt they select
 copy 2 through SRC_GPR10; the loader-B cases start from the unit's state (modern
-A, previous B). `auto-tftp-missing` still offers a bootable FIT under the router's
-DHCP file name only, to show B asks for its own.
+A, previous B). `auto-tftp-missing` still offers a bootable FIT under the DHCP
+server's file name only, to show B asks for its own.
 Hardware and emulator packages share kernel/root inputs but carry their own
 explicit DTBs and identities. Physical switch/FEC behavior remains a separate
 qualification from the model's native FEC delivery.

@@ -33,7 +33,7 @@ void mdelay(unsigned long ms) { now_ms += ms; }
 static struct hub {
 	bool absent, readonly_ability;
 	u16 select, phy_page[9], mac[18][9][32], phy[9][16][32];
-	int link_after, status_reads, writes;
+	int link_after, link_port, status_reads, writes;	/* link_port: the port with the cable; its status reads are counted */
 	char ops[128][24];
 	int op_count;
 } hub;
@@ -64,7 +64,7 @@ static int hub_mdio_read(struct mii_dev *bus, int phy, int devad, int reg)
 		value = phy == HUB_CTRL_PHY ? hub.select : hub.phy_page[phy];
 	else
 		value = *cell(phy, reg);
-	if ((hub.select & HUB_PAGE_PHY) && phy == XZ_HUB_HOST_PORT && reg == MII_BMSR &&
+	if ((hub.select & HUB_PAGE_PHY) && phy == hub.link_port && reg == MII_BMSR &&
 	    (hub.phy_page[phy] & 0xff) == 0 && ++hub.status_reads >= hub.link_after && hub.link_after)
 		value |= BMSR_LSTATUS;
 	op("R", phy, reg, value);
@@ -172,6 +172,14 @@ int main(void)
 	assert(board_phy_config(&phydev) == 0 && config_calls == 1);
 	assert(now_ms == XZ_HUB_LINK_MS && hub.status_reads == XZ_HUB_LINK_MS / XZ_HUB_LINK_POLL_MS + 1);
 	assert(!strcmp(link_env, "down") && link_marks == 0);
+
+	/* The cable in another jack: a link on any port is the link. */
+	reset();
+	hub.link_port = 5;
+	hub.link_after = 2;
+	assert(board_phy_config(&phydev) == 0 && config_calls == 1);
+	assert(hub.status_reads == 2 && now_ms == XZ_HUB_LINK_POLL_MS);
+	assert(!strcmp(link_env, "up") && link_marks == 1);
 
 	/* A field that does not read back is reported; link wait and networking continue. */
 	reset();

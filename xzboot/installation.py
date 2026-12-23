@@ -397,6 +397,59 @@ def slot_outcome(layout, slot, size):
     return f'Slot {name}: no bootable FIT (-{errno.ENOENT})'
 
 
+def any_network(framework, args, info, package, out, case):
+    """The network boot depends on neither a factory record nor one jack. Both copies hold this
+    build and the boot server offers recovery.
+
+      auto-no-identity   The environment partition is erased: no factory address. The loader
+                         says so, takes another address and still fetches and starts recovery.
+      auto-other-jack    The cable is in the switch's port 5, not port 0: the loader finds the
+                         link there and fetches recovery.
+    """
+    from .published import ENV
+    from .release import chip
+    directory = out / case
+    directory.mkdir()
+    run = RunDir()
+    nand = run.path / 'nand.img'
+    result = dict(case=case, status='failed')
+    try:
+        chip(framework, args, info, package[0], nand)
+        if case == 'auto-no-identity':
+            with nand.open('r+b') as stream:
+                stream.seek(ENV['offset'] // PAGE * RAW_PAGE)
+                stream.write(b'\xff' * (ENV['size'] // PAGE * RAW_PAGE))
+        tftp = run.path / 'tftp'
+        (tftp / 'xdj').mkdir(parents=True)
+        tftp_put(tftp, B_BOOT_FILE, package[0])
+        other = case == 'auto-other-jack'
+        with guest(framework, args, nand, directory / 'boot-1', tftp, link=not other) as (console, qmp, void):
+            qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=LOCKED)
+            if other:
+                qmp.cmd('qom-set', path='/machine/rtl8309', property='link-5', value=True)
+            console.until(b'Not backgrounding', args.seconds + 60)
+            text = console.data.decode(errors='replace')
+            if other:
+                require('LAN hub: port 5 link up' in text and 'XZ_NETWORK_SKIPPED' not in text, 'the loader did not take the link on port 5')
+                require('Boot: factory address read' in text, 'the chip\'s factory address was not read')
+            else:
+                require("Boot: no factory address, the processor's or a random one" in text, 'the loader did not say it has no factory address')
+                address = re.search(r'ethaddr|Warning: \S+ \(eth\d\) using random MAC address - (\S+)|using MAC address from ROM', text)
+                result['address'] = address[0] if address else None
+            require(names_source(text, 'tftp') and text.count('sha256+ OK') == 3 and 'XZ_NETWORK_BOOT_FAILED' not in text,
+                    'the loader did not fetch and start recovery from the boot server')
+            require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'the boot attempted a NAND write')
+        result['status'] = 'passed'
+    except Exception as exc:
+        result['error'] = f'{type(exc).__name__}: {exc}'
+        result['traceback'] = traceback.format_exc()
+    finally:
+        run.close(True)
+        (directory / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+        print(f"{result['status'].upper()}: {case}" + (f": {result['error']}" if 'error' in result else ''), flush=True)
+    return result
+
+
 def network_failure(framework, args, info, package, out, case):
     """Unattended B: TFTP first, then kernel slot B; any failure returns to A."""
     from .nand import SLOTS, make_fixture

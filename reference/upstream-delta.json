@@ -67,7 +67,7 @@
   "added": [
     {
       "path": "arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi",
-      "sha256": "aba4db1862f8458367a4c99cb2dec88f70cb7bf2a9ac0fc0272968b9840f47ae"
+      "sha256": "43cf2679fd364173996527bbc6c2a7819c507d3fc35c60ae2759c38674e048e8"
     },
     {
       "path": "arch/arm/dts/imx6q-xdj-xz.dts",
@@ -83,7 +83,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/boot.c",
-      "sha256": "7e738e870035c421febf12324137f7654200cf977527f18c813e24c97a4c78ef"
+      "sha256": "05e2670a1d9a159e28fe877d24894c2c62338b45270448c62fb6e7c31930cfc5"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ddr-calibration.inc",
@@ -99,7 +99,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/ethernet.c",
-      "sha256": "be0a6eb5182c232e276eb251aed6bb2a2e6e7e62efee41d90b2d6f1dd4d8a75a"
+      "sha256": "af371e606c0bc05b242c380b5f1e1e1bf37c159d2e3619ef1f3633426d149abc"
     },
     {
       "path": "board/pioneerdj/xdj_xz/imximage.cfg",
@@ -123,7 +123,7 @@
     },
     {
       "path": "configs/xdj_xz_defconfig",
-      "sha256": "47d3248949cee90c26a67dbd2d2835a8f189901567ef0fafdb2d5cd63808056e"
+      "sha256": "1d3cd1a6afa6b9275d1bdb9631e75f5b589f0eee0ce30bea957f07c91ba28658"
     },
     {
       "path": "include/configs/xdj_xz.h",

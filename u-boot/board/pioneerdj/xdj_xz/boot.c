@@ -99,74 +99,73 @@ static bool xz_primary_startable(struct mtd_info *mtd, u8 *page)
 void xz_boot_policy_init(void)
 {
 	struct mtd_info *mtd = get_nand_dev_by_index(0);
-	u8 *block, mac[6];
+	u8 *block = NULL, mac[6];
+	bool identity = false, restart;
 	size_t done;
 	loff_t off;
-	bool restart;
 	int ret;
 
 	/* Which loader this is, on the console: the id Linux is given in /chosen. */
 	puts("Build: " XZ_BUILD_ID "\n");
-	if (!mtd || mtd->erasesize != XZ_ENV_BLOCK)
-		return;
-	block = malloc(XZ_ENV_BLOCK);
-	if (!block)
-		return;
-	for (off = XZ_ENV_START; off < XZ_ENV_START + XZ_ENV_SIZE; off += XZ_ENV_BLOCK) {
+	/* The unit's own Ethernet address, from the factory's record in the environment partition,
+	 * when one reads. Booting does not depend on it: with none, the Ethernet driver takes the
+	 * address in the processor's fuses, and with none there a random locally administered one
+	 * (CONFIG_NET_RANDOM_ETHADDR), as on any U-Boot board.
+	 */
+	if (mtd && mtd->erasesize == XZ_ENV_BLOCK)
+		block = malloc(XZ_ENV_BLOCK);
+	for (off = XZ_ENV_START; block && !identity && off < XZ_ENV_START + XZ_ENV_SIZE; off += XZ_ENV_BLOCK) {
 		if (mtd_block_isbad(mtd, off))
 			continue;
 		ret = mtd_read(mtd, off, XZ_ENV_BLOCK, &done, block);
 		if ((ret && !mtd_is_bitflip(ret)) || done != XZ_ENV_BLOCK || xz_identity_mac(block, mac))
 			continue;
-		if (eth_env_set_enetaddr("ethaddr", mac))
-			break;
-		env_set("bootdelay", "1");
-		/* DHCP is given 10 s: measured on the unit, it answers 1.1 to 1.4 s after
-		 * the link at cold and warm starts (2026-12-10, /bootstage). It resends at
-		 * most 4 s apart: U-Boot checks the window only when it resends. The fetch
-		 * asks for 1468-byte blocks (CONFIG_TFTP_BLOCKSIZE) and a window of 16 per
-		 * acknowledgement (RFC 2348, 7440); a server that offers neither gets the
-		 * plain transfer. Each block may stall 2 s, ten times.
-		 */
-		/* The address is the network's DHCP server's; the boot server is whoever on
-		 * the network answers this loader's class with a reply that gives no address
-		 * and names itself (CONFIG_SERVERIP_FROM_PROXYDHCP: a lease's own server
-		 * field is not read). With no such answer by the lease's end, 100 ms after
-		 * the first offer at the least, there is no server and the fetch ends at once.
-		 */
-		/* No link on the switch's port 0 (xz_link=down, set by the LAN hub's link
-		 * wait) means no network step: straight to the slots. DHCP and the fetch
-		 * are separate so that each one's end is recorded in /bootstage.
-		 */
-		env_set("bootcmd", "setenv verify yes; setenv autoload no; setenv netretry no; "
-			"setenv bootpretryperiod 10000; setenv bootpretransmitperiodmax 4000; "
-			"setenv tftptimeout 2000; setenv tftptimeoutcountmax 10; setenv tftpwindowsize 16; "
-			"setenv bootargs; setenv xz_source tftp; setenv bootp_vci " XZ_BOOT_CLASS "; "
-			"if test \"$xz_link\" = down; then echo XZ_NETWORK_SKIPPED: no link on the LAN switch port; "
-			"elif dhcp && xzmark dhcp && tftpboot 18000000 " XZ_BOOT_FILE " && xzmark tftp; "
-			"then bootm 18000000#conf-xz; fi; "
-			"echo XZ_NETWORK_BOOT_FAILED; "
-			"run xz_slots; "
-			"echo XZ_SLOT_BOOT_FAILED; setenv xz_source; "
-			"if test $xz_entry = secondary; then reset; fi; "
-			"echo XZ_PRIMARY_STOPPED");
-		/* Entered as secondary with a startable primary (a named warm
-		 * selection), failure restarts the primary loader. Entered as primary
-		 * (a modern loader A), or by the ROM's fallback from a headerless
-		 * copy 1, failure stays here: restarting would only enter this same
-		 * image again.
-		 */
-		restart = xz_entered_secondary() && xz_primary_startable(mtd, block);
-		env_set("xz_entry", restart ? "secondary" : "primary");
-		env_set("xz_slots", restart ? XZ_SLOTS_RECOVERY : XZ_SLOTS_PLAIN);
-		printf("Boot: factory identity verified; DHCP/TFTP, then kernel slots %s; failure %s\n",
-		       restart ? "b, a" : "a, b", restart ? "restarts primary" :
-		       xz_entered_secondary() ? "stops at the console (primary header unusable)" : "stops at the console");
-		free(block);
-		return;
+		identity = !eth_env_set_enetaddr("ethaddr", mac);
 	}
+	env_set("bootdelay", "1");
+	/* DHCP is given 10 s: measured on the unit, it answers 1.1 to 1.4 s after
+	 * the link at cold and warm starts (2026-12-10, /bootstage). It resends at
+	 * most 4 s apart: U-Boot checks the window only when it resends. The fetch
+	 * asks for 1468-byte blocks (CONFIG_TFTP_BLOCKSIZE) and a window of 16 per
+	 * acknowledgement (RFC 2348, 7440); a server that offers neither gets the
+	 * plain transfer. Each block may stall 2 s, ten times.
+	 */
+	/* The address is the network's DHCP server's; the boot server is whoever on
+	 * the network answers this loader's class with a reply that gives no address
+	 * and names itself (CONFIG_SERVERIP_FROM_PROXYDHCP: a lease's own server
+	 * field is not read). With no such answer by the lease's end, 100 ms after
+	 * the first offer at the least, there is no server and the fetch ends at once.
+	 */
+	/* No link on any port of the switch (xz_link=down, set by the LAN hub's link
+	 * wait) means no network step: straight to the slots. DHCP and the fetch
+	 * are separate so that each one's end is recorded in /bootstage.
+	 */
+	env_set("bootcmd", "setenv verify yes; setenv autoload no; setenv netretry no; "
+		"setenv bootpretryperiod 10000; setenv bootpretransmitperiodmax 4000; "
+		"setenv tftptimeout 2000; setenv tftptimeoutcountmax 10; setenv tftpwindowsize 16; "
+		"setenv bootargs; setenv xz_source tftp; setenv bootp_vci " XZ_BOOT_CLASS "; "
+		"if test \"$xz_link\" = down; then echo XZ_NETWORK_SKIPPED: no link on the LAN switch; "
+		"elif dhcp && xzmark dhcp && tftpboot 18000000 " XZ_BOOT_FILE " && xzmark tftp; "
+		"then bootm 18000000#conf-xz; fi; "
+		"echo XZ_NETWORK_BOOT_FAILED; "
+		"run xz_slots; "
+		"echo XZ_SLOT_BOOT_FAILED; setenv xz_source; "
+		"if test $xz_entry = secondary; then reset; fi; "
+		"echo XZ_PRIMARY_STOPPED");
+	/* Entered as secondary with a startable primary (a named warm
+	 * selection), failure restarts the primary loader. Entered as primary
+	 * (a modern loader A), or by the ROM's fallback from a headerless
+	 * copy 1, failure stays here: restarting would only enter this same
+	 * image again.
+	 */
+	restart = xz_entered_secondary() && block && xz_primary_startable(mtd, block);
+	env_set("xz_entry", restart ? "secondary" : "primary");
+	env_set("xz_slots", restart ? XZ_SLOTS_RECOVERY : XZ_SLOTS_PLAIN);
+	printf("Boot: %s; DHCP/TFTP, then kernel slots %s; failure %s\n",
+	       identity ? "factory address read" : "no factory address, the processor's or a random one",
+	       restart ? "b, a" : "a, b", restart ? "restarts primary" :
+	       xz_entered_secondary() ? "stops at the console (primary header unusable)" : "stops at the console");
 	free(block);
-	puts("Boot: no valid factory identity; manual console\n");
 }
 
 /* Kernel slots (the factory partitions kernel_a and kernel_b, 10 MiB each).

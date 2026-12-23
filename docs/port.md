@@ -37,9 +37,9 @@ XZ build. Every XZ-specific action of that build and its counterpart here:
 | Release LAN hub reset GPIO4_IO31 at board init | `enet_board_init` | `xz_lanhub_release` from `board_init`; value before direction, avoiding stock's brief low drive |
 | Force hub Ext0 (SoC port) to RMII: MDIO 3 reg 16, MAC page 17, bits 2:0 = 3 | `rmii_lanhub_init`, every `fec_init` | `board_phy_config`, once at FEC probe, with readback |
 | Force Ext0 ability nway off, link up, 100/full, no pause: MDIO 8 reg 16, MAC page 0, low byte 0x0f | same | same |
-| Wait up to 20 s for link on `lanhub_host_port` (0), after restarting its autonegotiation | `setFecDuplexSpeed` | Bounded 20 s wait through the hub's PHY-page accessor; autonegotiation is not restarted |
+| Wait up to 20 s for link on `lanhub_host_port` (0), after restarting its autonegotiation | `setFecDuplexSpeed` | Bounded 5 s wait for a link on any of the switch's eight ports, through the hub's PHY-page accessor; autonegotiation is not restarted |
 | Report port 6 abilities (`usblan_port_half=0`, no write) | `set_usblan_port_half` | Omitted: read-only report |
-| BOOTP up to 100 tries; 100 µs delay before each TFTP ACK | `CONFIG_NET_RETRY_COUNT`, `net/tftp.c` | 60 s DHCP, 2 s × 10 TFTP stall; no ACK delay |
+| BOOTP up to 100 tries; 100 µs delay before each TFTP ACK | `CONFIG_NET_RETRY_COUNT`, `net/tftp.c` | 10 s DHCP, 2 s × 10 TFTP stall; no ACK delay |
 | Debug red LED and all twelve key LEDs on | `setup_expio` | Not driven; the kernel's `gpio-leds` owns them in Linux |
 | PFUZE100 VGEN5 (VDDHIGH_IN) 2.8 → 3.0 V after I2C bus recovery | `board_late_init` | Not set; the Linux DT allows 1.8–3.3 V and leaves the value |
 | SNVS LPPGDR glitch value and LPSR clear, for later power-off | `board_init` | Not set |

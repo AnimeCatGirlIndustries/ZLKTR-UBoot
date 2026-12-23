@@ -50,7 +50,7 @@ after 10 s.
 | # | Step | Command (from the host) | Writes | Proves |
 |---|---|---|---|---|
 | 0 | Run file and loader committed and published; every image emulator-qualified on the same bytes; the TFTP server up | | | |
-| 1 | Serve the new recovery; restart or power on: the installed loader fetches it | `xs select <recovery>`; restart on the owner's word | none | the new recovery and its writer tools on the unit |
+| 1 | Serve the new recovery; restart or power on: the installed loader fetches it, when it is one that finds the boot server by itself (build fa124c35 and later). A unit whose loader is older writes loader copy 1 from its running release first ([the sitting](sitting.md)) | `xs select <recovery>`; restart on the owner's word | none | the new recovery and its writer tools on the unit |
 | 2 | A whole-NAND snapshot and a loader capture, kept with the unit's records; compare with the rehearsal's start outside `ubi` (a difference: rehearse again from the new snapshot) | `xs bootloader capture --out <dir>` | none | the unit is what was rehearsed |
 | 3 | Copy 2: the install package, then its restore package against the state it leaves; plan, install; a restart selecting copy 2 | `xzboot boot-package --copy 2 --snapshot S --target hardware --out I`; `xzboot boot-package --copy 2 --snapshot S --target hardware --restore S/boot.raw --after I --out R`; `xs bootloader plan I`; `xs bootloader install I`; `xs bootloader restart --mode secondary I` | copy 2's declared blocks | the new loader runs on the unit and fetches recovery |
 | 4 | Copy 1 the same way (FCBs name copy 2 during the write); a normal restart | as 3 with `--copy 1`, `--mode normal` | copy 1, the FCBs | entered as primary |

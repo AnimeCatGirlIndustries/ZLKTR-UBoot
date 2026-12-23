@@ -54,7 +54,7 @@ def compose(build, partitions):
         require(f"{word}=0x{value:x}\0".encode() in binary, f"compiled environment lacks {word}=0x{value:x}")
     script = f"elif dhcp && xzmark dhcp && tftpboot {FIT:x} {BOOT_FILE} && xzmark tftp; then bootm {FIT:x}#{FIT_CONFIG}".encode()
     require(script in binary, "compiled boot command does not fetch the contract's file into the FIT region")
-    # No link on the switch's port 0: no network step (the contract's skip_without_link), after
+    # No link on any port of the switch: no network step (the contract's skip_without_link), after
     # the link wait the contract names.
     skip = b'if test "$xz_link" = down; then echo XZ_NETWORK_SKIPPED'
     require((skip in binary) == NETWORK["skip_without_link"], "compiled boot command's no-link skip differs from the contract")
