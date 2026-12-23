@@ -53,7 +53,7 @@ Read from the unit, 2026-12-22, read-only, the release from kernel_a running:
 | The tools | BusyBox has `nanddump`, `sha256sum`, `pidof`, `nohup`. `/sbin/mtd-block-write` and `/sbin/recovery-reboot` are absent |
 | `/tmp` | tmpfs, 31 MB free, not `noexec` |
 | Mounted | the UBI system volume read-only as root; config and data read-write; RAM |
-| Running | the supervisor as process 1, and under it one deck program |
+| Running | the supervisor as process 1, and under it one deck program. The image is a development one: its supervisor knows `/run/deck.hold`, and while that file exists it does not start the program and still kicks the watchdog |
 
 Why copy 1 and not copy 2. The release cannot name a restart of the second copy, and a
 plain restart starts copy 1. A new copy 2 could not be started from here.
@@ -73,22 +73,33 @@ is decided by what the unit runs, not by an option, and it relaxes nothing it do
 | 2 | a package for copy 1 | a package for copy 2: it could not be started |
 | 3 | the bounded block writer staged to `/tmp` from the recovery build in the store, its hash the package's `tools_sha256` writer, run from there; `/tmp` with room and not `noexec` | a writer whose hash differs; never the general `nandwrite` |
 | 4 | the boot partition not attached to UBI; everything mounted from a device is on the `ubi` partition; no storage plugged in | boot attached to UBI; a stick mounted |
-| 5 | the deck program is the image's own: no delivered program (`/run/deck.path` absent) | a delivered deck program running |
+| 5 | no deck program running: the supervisor holds it (`/run/deck.hold` present, no `deck` process), so nothing is loaded and nothing reads the chip for sound; no library share mounted | a deck program running, the image's own or a delivered one; a share mounted |
 | 6 | a whole raw read of the boot partition, twice and equal, kept on the development host with its hash in the journal before the first erase | a read that differs between the two |
 
 There is no named restart, so nothing is armed. The restart afterwards is an ordinary one,
 on the owner's word.
 
-The deck stays running, and the write is not made with it stopped. The installed supervisor
-has no state in which its program is held stopped: a program that ends is started again
-after 500 ms, and when the program's heartbeat is 10 s old the supervisor stops kicking the
-watchdog, which resets the unit 60 s later. Stopping the deck for the write would need a
-stand-in program or a changed supervisor, each a new thing on the unit before its first
-write. With the deck running, nothing is loaded and nothing plays; the level is down. The
-kernel gives the chip to one operation at a time, so a deck read from `ubi` waits for at
-most one erase or one page program. The supervisor is a separate process from the writer
-and kicks the watchdog every 2 s whatever the writer does; a single step is bounded at
-120 s by the writer's caller and the rehearsal records the longest.
+The deck is held stopped for the write. The hold file is written, the program is asked to
+stop, and the supervisor does not start it again while the file exists; it goes on kicking
+the watchdog every 2 s (the driver's period is 60 s). The supervisor is a separate process
+from the writer, so the kicks do not depend on how long a step takes; a single step is
+bounded at 120 s by its caller and the rehearsal records the longest. The restart after the
+write starts the deck again: `/run` is RAM.
+
+Rows 4 and 5 are checked at admission and again immediately before the first erase, with
+the other per-step checks.
+
+What runs where. The development host drives the write over SSH, one command for each
+step. On the unit, each step is one run of the bounded writer on one staged erase block:
+erase, program, exit. All blocks are staged and checked on the unit before the first erase,
+so no step needs the host for its bytes. Where the write has got to is not kept in a file:
+it is read from the chip, by comparing the boot partition with the package's steps.
+
+| Lost | Then |
+|---|---|
+| The connection, or the host process, between steps | nothing runs on the unit; the partition is at a step boundary |
+| The connection, or the host process, inside a step | the writer on the unit is not tied to the connection and finishes its block, then exits; the partition is at a step boundary. If it is killed with the connection, the block is partial and is the next step's |
+| Afterwards | the host, started again with the same package, first waits until no writer runs on the unit and refuses if one still does after 120 s; it never starts a second. Then it finds the position from the chip and writes the remaining steps. A partition that is at none of the package's steps, or differs outside the next step's block, is refused |
 
 What a power cut can leave. The package's order is: each of the four FCB blocks pointed at
 copy 2, the first block last; copy 1 block by block; each FCB pointed back at copy 1, the
@@ -120,7 +131,19 @@ installed system volume):
 3. Copy 2 and the rest from recovery, then every region restored byte for byte.
 4. The writer cut by a power loss, started from the release, once inside copy 1 and once
    inside an FCB block: each must leave a unit that starts, and the write must resume.
-5. Each refusal in the table above, by its own test.
+5. The connection killed inside a step of copy 1, then the same package again: the writer
+   on the unit is waited for, no second one starts, and the write resumes and completes.
+6. Each refusal in the table above, by its own test.
+
+What the rehearsal does not show. The emulator's chip is a file of raw pages behind a model
+of the controller and of the BCH block. It computes and checks the same parity, so layout,
+order, parity and every byte written are proven. It has no worn cells: no bit errors that
+were not injected, so the real margin of the ECC on this chip is not shown; no block goes
+bad during a write; and an erase or a program takes no real time, so the length of a step
+on the unit, and what the deck's reads would have waited, are not shown. The release
+kernel's driver has read this chip at every boot and has written the UBI volumes; it has
+not written the boot partition on the unit before. Each block's raw read-back and the
+copy's read through ECC after the write are what cover that on the unit itself.
 
 ## Before the sitting
 
@@ -140,7 +163,7 @@ Each row is one step. "Word" marks a write or a restart that waits for the owner
 
 | # | Step | Word | Check before going on |
 |---|---|---|---|
-| 1 | The delivered program the unit runs now is ended (it is a deck program put there by `xs deck`, not the system volume's own) and the image's own deck runs. Nothing is loaded; any stick is taken out | | the release answers over SSH; `/run/deck.path` is absent |
+| 1 | The deck program is held stopped by the supervisor (`/run/deck.hold`); any stick is taken out | | the release answers over SSH; no `deck` process; the unit still up after 3 minutes, so the watchdog is kicked |
 | 2 | The boot partition read whole from the release, twice, and kept with the unit's records; the install package for copy 1 and its restore package made from it | | the two reads equal; compared with the rehearsal's start |
 | 3 | Loader copy 1, from the release: plan; install | write | the plan names only copy 1's blocks and the FCBs; the copy reads back through ECC as the package says; the environment and both slots unchanged |
 | 4 | A plain restart | restart | entered as the first copy; the console says the new build; the new loader fetches recovery from the boot server's answer |
