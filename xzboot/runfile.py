@@ -66,6 +66,9 @@ class Run:
         self.present_build = resolve(present) if present else None
         volume = data.get("rollout", {}).get("system_volume")
         self.system_volume = self.stores["root"] / volume if volume else None
+        # The system volume the unit holds now: what the release-write cases start from.
+        installed = data.get("rollout", {}).get("installed_system_volume")
+        self.installed_system_volume = self.stores["root"] / installed if installed else None
 
     def check(self):
         """Every tool directory present, every capture present with its recorded hash."""

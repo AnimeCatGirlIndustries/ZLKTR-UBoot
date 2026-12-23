@@ -29,6 +29,7 @@ RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-server-missing", "
                   "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize", "auto-tftp-first",
                   "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "auto-slot-recovery", "primary-stop",
                   "loader-states", "loader-a-states", "rollout",
+                  "release-write", "release-write-cut-firmware", "release-write-cut-fcb", "release-write-lost", "release-write-refused",
                   "loader-install", "loader-faults", "kernel-install", "kernel-install-a", "kernel-faults",
                   "loader-a-install", "loader-a-faults")
 RELEASE_CASES = ("release-tftp", "release-slot-a")  # xzboot/release.py
@@ -399,6 +400,12 @@ def run_case(framework, args, info, package, out, case):
     if case == 'rollout':
         from .rollout import rollout
         return rollout(framework, args, info, package, out)
+    if case.startswith('release-write'):
+        from . import release_write
+        if not hasattr(args, 'release_write_start'):       # the chip the unit holds, made once for these cases
+            args.release_write_start = release_write.start_chip(framework, args, out)
+            (out / 'release-write-start.json').write_text(json.dumps(args.release_write_start[2], indent=2) + '\n')
+        return release_write.release_write(framework, args, info, args.release_write_start[1], out, case)
     if case in ('loader-states', 'loader-a-states'):
         from .installation import copy_states
         return copy_states(framework, args, info, package, out, case)

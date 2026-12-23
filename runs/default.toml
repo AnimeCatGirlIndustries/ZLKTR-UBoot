@@ -23,7 +23,11 @@ build = "build/xdj-xz"
 # published release asset: a checkout without it is blocked at the run file's check. A private
 # run file's whole-chip snapshot replaces this start.
 present = "$ZLKTR_BUILD_DIR/loader/97c90f7b-ab"
-system_volume = "0f3f9661aa4a0715a295641d11ae2ea9c53dbfbbb0aed9d0b949d8275ba35af1"
+system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
+# The system volume the unit holds now, with the images `installed-release` and
+# `installed-recovery` below: what the release-write cases start from. These three move with
+# `present` at each flash sitting.
+installed_system_volume = "0f3f9661aa4a0715a295641d11ae2ea9c53dbfbbb0aed9d0b949d8275ba35af1"
 
 [stores]
 kernel = "$ZLKTR_BUILD_DIR/kernel"
@@ -39,7 +43,7 @@ target = "emulator"
 kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu-diagnostic.dtb"
-root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
+root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
 
 # the recovery system the NAND writers run from
 [images.recovery]
@@ -48,7 +52,7 @@ target = "emulator"
 kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu.dtb"
-root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
+root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
 
 # nothing services the watchdog: the named watchdog fault image
 [images.recovery-hang]
@@ -57,7 +61,7 @@ target = "emulator"
 kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu-recovery-diagnostic.dtb"
-root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
+root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
 
 [images.utility]
 profile = "utility"
@@ -65,7 +69,7 @@ target = "emulator"
 kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu.dtb"
-root = "acead3563dbe40a0e17b3e16fa1d3ac60502bffb43b22133e83207ddd64a6fa0"
+root = "a720dd41f2c909360b1ad5675a48fb72bc3df3392271877fd0682d82e089e04b"
 
 # mounts its root from flash: no ramdisk
 [images.release]
@@ -75,6 +79,23 @@ kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
+# What the unit's kernel slots hold now (kernel b895ea0c), for the emulator: the release-write
+# cases boot this release from kernel_a and write loader copy 1 from it.
+[images.installed-release]
+profile = "release"
+target = "emulator"
+kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+variant = "release"
+tree = "imx6q-xdj-xz-emu.dtb"
+
+[images.installed-recovery]
+profile = "recovery"
+target = "emulator"
+kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+variant = "recovery"
+tree = "imx6q-xdj-xz-emu.dtb"
+root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
+
 # for the unit
 [images.recovery-hardware]
 profile = "recovery"
@@ -82,7 +103,7 @@ target = "hardware"
 kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "recovery"
 tree = "imx6q-xdj-xz.dtb"
-root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
+root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
 
 [images.utility-hardware]
 profile = "utility"
@@ -90,7 +111,7 @@ target = "hardware"
 kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "utility"
 tree = "imx6q-xdj-xz.dtb"
-root = "acead3563dbe40a0e17b3e16fa1d3ac60502bffb43b22133e83207ddd64a6fa0"
+root = "a720dd41f2c909360b1ad5675a48fb72bc3df3392271877fd0682d82e089e04b"
 
 # The factory 3.0.101 kernel behind the tag shim: not a store kernel, so a hand-kept spec.
 [images.stock-hardware]

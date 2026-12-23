@@ -1,0 +1,399 @@
+"""Loader copy 1 written from a running release: the one write a unit needs when its installed
+loader cannot reach recovery (docs/sitting.md).
+
+The start is a chip holding what the unit holds, by the run file: the present loader
+(`[rollout] present`) in both copies, the release and the recovery of the installed kernel in
+kernel_a and kernel_b (the images `installed-release` and `installed-recovery`), and the installed
+system volume (`[rollout] installed_system_volume`) in a laid-out UBI partition. Nothing is
+served, so the present loader boots the release from kernel_a, as the unit does at every start.
+
+  release-write        The supervisor is told to hold the deck (/run/deck.hold) and the machine
+                       is kept so for longer than the watchdog's period. The services writer,
+                       started from this host, writes the build under test into copy 1 with the
+                       recovery root's block writer staged in RAM: that writer on the installed
+                       kernel and its MTD driver. An ordinary restart; the new loader says its
+                       build and fetches recovery from the boot host by itself. From recovery:
+                       copy 2, a restart naming the second copy, then both copies restored. The
+                       chip is then byte for byte the start outside the UBI partition and boots
+                       as it did.
+  release-write-cut-firmware, release-write-cut-fcb
+                       The same write, with the power lost inside a block of copy 1, or inside
+                       an FCB block. The machine must start the release again from flash, and
+                       the same package, from the release, must finish the write.
+  release-write-lost   The host's writer killed with its connection after copy 1's first block.
+                       What it left running on the machine is waited for, no second writer
+                       starts beside it, and the same package finishes the write.
+  release-write-refused  Each condition the release admission refuses, on the running machine:
+                       the deck not held, a package for copy 2, another writer, no writer.
+
+What this cannot show is in docs/sitting.md: the emulator's chip has no worn cells and takes no
+time to erase or program.
+"""
+import gzip
+import json
+import os
+import shutil
+import signal
+import subprocess
+import time
+import traceback
+from pathlib import Path
+
+from .contract import PAGE, ROOT, published_image, require, sha256, verify_build
+from .emulator import B_BOOT_FILE, RunDir, free_port, guest, tftp_put
+from .fit import XS, ensure
+from .installation import LOCKED, delivery, delivery_argv, guard_rows, names_source, to_recovery, wait_ssh
+from .nand import RAW_PAGE, SLOTS, put_payload
+from .release import INIT, LOADER_BANNER, MOUNTED, chip
+from .rollout import flashroot, partition, sha256_bytes
+from .slot import forward_state
+
+CASES = ("release-write", "release-write-cut-firmware", "release-write-cut-fcb", "release-write-lost", "release-write-refused")
+HOLD_FILE = "/run/deck.hold"
+# Seconds the machine is kept with the deck held before the restart: past the watchdog's period
+# (60 s) with the loader's and the kernel's own margins behind it. A supervisor that stopped
+# kicking with its program held would reset inside it.
+HELD_SECONDS = 150
+
+
+def cpio_member(archive, name):
+    """The bytes of a regular file in a newc cpio archive (an initramfs, uncompressed)."""
+    at = 0
+    while at + 110 <= len(archive):
+        if archive[at:at + 6] != b"070701":
+            at += 4 if archive[at:at + 4] == b"\0\0\0\0" else len(archive)      # padding between archives
+            continue
+        fields = [int(archive[at + 6 + i * 8:at + 14 + i * 8], 16) for i in range(13)]
+        size, name_size = fields[6], fields[11]
+        start = (at + 110 + name_size + 3) & ~3
+        found = archive[at + 110:at + 110 + name_size - 1].decode()
+        if found == name:
+            return archive[start:start + size]
+        at = (start + size + 3) & ~3
+    raise ValueError(f"no {name} in the archive")
+
+
+def recovery_writer(target, directory):
+    """The block writer of the recovery root the loader packages bind, as a file on this host:
+    taken out of that root's image and checked against the hash the packages carry."""
+    import tomllib
+    from . import bootcopy
+    spec = tomllib.loads(Path(bootcopy.RECOVERY[target]).read_text())
+    data = cpio_member(gzip.decompress(Path(spec["inputs"]["initrd"]["path"]).read_bytes()), "sbin/mtd-block-write")
+    path = directory / "mtd-block-write"
+    path.write_bytes(data)
+    require(sha256(path) == bootcopy.tools(target)["writer"], "the recovery root's block writer differs from its manifest")
+    return path
+
+
+def start_chip(framework, args, out):
+    """The chip the cases start from, made once: what the unit holds. Returns (its keeper, its
+    path, a record)."""
+    for name, value in (("[rollout] present", args.run.present_build), ("[rollout] installed_system_volume", args.run.installed_system_volume)):
+        require(value is not None, f"the run file names no {name}")
+    present = args.run.present_build
+    recovery = ensure(args.run.image("recovery"), args.build)
+    # Packaged with the build under test's tools, as the rollout packages what the present loader boots:
+    # a published build keeps its ROM image and tools, not the files packaging reads.
+    slots = {"a": ensure(args.run.image("installed-release"), args.build), "b": ensure(args.run.image("installed-recovery"), args.build)}
+    keep = RunDir()
+    nand = keep.path / "start.img"
+    chip(framework, args, {"image": published_image(present)}, recovery[0], nand, build=present)
+    tftp = keep.path / "tftp"
+    (tftp / "xdj").mkdir(parents=True)
+    port = free_port()
+    store = out / "start-xs-store"
+    volume = args.run.installed_system_volume
+    ubi = partition("ubi", args.build)
+    first, last = ubi["offset"] // PAGE, (ubi["offset"] + ubi["bytes"]) // PAGE - 1
+    with guest(framework, args, nand, out / "start-boot", tftp, port) as (console, qmp, void):
+        qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value="clear;" + ";".join(
+            f"fail {op} {a}-{b} times=always" for a, b in ((0, first - 1), (last + 1, 131071)) for op in ("program", "erase")))
+        to_recovery(framework, args, console, void.parent, port, tftp, recovery)
+        review = flashroot(port, "plan", volume, out / "start-plan-flashroot.json", store)
+        require(review.get("operation") == "update", f"the release chip is not laid out for an update: {review.get('operation')}")
+        done = flashroot(port, "update", volume, out / "start-update-flashroot.json", store, timeout=3000)
+        require(done.get("passed") and done.get("image_sha256") == volume.name, "the installed system volume was not put into the chip")
+        require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the update wrote outside the ubi partition")
+        qmp.cmd("stop")
+    for name, fit in slots.items():
+        put_payload(framework["nandpack"], nand, *SLOTS[name], fit[0].read_bytes())
+    record = dict(present=json.loads((present / "manifest.json").read_text())["build_id"], system_volume=volume.name,
+                  kernel_a_fit_sha256=sha256(slots["a"][0]), kernel_b_fit_sha256=sha256(slots["b"][0]),
+                  kernel_a_image=slots["a"][1]["image_id"], chip_sha256=sha256(nand))
+    return keep, nand, record
+
+
+def outside_ubi(path, build):
+    ubi = partition("ubi", build)
+    u0, u1 = ubi["offset"] // PAGE * RAW_PAGE, (ubi["offset"] + ubi["bytes"]) // PAGE * RAW_PAGE
+    cells = Path(path).read_bytes()
+    return cells[:u0] + cells[u1:]
+
+
+def release_guard(steps, build):
+    """The write guard while a release writes a loader: its package's blocks, and the ubi
+    partition, where the release has config and data mounted read-write."""
+    ubi = partition("ubi", build)
+    return guard_rows(list(steps) + [dict(offset=ubi["offset"], bytes=ubi["bytes"])], 0)
+
+
+def from_flash(framework, args, console, void, port, start, image, loader=None):
+    """Nothing served: the loader reads kernel_a and the installed release runs. Returns the
+    machine and what the console said. `loader`: text the loader must say (its build)."""
+    console.until(MOUNTED, args.seconds + 90, start)
+    console.until(INIT, 30, start)
+    text = console.data[start:].decode(errors="replace")
+    require("XZ_NETWORK_BOOT_FAILED" in text and "read from kernel_a" in text, "the loader did not go on to kernel_a with nothing served")
+    require(loader is None or loader in text, f"the loader that started is not the one expected: no {loader!r}")
+    machine = wait_ssh(framework, void.parent, port, args.seconds)
+    rc, line = machine.ssh("cat /proc/cmdline")
+    words = line.split()
+    require(rc == 0 and "zlktr.image=" + image in words and names_source(words, "nand-a") and "dev" in words and "root=ubi0:system" in words,
+            f"the machine is not running the installed release from kernel_a: {line.strip()}")
+    return machine, text
+
+
+def hold_deck(machine):
+    """The supervisor told to hold its program, and the program stopped: as the sitting does."""
+    rc, out = machine.ssh(f"touch {HOLD_FILE} && (kill $(pidof deck) 2>/dev/null; true) && "
+                          "i=0; while pidof deck >/dev/null && [ $i -lt 30 ]; do i=$((i + 1)); sleep 1; done; pidof deck || echo none")
+    require(rc == 0 and out.strip().splitlines()[-1] == "none", f"the deck did not stay stopped under the hold: {out.strip()[-200:]}")
+    return time.monotonic()
+
+
+def release_write(framework, args, info, base, out, case):
+    from . import bootcopy
+    directory = out / case
+    directory.mkdir()
+    run = RunDir()
+    nand = run.path / "nand.img"
+    result = dict(case=case, status="failed", steps=[])
+    cut = {"release-write-cut-firmware": "firmware", "release-write-cut-fcb": "fcb"}.get(case)
+    try:
+        nxt = args.build
+        recovery = ensure(args.run.image("recovery"), nxt)
+        installed = ensure(args.run.image("installed-release"), nxt)[1]["image_id"]
+        banner = f"Build: {info['manifest']['build_id']}\r"
+        shutil.copyfile(base, nand)
+        nand.chmod(0o644)
+        begin = run.path / "start.img"
+        shutil.copyfile(nand, begin)
+        writer = recovery_writer("emulator", run.path)
+        result.update(next=info["manifest"]["build_id"], writer_sha256=sha256(writer))
+        port = free_port()
+        tftp = run.path / "tftp"
+        (tftp / "xdj").mkdir(parents=True)
+        loader, back = directory / "copy1", directory / "restore-copy1"
+
+        def note(text):
+            result["steps"].append(text)
+            print(f"  {case}: {text}", flush=True)
+
+        def prepare(machine, console):
+            """From the running release: the deck held, the capture, the packages (once)."""
+            held = hold_deck(machine)
+            if not loader.exists():
+                snapshot = directory / "capture-copy1"
+                delivery(port, "capture", snapshot, directory / "capture-copy1.json")
+                manifest = bootcopy.install(framework, nxt, 1, snapshot, loader, "emulator")
+                require(manifest["steps"], "copy 1 already holds the build under test")
+                bootcopy.restore(framework, nxt, 1, snapshot / "boot.raw", forward_state(snapshot, loader, "boot", directory / "after-copy1"),
+                                 back, "emulator")
+            return held, json.loads((loader / "manifest.json").read_text())
+
+        boots = 1
+        with guest(framework, args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
+            def refused():
+                return qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail")
+
+            qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=release_guard([], nxt))
+            machine, text = from_flash(framework, args, console, void, port, 0, installed)
+            require(banner not in text, "the starting loader is already the build under test")
+            note("power-on with nothing served: the present loader started the installed release from kernel_a")
+            held, manifest = prepare(machine, console)
+            steps = manifest["steps"]
+            guard = release_guard(steps, nxt)
+
+            if case == "release-write-refused":
+                refusals = result["refusals"] = {}
+
+                def refusal(name, why, path=loader, operation="install", tool=writer, before=None, after=None):
+                    if before:
+                        machine.ssh(before)
+                    qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=guard)
+                    done = delivery(port, operation, path, directory / f"refused-{name}.json", check=False, writer=tool, timeout=600)
+                    log = (directory / f"refused-{name}.log").read_text()
+                    if after:
+                        machine.ssh(after)
+                    require(done["returncode"] != 0 and why in log, f"{name}: not refused with {why!r}: {log[-300:]}")
+                    refusals[name] = why
+
+                snapshot = directory / "capture-copy1"
+                second = directory / "copy2"
+                bootcopy.install(framework, nxt, 2, snapshot, second, "emulator")
+                other = run.path / "other-writer"
+                other.write_bytes(writer.read_bytes() + b"\0")
+                refusal("deck-not-held", "the supervisor is not holding the deck", before=f"rm {HOLD_FILE}; sleep 3", after=f"touch {HOLD_FILE}; kill $(pidof deck); sleep 2")
+                refusal("copy-2", "only copy 1 is written from it", path=second)
+                refusal("other-writer", "the writer named differs from qualified input", tool=other)
+                refusal("no-writer", "name the recovery build's with --writer", tool=None)
+                refusal("named-restart", "a named restart is recovery's", operation="restart")
+                qmp.cmd("stop")
+                require(refused() == 0, "a refused write reached the chip")
+                require(outside_ubi(nand, nxt) == outside_ubi(begin, nxt), "a refused write changed the chip outside the ubi partition")
+                note(f"refused, with nothing written: {', '.join(refusals)}")
+                result["status"] = "passed"
+                return result
+
+            if cut:
+                # The power lost inside one block: copy 1's second block, or the first FCB block
+                # the package returns to copy 1 (every FCB is then pointed at copy 2, or torn).
+                step = next(s for s in steps if s["kind"] == ("firmware" if cut == "firmware" else "fcb"))
+                if cut == "firmware":
+                    step = [s for s in steps if s["kind"] == "firmware"][1]
+                rule = f"cut program {step['offset'] // PAGE + (1 if cut == 'firmware' else 0)} keep=64"
+                qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=guard + ";" + rule)
+                delivery(port, "install", loader, directory / "install-cut.json", check=False, writer=writer, timeout=600, cut_console=console)
+                require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-cut") == 1, "the power cut did not fire exactly once")
+                require(refused() == 0, "the cut write touched a block its package did not declare")
+                result["cut"] = dict(kind=step["kind"], offset=step["offset"], rule=rule)
+                note(f"power lost inside the {step['kind']} block at {step['offset']:#x}, the write under way from the release")
+            elif case == "release-write-lost":
+                qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=guard)
+                first = next(i for i, s in enumerate(steps) if s["kind"] == "firmware")
+                argv = delivery_argv(port, "install", loader, directory / "install-lost.json", writer=writer)
+                process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+                seen = []
+                for line in process.stdout:
+                    seen.append(line)
+                    if line.startswith(f"Verified step {first}:"):
+                        os.killpg(process.pid, signal.SIGKILL)      # the host's writer and its connection, at once
+                        break
+                process.wait(10)
+                (directory / "install-lost.log").write_text("".join(seen))
+                require(any(l.startswith(f"Verified step {first}:") for l in seen), "the write did not reach copy 1's first block")
+                review = delivery(port, "plan", loader, directory / "plan-after-lost.json", writer=writer, timeout=600)
+                rc, alive = machine.ssh("pidof mtd-block-write || echo none")
+                require(alive.strip() == "none", "a block writer is still running on the machine after the plan waited for it")
+                require(not review["installed"] and review["resumed"] and review["done"] > first, f"the lost write is not where it can be resumed: {review}")
+                result["lost"] = dict(killed_after_step=first, done=review["done"], partial=review["partial"], remaining=len(review["steps"]))
+                note(f"the host's writer killed after step {first}: the machine is at step {review['done']}"
+                     f"{' with its block partial' if review['partial'] else ''}, no writer running, {len(review['steps'])} steps left")
+                done = delivery(port, "install", loader, directory / "install-resumed.json", writer=writer, timeout=600)
+                require(done.get("complete") and refused() == 0, "the same package did not finish the lost write")
+                note("the same package, from the release, finished the write")
+            else:
+                qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=guard)
+                began = time.monotonic()
+                delivery(port, "plan", loader, directory / "plan-copy1.json", writer=writer, timeout=600)
+                done = delivery(port, "install", loader, directory / "install-copy1.json", writer=writer, timeout=600)
+                require(done.get("complete") and done.get("protected_unchanged") and refused() == 0, "the copy 1 write from the release failed or touched an undeclared block")
+                result["write_seconds"] = round(time.monotonic() - began, 1)
+                note(f"copy 1 written from the release by the staged recovery writer ({len(steps)} blocks, {result['write_seconds']} s on this host)")
+
+            if not cut:
+                restarted(framework, args, console, qmp, void, port, tftp, recovery, banner, machine, held, result, note)
+                if case == "release-write-lost":
+                    result["status"] = "passed"
+                    return result
+                # Copy 2 from recovery, as rehearsed in the rollout, then both copies back.
+                snapshot = directory / "capture-copy2"
+                delivery(port, "capture", snapshot, directory / "capture-copy2.json")
+                second, back2 = directory / "copy2", directory / "restore-copy2"
+                manifest = bootcopy.install(framework, nxt, 2, snapshot, second, "emulator")
+                bootcopy.restore(framework, nxt, 2, snapshot / "boot.raw", forward_state(snapshot, second, "boot", directory / "after-copy2"), back2, "emulator")
+                qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=guard_rows(manifest["steps"], 0))
+                delivery(port, "plan", second, directory / "plan-copy2.json", timeout=600)
+                delivery(port, "install", second, directory / "install-copy2.json", timeout=600)
+                require(refused() == 0, "the copy 2 write touched a block its package did not declare")
+                qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)
+                start = len(console.data)
+                delivery(port, "restart", second, directory / "restart-copy2.json", mode="secondary")
+                console.until(b"Not backgrounding", args.seconds + 60, start)
+                text = console.data[start:].decode(errors="replace")
+                require(banner in text and "zlktr.source=tftp" in text and "failure stops at the console" not in text,
+                        "the restart naming the second copy did not run the new loader from copy 2")
+                wait_ssh(framework, void.parent, port, args.seconds)
+                note(f"copy 2 written from recovery ({len(manifest['steps'])} blocks); a restart naming it ran the new loader, which fetched recovery")
+                for copy, package in ((2, back2), (1, back)):
+                    steps = json.loads((package / "manifest.json").read_text())["steps"]
+                    qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=guard_rows(steps, 0))
+                    delivery(port, "plan", package, directory / f"plan-restore-copy{copy}.json", timeout=600)
+                    delivery(port, "restore", package, directory / f"restore-copy{copy}.json", timeout=600)
+                    require(refused() == 0, f"the restore of copy {copy} touched a block its package did not declare")
+                qmp.cmd("stop")
+                require(outside_ubi(nand, nxt) == outside_ubi(begin, nxt), "after both restores the chip differs from the start outside the ubi partition")
+                result["restored_outside_ubi_sha256"] = sha256_bytes(outside_ubi(nand, nxt))
+                note("both copies restored from recovery: outside the ubi partition the chip is byte for byte the start")
+
+        if cut:
+            # The power comes back with nothing served: a loader must start the release again.
+            boots += 1
+            with guest(framework, args, nand, directory / f"boot-{boots}", tftp, port) as (console, qmp, void):
+                def refused():
+                    return qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail")
+
+                qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=release_guard([], nxt))
+                machine, text = from_flash(framework, args, console, void, port, 0, installed)
+                result["cut"]["started"] = "the build under test" if banner in text else "the present loader"
+                note(f"power back, nothing served: {result['cut']['started']} started the installed release from kernel_a")
+                held, manifest = prepare(machine, console)
+                qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=release_guard(manifest["steps"], nxt))
+                review = delivery(port, "plan", loader, directory / "plan-after-cut.json", writer=writer, timeout=600)
+                require(not review["installed"] and review["resumed"], f"the cut write is not where it can be resumed: {review}")
+                done = delivery(port, "install", loader, directory / "install-resumed.json", writer=writer, timeout=600)
+                require(done.get("complete") and refused() == 0, "the same package did not finish the cut write")
+                result["cut"].update(done=review["done"], partial=review["partial"])
+                note(f"the same package, from the release, finished the write from step {review['done']}")
+                restarted(framework, args, console, qmp, void, port, tftp, recovery, banner, machine, held, result, note)
+            result["status"] = "passed"
+            return result
+
+        boots += 1
+        (tftp / B_BOOT_FILE).unlink()
+        with guest(framework, args, nand, directory / f"boot-{boots}", tftp, port) as (console, qmp, void):
+            qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=release_guard([], nxt))
+            machine, text = from_flash(framework, args, console, void, port, 0, installed)
+            require(banner not in text, "the restored chip still starts the build under test")
+            note("power-on with nothing served: the present loader starts the installed release again")
+        result["status"] = "passed"
+    except Exception as exc:
+        result["error"] = f"{type(exc).__name__}: {exc}"
+        result["traceback"] = traceback.format_exc()
+    finally:
+        run.close(True)
+        (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+        print(f"{result['status'].upper()}: {case}" + (f": {result['error']}" if "error" in result else ""), flush=True)
+    return result
+
+
+def restarted(framework, args, console, qmp, void, port, tftp, recovery, banner, machine, held, result, note):
+    """The release, its deck held for longer than the watchdog's period, restarted the ordinary
+    way with the boot server answering: the new loader says its build, is entered as the first
+    copy and fetches recovery by itself."""
+    wait = HELD_SECONDS - (time.monotonic() - held)
+    if wait > 0:
+        time.sleep(wait)
+    rc, out = machine.ssh("pidof deck || echo none; cat /proc/uptime")
+    lines = out.strip().splitlines()
+    require(rc == 0 and lines[0] == "none", f"the deck did not stay held: {out.strip()[-200:]}")
+    text = console.data.decode(errors="replace")
+    require(text.count(LOADER_BANNER) == 1 and "Kernel panic" not in text, "the release reset or panicked with its deck held")
+    result["held_seconds"] = round(time.monotonic() - held)
+    note(f"the deck held for {result['held_seconds']} s: no reset, the watchdog kicked by the supervisor")
+    tftp_put(tftp, B_BOOT_FILE, recovery[0])
+    qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value="clear;" + ";".join(
+        f"fail {op} {a}-{b} times=always" for a, b in ((0, SLOTS['b'][0] // PAGE + SLOTS['b'][1] // PAGE - 1),) for op in ("program", "erase")))
+    start = len(console.data)
+    machine.ssh("nohup sh -c 'sleep 1; reboot' >/dev/null 2>&1 &")
+    console.until(b"Not backgrounding", args.seconds + 90, start)
+    text = console.data[start:].decode(errors="replace")
+    require(banner in text and text.count(LOADER_BANNER) == 1, "the restart did not run the build under test")
+    require("failure stops at the console" in text, "the new loader was not entered as the first copy")
+    require("zlktr.source=tftp" in text and text.count("sha256+ OK") == 3, "the new loader did not fetch and verify recovery by itself")
+    require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the restart wrote to the loader or the kernel slots")
+    recovered = wait_ssh(framework, void.parent, port, args.seconds)
+    rc, line = recovered.ssh("cat /proc/cmdline")
+    require(rc == 0 and "recovery" in line.split() and "zlktr.image=" + recovery[1]["image_id"] in line.split(), "the new loader started another image than recovery")
+    note("an ordinary restart of the release: the new loader, entered as the first copy, said its build and fetched recovery from the boot host")

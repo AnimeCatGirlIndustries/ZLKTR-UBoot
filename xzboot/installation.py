@@ -35,9 +35,15 @@ def names_source(words, source):
     text = words if isinstance(words, str) else " ".join(words)
     return source in SOURCE_WORD.findall(text)
 
-def delivery(port, operation, path, out, mode='secondary', timeout=240, check=True, cut_console=None):
+def delivery_argv(port, operation, path, out, mode='secondary', writer=None):
+    """The services project's loader runner, as a command: `writer` names the block writer for a release."""
     runner = XS.parents[2] / 'tests/emulator/bootloader.py'
-    argv = [str(XS.parent / 'python'), str(runner), '--port', str(port), '--out', str(out), '--mode', mode, operation, str(path)]
+    return ([str(XS.parent / 'python'), '-u', str(runner), '--port', str(port), '--out', str(out), '--mode', mode]
+            + (['--writer', str(writer)] if writer else []) + [operation, str(path)])
+
+
+def delivery(port, operation, path, out, mode='secondary', timeout=240, check=True, cut_console=None, writer=None):
+    argv = delivery_argv(port, operation, path, out, mode, writer)
     start = len(cut_console.data) if cut_console else 0
     process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
     deadline = time.monotonic() + timeout
