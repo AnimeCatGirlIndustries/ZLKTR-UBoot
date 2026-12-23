@@ -21,9 +21,9 @@ served, so the present loader boots the release from kernel_a, as the unit does 
                        an FCB block. The machine must start the release again from flash, and
                        the same package, from the release, must finish the write.
   release-write-lost   The host's writer killed with its connection inside copy 1's second
-                       block, the machine's block writer held stopped there. The next plan
-                       waits for that writer, no second one starts beside it, and the same
-                       package finishes the write.
+                       step, the machine's block writer held there waiting for its staged
+                       block. The next plan waits for that writer, which then writes its
+                       block, and the same package finishes the write.
   release-write-refused  Each condition the release admission refuses, on the running machine:
                        the deck not held, a package for copy 2, another writer, no writer, a
                        named restart. The other refusals (another image, storage plugged in,
@@ -264,22 +264,25 @@ def release_write(framework, args, info, base, out, case):
             elif case == "release-write-lost":
                 qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=guard)
                 first = next(i for i, s in enumerate(steps) if s["kind"] == "firmware")
-                # A named fault: the block writer of copy 1's second block (its staged file names the
-                # step) is stopped where it stands, as a slow chip would hold it, so the connection
-                # is lost with that step under way. The watcher is in place before the write starts.
-                machine.ssh(f"nohup sh -c 'until p=$(pidof mtd-block-write) && grep -q step-{first + 1}.raw /proc/$p/cmdline 2>/dev/null; do usleep 2000; done; "
-                            "kill -STOP $p; echo $p >/tmp/writer-stopped' >/dev/null 2>&1 &")
+                # A named fault: the staged block of copy 1's second step is slow to read. Once every
+                # block is staged and checked (the first step is done), that file becomes a pipe with
+                # no writer, so the step's block writer waits on it, before its erase, until the
+                # bytes are let through. The connection is lost with that step under way.
+                held = f"/tmp/xs-loader/step-{first + 1}"
                 argv = delivery_argv(port, "install", loader, directory / "install-lost.json", writer=writer)
                 process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
                 seen = []
                 try:
                     for line in process.stdout:
                         seen.append(line)
+                        if line.startswith("Verified step 0:"):
+                            rc, said = machine.ssh(f"mv {held}.raw {held}.real && mkfifo {held}.raw && echo held")
+                            require(said.strip() == "held", f"the staged block could not be held: {said}")
                         if line.startswith(f"Verified step {first}:"):
                             break
                     require(seen and seen[-1].startswith(f"Verified step {first}:"), "the write did not reach copy 1's first block")
                     deadline = time.monotonic() + 120
-                    while machine.ssh("cat /tmp/writer-stopped 2>/dev/null")[1].strip() == "":
+                    while machine.ssh(f"p=$(pidof mtd-block-write) && grep -c step-{first + 1}.raw /proc/$p/cmdline")[1].strip() != "1":
                         require(time.monotonic() < deadline, "no block writer started for copy 1's second block")
                         time.sleep(1)
                 finally:
@@ -298,7 +301,7 @@ def release_write(framework, args, info, base, out, case):
                         time.sleep(1)
                     time.sleep(10)
                     require(plan.poll() is None and machine.ssh("(ps w 2>/dev/null || ps) | grep -c '[w]hile pidof'")[1].strip() != "0", "the plan stopped waiting with the writer still on the machine")
-                    machine.ssh("kill -CONT $(cat /tmp/writer-stopped)")
+                    machine.ssh(f"nohup sh -c 'cat {held}.real >{held}.raw' >/dev/null 2>&1 &")
                     log = plan.communicate(timeout=600)[0]
                 finally:
                     if plan.poll() is None:
@@ -308,11 +311,10 @@ def release_write(framework, args, info, base, out, case):
                 review = json.loads((directory / "plan-after-lost.json").read_text())
                 require(machine.ssh("pidof mtd-block-write || echo none")[1].strip() == "none", "a block writer is still running on the machine after the plan waited for it")
                 require(not review["installed"] and review["resumed"], f"the lost write is not where it can be resumed: {review}")
-                # Held in step first + 1: let go, the writer finished that block (first + 2 steps done),
-                # or it ended with the connection and the block is partial (first + 1 done).
-                require((review["done"], review["partial"]) in ((first + 2, False), (first + 1, True)), f"the writer was not held inside step {first + 1}: {review}")
+                # Held in step first + 1 and let go, the writer wrote that block: first + 2 steps done.
+                require((review["done"], review["partial"]) == (first + 2, False), f"the held writer did not finish step {first + 1}: {review}")
                 result["lost"] = dict(killed_inside_step=first + 1, done=review["done"], partial=review["partial"], remaining=len(review["steps"]))
-                note(f"the host's writer killed inside step {first + 1}, the machine's block writer held: the plan waited for it, one writer, and the machine is at step "
+                note(f"the host's writer killed inside step {first + 1}, the machine's block writer held: the plan waited for it, and the machine is at step "
                      f"{review['done']}{' with its block partial' if review['partial'] else ''}, {len(review['steps'])} steps left")
                 done = delivery(port, "install", loader, directory / "install-resumed.json", writer=writer, timeout=600)
                 require(done.get("complete") and refused() == 0, "the same package did not finish the lost write")
