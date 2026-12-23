@@ -1,10 +1,12 @@
 # Main-screen bring-up
 
 The loader brings the main screen up in `board_late_init()`, before a kernel is loaded: the
-panel's mode, its clocks and the backlight all from the board tree, a solid magenta frame, the
-backlight lit after one whole frame of it. Every kernel variant takes the running display over
-(simpledrm holding the tree's simple-framebuffer clocks, then imx-drm). Seen on the unit
-(2026-12-06): a clean start warm and cold, and the hand-over held in recovery and release.
+panel's mode, its clocks and the backlight from the board tree, a solid magenta frame, the
+backlight lit after ten whole frames of it (the loader's own count, in its companion tree).
+Every kernel variant takes the running display over (simpledrm holding the tree's
+simple-framebuffer clocks, then imx-drm). Seen on the unit: the hand-over held in recovery
+and release (2026-12-06); with the backlight after one frame, white before the picture from
+power-on (2026-12-23, below). Ten frames has not been seen on the unit.
 Jog displays use separate controllers and are outside this change.
 
 ## Source and sequence
@@ -28,7 +30,7 @@ loader starts; the board code holds no copy. Linux reads the same nodes.
 | Video clock | `clock-frequency`: PLL5 = 7 × 4 × the pixel clock, an integer multiple of 24 MHz, or the panel is refused | PLL5 840 MHz (×35), / 4, LDB / 7 → 30 MHz |
 | Path | `ldb` `lvds-channel@0` | IPU1 DI0 → LVDS0, 18 bits |
 | Backlight | the panel's `backlight` link to the `pwm-backlight` node, through U-Boot's `simple-panel` and `pwm_backlight` drivers: `pwms` (PWM1, 20,000 ns), `brightness-levels` with `num-interpolated-steps`, `default-brightness-level`, `enable-gpios`, its pin group | levels 248 down to 0 (the PWM is the IS31BL3555's current trim: the light falls as the duty rises), default 89 = duty 64 %, PWM1 846 of 1318 counts |
-| When the backlight comes on | the panel node's `backlight-after-frames`: after the picture is in memory, the next end of frame (IPU1, channel 23) starts a whole frame, then that many complete frames are scanned (each wait with a deadline of three frame periods; a display that does not scan stays dark). Then the backlight node: the PWM trim at the default level, then `BL_EN` (the IS31BL3555's order, its datasheet's Fig. 20) | 10 whole frames (162 ms): the loader's own count, in its companion tree, in place of the board tree's 1. With 1, on the unit on 2026-12-23 (the owner watching, loader 97c90f7b-ab, the same display code): a restart with the power kept showed no white, perhaps a tear on the first frame; from power-on the screen was white for a frame or two, dark for a frame, then the picture. So a panel that has just been powered shows the picture four to five frames after the signal starts, and a panel that stayed powered at once. 10 has not been seen on the unit yet. PWM1 to 64 %; `BL_EN` |
+| When the backlight comes on | the panel node's `backlight-after-frames`: after the picture is in memory, the next end of frame (IPU1, channel 23) starts a whole frame, then that many complete frames are scanned (each wait with a deadline of three frame periods; a display that does not scan stays dark). Then the backlight node: the PWM trim at the default level, then `BL_EN` (the IS31BL3555's order, its datasheet's Fig. 20) | 10 whole frames (162 ms): the loader's own count, in its companion tree, in place of the board tree's 1. With 1, on the unit on 2026-12-23 (the owner watching, loader 97c90f7b-ab, the same display code): a restart with the power kept showed no white, and the owner said "maybe a tear on the first frame"; from power-on the screen was white for a frame or two, dark for a frame, then the picture. So a panel that has just been powered shows the picture four to five frames after the signal starts, and a panel that stayed powered at once. 10 has not been seen on the unit yet. PWM1 to 64 %; `BL_EN` |
 | Framebuffer | | RGB565, 800×480×2 bytes; video-uclass reservation near the top of RAM |
 
 U-Boot's `pwm_backlight` gained, as Linux's driver has them, `num-interpolated-steps`, the

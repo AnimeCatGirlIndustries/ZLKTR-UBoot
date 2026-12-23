@@ -13,7 +13,7 @@ partition is never written.
 
 | Region | Holds now | To hold | From |
 |---|---|---|---|
-| Loader copy 1, then copy 2 | build 97c90f7b-ab | build 3918dc6b | the loader store |
+| Loader copy 1, then copy 2 | build 97c90f7b-ab | build 0c45dcf8 | the loader store |
 | kernel_b | the recovery FIT of kernel b895ea0c | the run file's `recovery-hardware` image on kernel 5673a1b1 | [runs/default.toml](../runs/default.toml) |
 | ubi, the system volume | system volume 0f3f9661 | system volume 2521eee2, built from the deck project's main (da531f1, on Core dfcca8f) | the root store; the run file's `[rollout] system_volume` |
 | kernel_a | the release FIT of kernel b895ea0c | the run file's `release-hardware` image on kernel 5673a1b1 | [runs/default.toml](../runs/default.toml) |
@@ -46,7 +46,7 @@ not tried on the unit.
 
 ## Loader copy 1 from the running release
 
-Built (zlktr-services 1e0629b) and rehearsed on build 3918dc6b; the results are under
+Built (zlktr-services 1e0629b) and rehearsed on build 0c45dcf8; the results are under
 [Rehearsed](#rehearsed).
 
 Read from the unit, 2026-12-22, read-only, the release from kernel_a running:
@@ -79,7 +79,7 @@ is decided by what the unit runs, not by an option, and it relaxes nothing it do
 | 3 | the bounded block writer staged to `/tmp` from the recovery build in the store, its hash the package's `tools_sha256` writer, run from there; `/tmp` with room and not `noexec` | a writer whose hash differs; never the general `nandwrite` |
 | 4 | the boot partition not attached to UBI; everything mounted from a device is on the `ubi` partition; no storage plugged in | boot attached to UBI; a stick mounted |
 | 5 | no deck program running: the supervisor holds it (`/run/deck.hold` present, no `deck` process), so nothing is loaded and nothing reads the chip for sound; no library share mounted | a deck program running, the image's own or a delivered one; a share mounted |
-| 6 | a whole raw read of the boot partition, twice and equal, kept on the development host with its hash in the journal before the first erase | a read that differs between the two |
+| 6 | the boot partition exactly as the package's capture has it. The capture (step 2, `xs bootloader capture`) reads it whole twice and is kept on the development host; the writer compares the partition with the package before the first erase | a capture whose two reads differ; a partition that is at none of the package's steps |
 
 There is no named restart, so nothing is armed. The restart afterwards is an ordinary one,
 on the owner's word.
@@ -137,7 +137,7 @@ installed system volume):
    inside an FCB block: each must leave a unit that starts, and the write must resume.
 5. The connection killed inside a step of copy 1, then the same package again: the writer
    on the unit is waited for, no second one starts, and the write resumes and completes.
-6. Each refusal in the table above, by its own test.
+6. The refusals: rows 2, 3 and 5 and a named restart on the emulator; rows 1, 4 and 6 by the services project's host tests.
 
 What the rehearsal does not show. The emulator's chip is a file of raw pages behind a model
 of the controller and of the BCH block. It computes and checks the same parity, so layout,
@@ -151,7 +151,7 @@ copy's read through ECC after the write are what cover that on the unit itself.
 
 ## Rehearsed
 
-On the emulator (v20261222-1), loader build 3918dc6b, kernel 5673a1b1, recovery root
+On the emulator (v20261222-1), loader build 0c45dcf8, kernel 5673a1b1, recovery root
 185ec1d3, from a chip holding what the unit holds: 97c90f7b-ab in both copies, the release
 and recovery of kernel b895ea0c in the slots, system volume 0f3f9661. All five cases passed
 (2026-12-23):
@@ -159,10 +159,10 @@ and recovery of kernel b895ea0c in the slots, system volume 0f3f9661. All five c
 | Case | Shown |
 |---|---|
 | `release-write` | copy 1 written from the release by the recovery build's writer staged to `/tmp`, 12 blocks, 312 s on the host; the deck held stopped throughout with no reset; an ordinary restart entered the new loader as the first copy, it said its build and fetched recovery; copy 2 from recovery and a restart naming it ran the new loader; both copies restored; everything outside `ubi` byte for byte the start; a cold boot starts the installed loader and release again |
-| `release-write-refused` | each refusal in the admission table |
-| `release-write-lost` | the connection killed inside a step of copy 1: the writer on the unit was waited for, no second one started, the same package completed the write |
+| `release-write-refused` | on the running machine, with nothing written: the deck not held (row 5), a package for copy 2 (row 2), a writer whose hash differs and no writer (row 3), a named restart. Rows 1, 4 and 6 are refused in the services project's host tests, not on the emulator |
+| `release-write-lost` | the host's writer and its connection killed inside copy 1's second block, the block writer on the machine held stopped there as a slow chip would hold it: the next plan waited for it, one writer ran, and the same package completed the write |
 | `release-write-cut-firmware` | power lost inside a block of copy 1: the unit started; the same package completed the write |
-| `release-write-cut-fcb` | power lost inside an FCB block during the first redirect: the installed loader started the release again; the same package completed the write from its first step |
+| `release-write-cut-fcb` | power lost inside an FCB block during the first redirect (a cut while an FCB returns to copy 1 is not rehearsed from a release; `loader-a-states` builds and boots those states): the installed loader started the release again; the same package completed the write from its first step |
 
 Also on this build, in the emulator: with the environment erased the loader says it has no
 factory address, takes a random one and fetches recovery (`auto-no-identity`); with the
@@ -173,7 +173,7 @@ cable in the switch's port 5 it finds the link there and fetches recovery
 
 | # | What | State |
 |---|---|---|
-| 0 | The loader rebuilt: the backlight after ten frames (with one frame the owner saw, 2026-12-23, nothing white on a restart with the power kept, and from power-on white for a frame or two, then dark for a frame, then the magenta); no factory record needed for the network boot; the link taken on any jack. Everything below is on that build | build 3918dc6b, published. Ten frames has not been seen on the unit: step 4a looks |
+| 0 | The loader rebuilt: the backlight after ten frames (with one frame the owner saw, 2026-12-23, nothing white on a restart with the power kept, and from power-on white for a frame or two, then dark for a frame, then the magenta); no factory record needed for the network boot; the link taken on any jack. Everything below is on that build | build 0c45dcf8, published. Ten frames has not been seen on the unit: step 4a looks |
 | 1 | The admission "from the release" in the loader writer, its refusals tested, and the rehearsal ([above](#loader-copy-1-from-the-running-release)) | zlktr-services 1e0629b; [rehearsed](#rehearsed) |
 | 2 | The system volume built from the deck project's main, in the root store, and named in the run file's `[rollout] system_volume` | 2521eee2, with recovery root 185ec1d3 and utility root a720dd41 from the same mains |
 | 3 | The full campaign from the committed run file on the final bytes: `diagnostic`, `utility`, `recovery` with the rollout, `release`, every case, the host quiet (load below 8) | not run on kernel 5673a1b1 in full: `release` passed in full, `recovery` passed for selected cases, the others stand from kernel bb0d9356 ([validation.json](../reference/validation.json)) |
@@ -224,4 +224,5 @@ rest once the release runs from flash.
 | The deck thread's turn cost | the deck's own counters over a held run with a track playing and the jog moved, at step 10 | recorded with the kernel key; no turn over its budget |
 | Audio timing under the release kernel | the audio thread's period wake on its isolated core, read from the deck's own counters over a held run | no late period; the figures recorded with the kernel key |
 | The watchdog's margin | the time from the loader's jump to the release's root mounted, from `/bootstage` | well inside the loader's 60 s |
+| A start with no cable | the LAN cable out, a restart; the time to the release from `/bootstage` | recorded: about 5 s of link wait when no port links, or the 10 s DHCP wait if the board's own USB-LAN port reports link |
 | The boot server's answer | a start with the boot server running and an image selected, then one with it stopped | with it, the image is fetched; without it, `serverip not set` and the slots are read at once |

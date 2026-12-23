@@ -99,7 +99,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/ethernet.c",
-      "sha256": "af371e606c0bc05b242c380b5f1e1e1bf37c159d2e3619ef1f3633426d149abc"
+      "sha256": "969b9901e8f77ee68b447d1da77815102ef44d5e682fb61a9334eb3e2881b7c7"
     },
     {
       "path": "board/pioneerdj/xdj_xz/imximage.cfg",
@@ -115,7 +115,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/stage.h",
-      "sha256": "1669f318ab6584b8a55ff137415be8fe4520371a3036ebe2f33300b610237ab9"
+      "sha256": "36437257ce1909b32a08f0ff47d985ea79c0934dda421666a4b43b59a35b05ee"
     },
     {
       "path": "board/pioneerdj/xdj_xz/xdj_xz.c",

@@ -434,8 +434,8 @@ def any_network(framework, args, info, package, out, case):
                 require('Boot: factory address read' in text, 'the chip\'s factory address was not read')
             else:
                 require("Boot: no factory address, the processor's or a random one" in text, 'the loader did not say it has no factory address')
-                address = re.search(r'ethaddr|Warning: \S+ \(eth\d\) using random MAC address - (\S+)|using MAC address from ROM', text)
-                result['address'] = address[0] if address else None
+                require(re.search(r'using random MAC address|using MAC address from ROM', text), 'the loader did not say which address it took')
+                result['address'] = 'random' if 'using random MAC address' in text else 'fuses'
             require(names_source(text, 'tftp') and text.count('sha256+ OK') == 3 and 'XZ_NETWORK_BOOT_FAILED' not in text,
                     'the loader did not fetch and start recovery from the boot server')
             require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'the boot attempted a NAND write')

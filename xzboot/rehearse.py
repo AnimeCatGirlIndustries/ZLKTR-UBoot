@@ -715,4 +715,7 @@ def run(args):
     except Exception as exc:
         report["error"] = f"{type(exc).__name__}: {exc}"
         print(report["error"], flush=True)
+    finally:
+        if hasattr(args, "release_write_start"):
+            args.release_write_start[0].close(True)
     return suite_finish(args, out, report)

@@ -20,8 +20,8 @@ indexed by [validation.json](../reference/validation.json); the unit's state is 
 The bootloader environment is RAM-only. The board reads the factory environment
 region only to obtain a CRC-checked, valid unicast MAC, the unit's own address. It imports no saved boot
 commands. Booting does not depend on that record: with none, the Ethernet driver takes the address in
-the processor's fuses, and with none there a random locally administered one, and the console says which.
-A one-second interruptible countdown always starts the boot command. The LAN switch's ports (all eight: a cable in any jack) are given up to 5 s for a link first (it comes up 2.2 to 2.4 s after the loader starts, measured on the unit; with no cable the release starts from kernel_a at 7.3 s); with no link
+the processor's fuses, and with none there a random locally administered one, and the console says which. The random one is drawn from the loader's tick count at that moment, a few hundred to a thousand values: two units without a record and without a fused address can draw the same. A unit with its record, as this one has, never uses it.
+A one-second interruptible countdown always starts the boot command. The LAN switch's ports (all eight: a cable in any jack) are given up to 5 s for a link first (it comes up 2.2 to 2.4 s after the loader starts, measured on the unit; with no cable the release started from kernel_a at 7.3 s, measured when only port 0 was read. Port 6 is the board's own USB-LAN adapter, not a jack; whether it reports link with nothing plugged in has not been measured, and if it does, a start with no cable runs the 10 s DHCP wait instead: the sitting measures it); with no link
 (`xz_link=down`) the network step is skipped and the slots are read at once (`XZ_NETWORK_SKIPPED`).
 Otherwise DHCP and then the TFTP fetch run as two steps, each one's end recorded in `/bootstage`
 (with the link's: `lan link up`, `dhcp done`, `tftp done`). The network's DHCP server supplies the address only. The boot server is whichever station
