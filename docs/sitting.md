@@ -13,7 +13,7 @@ partition is never written.
 
 | Region | Holds now | To hold | From |
 |---|---|---|---|
-| Loader copy 2, then copy 1 | build 97c90f7b-ab | build fa124c35 | the loader store; this repository's main |
+| Loader copy 1, then copy 2 | build 97c90f7b-ab | the build after fa124c35 that lights the backlight later (not built) | the loader store; this repository's main |
 | kernel_b | the recovery FIT of kernel b895ea0c | the run file's `recovery-hardware` image on kernel 5673a1b1 | [runs/default.toml](../runs/default.toml) |
 | ubi, the system volume | system volume 0f3f9661 | a system volume built from the deck project's main | not built yet; see Before the sitting |
 | kernel_a | the release FIT of kernel b895ea0c | the run file's `release-hardware` image on kernel 5673a1b1 | [runs/default.toml](../runs/default.toml) |
@@ -29,22 +29,105 @@ The installed loader (97c90f7b-ab) takes its boot server from the lease. The rou
 none and is not to: nothing about the unit or the development host is set in the router, for
 this sitting or any other. The boot server on the development host answers only the new
 loader's class. So the installed loader boots the release from kernel_a at every start and
-cannot fetch recovery.
+cannot fetch recovery, and the flash kernel has no kexec.
 
-The loader copies are therefore written from the running release, over SSH, with recovery's
-own write tools delivered to it. The boot partition is not in use while the release runs: its
-root is the UBI system volume, read-only. This way is not built yet and has not been
-rehearsed; both come before the sitting (below). From step 4 the new loader finds the boot
-server by itself and every later write is made from recovery as rehearsed.
+One write is therefore made from the running release: loader copy 1. After it a plain
+restart starts the new loader, which finds the boot server by itself, and every other write
+(copy 2, kernel_b, the system volume, kernel_a) is made from recovery as rehearsed. Nothing
+else is ever written from the release.
 
 Whether the installed loader would take its server from a proxy answer beside its lease is
 unknown. Its build has no setting for it, and it is not tried on the unit.
+
+## Loader copy 1 from the running release
+
+A design. It is not built and not rehearsed; the build id it is rehearsed on is named here
+when it is.
+
+Read from the unit, 2026-12-22, read-only, the release from kernel_a running:
+
+| Asked | Found |
+|---|---|
+| The boot partition | an MTD named `boot`, writable, no bad block; not attached to UBI |
+| Naming a restart of the second copy | impossible: no reboot-mode class (the recovery trees alone have it) |
+| The tools | BusyBox has `nanddump`, `sha256sum`, `pidof`, `nohup`. `/sbin/mtd-block-write` and `/sbin/recovery-reboot` are absent |
+| `/tmp` | tmpfs, 31 MB free, not `noexec` |
+| Mounted | the UBI system volume read-only as root; config and data read-write; RAM |
+| Running | the supervisor as process 1, and under it one deck program |
+
+Why copy 1 and not copy 2. The release cannot name a restart of the second copy, and a
+plain restart starts copy 1. A new copy 2 could not be started from here.
+
+The write is the one recovery makes, unchanged (zlktr-services, `delivery/bootloader.py`):
+the same nand-boot package for copy 1, its steps in its order, the position check and the
+raw read-back at each step, the other copy read through ECC before the first redirect, this
+copy read through ECC before the FCBs return, the environment and both kernel slots read
+before and after, the same resume from the same package.
+
+What differs is one admission, "from the release", beside the recovery one. Which applies
+is decided by what the unit runs, not by an option, and it relaxes nothing it does not name:
+
+| # | The admission requires | Refused otherwise |
+|---|---|---|
+| 1 | the release image, by its command line, on the package's target | any image that is neither that nor recovery |
+| 2 | a package for copy 1 | a package for copy 2: it could not be started |
+| 3 | the bounded block writer staged to `/tmp` from the recovery build in the store, its hash the package's `tools_sha256` writer, run from there; `/tmp` with room and not `noexec` | a writer whose hash differs; never the general `nandwrite` |
+| 4 | the boot partition not attached to UBI; everything mounted from a device is on the `ubi` partition; no storage plugged in | boot attached to UBI; a stick mounted |
+| 5 | the deck program is the image's own: no delivered program (`/run/deck.path` absent) | a delivered deck program running |
+| 6 | a whole raw read of the boot partition, twice and equal, kept on the development host with its hash in the journal before the first erase | a read that differs between the two |
+
+There is no named restart, so nothing is armed. The restart afterwards is an ordinary one,
+on the owner's word.
+
+The deck stays running, and the write is not made with it stopped. The installed supervisor
+has no state in which its program is held stopped: a program that ends is started again
+after 500 ms, and when the program's heartbeat is 10 s old the supervisor stops kicking the
+watchdog, which resets the unit 60 s later. Stopping the deck for the write would need a
+stand-in program or a changed supervisor, each a new thing on the unit before its first
+write. With the deck running, nothing is loaded and nothing plays; the level is down. The
+kernel gives the chip to one operation at a time, so a deck read from `ubi` waits for at
+most one erase or one page program. The supervisor is a separate process from the writer
+and kicks the watchdog every 2 s whatever the writer does; a single step is bounded at
+120 s by the writer's caller and the rehearsal records the longest.
+
+What a power cut can leave. The package's order is: each of the four FCB blocks pointed at
+copy 2, the first block last; copy 1 block by block; each FCB pointed back at copy 1, the
+first block last. The DBBT blocks are not written. The ROM uses the first FCB that
+validates, in page order, and an FCB torn by a cut fails its checksum, so at every moment
+three of four FCBs are whole and each whole one names a complete copy: the old copy 1
+before the redirect is complete, the old copy 2 while copy 1 is written, the new copy 1
+once the first FCB returns. `loader-a-states` builds every state a cut can leave in this
+write, the cuts inside each FCB block's erase and each of its pages included (442 states on
+build fa124c35), names what the ROM starts in each, and boots one of each kind from ROM
+reset. That check is of the bytes on the chip and does not depend on which system wrote
+them. The worst case is not a cut. It is both copies unreadable, which needs a second fault
+during the window in which the unit depends on copy 2: copy 2 is read whole through ECC
+immediately before the first redirect, and is not written at any step.
+
+If both copies were unreadable there is no way back in from the network. What is left is
+the ROM's USB download and the serial console. Neither has been exercised on this unit: the
+console's UART is not wired, and whether the ROM's download can be reached physically has
+not been established. That is the risk this one write carries, and it is the same risk the
+write of copy 1 carries from recovery.
+
+The rehearsal, on the emulator from a whole-chip snapshot holding what the unit holds
+(97c90f7b-ab in both copies, the release and recovery of kernel b895ea0c in the slots, the
+installed system volume):
+
+1. The release boots from flash. Copy 1 is written from it by the recovery build's writer:
+   that writer on that kernel and its MTD driver is the pairing the unit will run.
+2. A plain restart. The console says the new build; recovery is fetched from the boot host.
+3. Copy 2 and the rest from recovery, then every region restored byte for byte.
+4. The writer cut by a power loss, started from the release, once inside copy 1 and once
+   inside an FCB block: each must leave a unit that starts, and the write must resume.
+5. Each refusal in the table above, by its own test.
 
 ## Before the sitting
 
 | # | What | State |
 |---|---|---|
-| 1 | The loader writer run from the release over SSH: the write tools delivered, the writer's checks kept (blocks declared, read back through ECC, the other copy readable before copy 1 is touched, the environment and slots unchanged), and an emulator case that installs both copies from a running release and restores them | not built |
+| 0 | The loader rebuilt with the backlight lit late enough (the owner saw white before the picture from a cold start, 2026-12-22); everything below is on that build | not measured, not built |
+| 1 | The admission "from the release" in the loader writer, its refusals tested, and the rehearsal ([above](#loader-copy-1-from-the-running-release)) | designed; not built |
 | 2 | The system volume built from the deck project's main, in the root store, and named in the run file's `[rollout] system_volume` | not built |
 | 3 | The full campaign from the committed run file on the final bytes: `diagnostic`, `utility`, `recovery` with the rollout, `release`, every case, the host quiet (load below 8) | not run on kernel 5673a1b1 in full: `release` passed in full, `recovery` passed for selected cases, the others stand from kernel bb0d9356 ([validation.json](../reference/validation.json)) |
 | 4 | The boot server on the development host running with its store set, and the recovery image selected | the owner starts it |
@@ -57,12 +140,12 @@ Each row is one step. "Word" marks a write or a restart that waits for the owner
 
 | # | Step | Word | Check before going on |
 |---|---|---|---|
-| 1 | The delivered program the unit runs now is ended (it is a deck program put there by `xs deck`, not the system volume's own). The release keeps running; the write tools are delivered to it | | the release answers over SSH; the delivered tools are the qualified ones by hash |
-| 2 | Snapshot and loader capture, taken from the release, kept with the unit's records | | repeated reads equal; compared with the rehearsal's start |
-| 3 | Loader copy 2, from the release: install package and its restore package made; plan; install | write | the plan names only copy 2's blocks; the copy reads back through ECC as the package says |
-| 4 | Restart naming the second copy | restart | the console says `Build: fa124c35`; the new loader fetches recovery from the boot server's answer |
-| 5 | Loader copy 1, from recovery as rehearsed | write | as step 3, for copy 1 and the FCBs |
-| 6 | A plain restart | restart | entered as the first copy; `Build: fa124c35`; recovery fetched. |
+| 1 | The delivered program the unit runs now is ended (it is a deck program put there by `xs deck`, not the system volume's own) and the image's own deck runs. Nothing is loaded; any stick is taken out | | the release answers over SSH; `/run/deck.path` is absent |
+| 2 | The boot partition read whole from the release, twice, and kept with the unit's records; the install package for copy 1 and its restore package made from it | | the two reads equal; compared with the rehearsal's start |
+| 3 | Loader copy 1, from the release: plan; install | write | the plan names only copy 1's blocks and the FCBs; the copy reads back through ECC as the package says; the environment and both slots unchanged |
+| 4 | A plain restart | restart | entered as the first copy; the console says the new build; the new loader fetches recovery from the boot server's answer |
+| 5 | A whole-NAND snapshot and loader capture from recovery. Loader copy 2, from recovery as rehearsed | write | as step 3, for copy 2 |
+| 6 | A restart naming the second copy | restart | entered as the second copy; the new build; recovery fetched |
 | 7 | kernel_b: the recovery image | write | the slot reads back as the package says |
 | 8 | Nothing served; a restart naming the second copy | restart | recovery starts from kernel_b: `zlktr.source=nand-b` |
 | 9 | The system volume: plan must say update; update | write | config and data kept; the save kept with the unit's records |
