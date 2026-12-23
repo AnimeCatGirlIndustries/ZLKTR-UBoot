@@ -13,15 +13,19 @@ partition is never written.
 
 | Region | Holds now | To hold | From |
 |---|---|---|---|
-| Loader copy 1, then copy 2 | build 97c90f7b-ab | the build after fa124c35 that lights the backlight later (not built) | the loader store; this repository's main |
+| Loader copy 1, then copy 2 | build 97c90f7b-ab | build 3918dc6b | the loader store |
 | kernel_b | the recovery FIT of kernel b895ea0c | the run file's `recovery-hardware` image on kernel 5673a1b1 | [runs/default.toml](../runs/default.toml) |
-| ubi, the system volume | system volume 0f3f9661 | a system volume built from the deck project's main | not built yet; see Before the sitting |
+| ubi, the system volume | system volume 0f3f9661 | system volume 2521eee2, built from the deck project's main (da531f1, on Core dfcca8f) | the root store; the run file's `[rollout] system_volume` |
 | kernel_a | the release FIT of kernel b895ea0c | the run file's `release-hardware` image on kernel 5673a1b1 | [runs/default.toml](../runs/default.toml) |
 
 What the new loader changes on the unit: it takes its boot server only from a boot server's
 answer to its class, so the router names nothing; a plain start reads kernel_a, then
 kernel_b; a restart that names the second copy reads kernel_b first; it says its build on
-the console. What the new kernel changes: kexec in every variant, the release included.
+the console; it boots from the network without the factory address record (it takes the
+processor's address or a random one) and with the cable in any of the switch's jacks; it
+lights the panel after ten whole frames, not one. What the new kernel changes: kexec in
+every variant, the release included. The recovery image in kernel_b carries root 185ec1d3,
+built from the same mains as the system volume.
 
 ## How the unit reaches the writers
 
@@ -36,13 +40,14 @@ restart starts the new loader, which finds the boot server by itself, and every 
 (copy 2, kernel_b, the system volume, kernel_a) is made from recovery as rehearsed. Nothing
 else is ever written from the release.
 
-Whether the installed loader would take its server from a proxy answer beside its lease is
-unknown. Its build has no setting for it, and it is not tried on the unit.
+The installed loader does not take its server from a proxy answer beside its lease: the
+setting that makes a loader do so entered the configuration with the build after it. It is
+not tried on the unit.
 
 ## Loader copy 1 from the running release
 
-A design. It is not built and not rehearsed; the build id it is rehearsed on is named here
-when it is.
+Built (zlktr-services 1e0629b) and rehearsed on build 3918dc6b; the results are under
+[Rehearsed](#rehearsed).
 
 Read from the unit, 2026-12-22, read-only, the release from kernel_a running:
 
@@ -108,8 +113,7 @@ validates, in page order, and an FCB torn by a cut fails its checksum, so at eve
 three of four FCBs are whole and each whole one names a complete copy: the old copy 1
 before the redirect is complete, the old copy 2 while copy 1 is written, the new copy 1
 once the first FCB returns. `loader-a-states` builds every state a cut can leave in this
-write, the cuts inside each FCB block's erase and each of its pages included (442 states on
-build fa124c35), names what the ROM starts in each, and boots one of each kind from ROM
+write, the cuts inside each FCB block's erase and each of its pages included (442 states), names what the ROM starts in each, and boots one of each kind from ROM
 reset. That check is of the bytes on the chip and does not depend on which system wrote
 them. The worst case is not a cut. It is both copies unreadable, which needs a second fault
 during the window in which the unit depends on copy 2: copy 2 is read whole through ECC
@@ -145,15 +149,35 @@ kernel's driver has read this chip at every boot and has written the UBI volumes
 not written the boot partition on the unit before. Each block's raw read-back and the
 copy's read through ECC after the write are what cover that on the unit itself.
 
+## Rehearsed
+
+On the emulator (v20261222-1), loader build 3918dc6b, kernel 5673a1b1, recovery root
+185ec1d3, from a chip holding what the unit holds: 97c90f7b-ab in both copies, the release
+and recovery of kernel b895ea0c in the slots, system volume 0f3f9661. All five cases passed
+(2026-12-23):
+
+| Case | Shown |
+|---|---|
+| `release-write` | copy 1 written from the release by the recovery build's writer staged to `/tmp`, 12 blocks, 312 s on the host; the deck held stopped throughout with no reset; an ordinary restart entered the new loader as the first copy, it said its build and fetched recovery; copy 2 from recovery and a restart naming it ran the new loader; both copies restored; everything outside `ubi` byte for byte the start; a cold boot starts the installed loader and release again |
+| `release-write-refused` | each refusal in the admission table |
+| `release-write-lost` | the connection killed inside a step of copy 1: the writer on the unit was waited for, no second one started, the same package completed the write |
+| `release-write-cut-firmware` | power lost inside a block of copy 1: the unit started; the same package completed the write |
+| `release-write-cut-fcb` | power lost inside an FCB block during the first redirect: the installed loader started the release again; the same package completed the write from its first step |
+
+Also on this build, in the emulator: with the environment erased the loader says it has no
+factory address, takes a random one and fetches recovery (`auto-no-identity`); with the
+cable in the switch's port 5 it finds the link there and fetches recovery
+(`auto-other-jack`).
+
 ## Before the sitting
 
 | # | What | State |
 |---|---|---|
-| 0 | The loader rebuilt with the backlight lit late enough (the owner saw white before the picture from a cold start, 2026-12-22); everything below is on that build | not measured, not built |
-| 1 | The admission "from the release" in the loader writer, its refusals tested, and the rehearsal ([above](#loader-copy-1-from-the-running-release)) | designed; not built |
-| 2 | The system volume built from the deck project's main, in the root store, and named in the run file's `[rollout] system_volume` | not built |
+| 0 | The loader rebuilt: the backlight after ten frames (with one frame the owner saw, 2026-12-23, nothing white on a restart with the power kept, and from power-on white for a frame or two, then dark for a frame, then the magenta); no factory record needed for the network boot; the link taken on any jack. Everything below is on that build | build 3918dc6b, published. Ten frames has not been seen on the unit: step 4a looks |
+| 1 | The admission "from the release" in the loader writer, its refusals tested, and the rehearsal ([above](#loader-copy-1-from-the-running-release)) | zlktr-services 1e0629b; [rehearsed](#rehearsed) |
+| 2 | The system volume built from the deck project's main, in the root store, and named in the run file's `[rollout] system_volume` | 2521eee2, with recovery root 185ec1d3 and utility root a720dd41 from the same mains |
 | 3 | The full campaign from the committed run file on the final bytes: `diagnostic`, `utility`, `recovery` with the rollout, `release`, every case, the host quiet (load below 8) | not run on kernel 5673a1b1 in full: `release` passed in full, `recovery` passed for selected cases, the others stand from kernel bb0d9356 ([validation.json](../reference/validation.json)) |
-| 4 | The boot server on the development host running with its store set, and the recovery image selected | the owner starts it |
+| 4 | The boot server on the development host running on the shared store. It is run by the operations session, not started for the sitting. This session selects what it serves | blocked, 2026-12-23: as started (under the login multiplexer) the server receives the unit's read request and its reply is refused by the host system (`No route to host`: the Local Network permission), and so is its answer to a loader's discovery. The owner starts it from a shell opened in the terminal application, or grants the permission. Step 2a proves the result before the first write |
 | 4a | The unit's lease held for the whole sitting by this session, holder `power-standby`, taken before step 1 and released after step 13; no other session uses the unit meanwhile | at the sitting |
 | 5 | A whole-NAND snapshot of the unit and a loader capture, taken at the sitting from recovery; the rollout rehearsed again from that snapshot if it differs from the rehearsal's start outside `ubi` | at the sitting |
 
@@ -165,16 +189,18 @@ Each row is one step. "Word" marks a write or a restart that waits for the owner
 |---|---|---|---|
 | 1 | The deck program is held stopped by the supervisor (`/run/deck.hold`); any stick is taken out | | the release answers over SSH; no `deck` process; the unit still up after 3 minutes, so the watchdog is kicked |
 | 2 | The boot partition read whole from the release, twice, and kept with the unit's records; the install package for copy 1 and its restore package made from it | | the two reads equal; compared with the rehearsal's start |
+| 2a | The `recovery-hardware` image selected on the boot server (`xs select`), and its first block read from it across the LAN by the unit's release into `/tmp` (the release has no TFTP client: a read request sent with its `nc`) | | the 512 bytes read on the unit are the selected image's first 512, and the server's journal shows that read. Without this the restart at step 4 would find no recovery, and the first write is not made |
 | 3 | Loader copy 1, from the release: plan; install | write | the plan names only copy 1's blocks and the FCBs; the copy reads back through ECC as the package says; the environment and both slots unchanged |
 | 4 | A plain restart | restart | entered as the first copy; the console says the new build; the new loader fetches recovery from the boot server's answer |
+| 4a | The owner powers the unit off and on: the new copy 1 from cold, before copy 2 is written, so the old loader is still there to compare | restart | said by the owner: what the panel shows before the magenta. White there means the ten frames are too few; copy 2 keeps the old build and the sitting stops at the loader |
 | 5 | A whole-NAND snapshot and loader capture from recovery. Loader copy 2, from recovery as rehearsed | write | as step 3, for copy 2 |
 | 6 | A restart naming the second copy | restart | entered as the second copy; the new build; recovery fetched |
 | 7 | kernel_b: the recovery image | write | the slot reads back as the package says |
-| 8 | Nothing served; a restart naming the second copy | restart | recovery starts from kernel_b: `zlktr.source=nand-b` |
+| 8 | Nothing served (`xs select --clear`: the server answers the loader and has no file; it is not stopped); a restart naming the second copy | restart | recovery starts from kernel_b: `zlktr.source=nand-b` |
 | 9 | The system volume: plan must say update; update | write | config and data kept; the save kept with the unit's records |
-| 10 | The release served once by TFTP before it goes into a slot. The audio timing and the watchdog's margin are measured here (below) | restart | root mounted, the supervisor and the deck up, held 3 minutes with no reset; no late audio period; the margin inside 60 s. A late period stops the sitting before kernel_a is written |
+| 10 | The release selected and served once by TFTP before it goes into a slot. The audio timing, the deck thread's turn cost and the watchdog's margin are measured here (below) | restart | root mounted, the supervisor and the deck up, held 3 minutes with no reset; no late audio period; the turn cost recorded with a track playing and the jog moved; the margin inside 60 s. A late period stops the sitting before kernel_a is written |
 | 11 | kernel_a: the release image | write | the slot reads back as the package says |
-| 12 | Nothing served; a restart, then the owner's power-on from cold. The audio timing and the watchdog's margin are measured again, from flash | restart | the release from kernel_a, warm and cold: `zlktr.source=nand-a`; the figures as at step 10 |
+| 12 | Nothing served (`xs select --clear`); a restart, then the owner's power-on from cold. The audio timing and the watchdog's margin are measured again, from flash | restart | the release from kernel_a, warm and cold: `zlktr.source=nand-a`; the figures as at step 10 |
 | 13 | Records kept; a whole-NAND snapshot after; the run file's `[rollout] present` and [status](status.md) moved to what the unit holds | | |
 
 The way back from any step is that step's restore package, made before its write
@@ -188,10 +214,14 @@ rest once the release runs from flash.
 
 | What | How | Passes when |
 |---|---|---|
-| The display at a cold start | the owner watches the panel from power-on | said: whether white shows before the loader's magenta, or between the magenta and the deck's picture. This settles the loader's display start; a change there is a new loader build and a new sitting |
+| The display at a cold start | the owner watches the panel from power-on, at step 4a and again at step 12 | said: whether white shows before the loader's magenta, or between the magenta and the deck's picture. This settles the loader's display start; a change there is a new loader build and a new sitting |
 | Standby | SHIFT with the standby key, no deck playing, the deck run by the supervisor | the unit powers down to the power controller's standby in under a second; said: what is lit |
 | Wake | the standby key alone | the unit starts from cold and the deck comes up |
 | Standby refused | SHIFT with the standby key while a deck plays | nothing happens; the log says `standby refused: a deck is playing` |
+| The lights | the owner walks PLAY, CUE, LOOP IN and LOOP OUT on each deck: stopped, playing, cueing, a loop set, a loop active | each follows Core's rules. One declared difference from before: a cue moved by under 1 ms now marks |
+| The jogs in standby | the owner looks at both jog displays once the unit is in standby | said: what they show. The jog's standby bit is never sent, so this is an observation, not a pass |
+| The jog traces | a trace taken while a deck starts and stops | a `p WAKE PHASE` line; no start or fade commands |
+| The deck thread's turn cost | the deck's own counters over a held run with a track playing and the jog moved, at step 10 | recorded with the kernel key; no turn over its budget |
 | Audio timing under the release kernel | the audio thread's period wake on its isolated core, read from the deck's own counters over a held run | no late period; the figures recorded with the kernel key |
 | The watchdog's margin | the time from the loader's jump to the release's root mounted, from `/bootstage` | well inside the loader's 60 s |
 | The boot server's answer | a start with the boot server running and an image selected, then one with it stopped | with it, the image is fetched; without it, `serverip not set` and the slots are read at once |
