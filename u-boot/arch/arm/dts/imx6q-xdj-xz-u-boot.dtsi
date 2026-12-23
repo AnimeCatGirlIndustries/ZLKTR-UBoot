@@ -25,6 +25,15 @@
 	};
 };
 
+/* From power-on the panel has shown white for a few frames before the loader's picture when lit
+ * after one whole frame (the owner, on the unit, 2026-12-22): the loader starts the LVDS signal
+ * on a panel that has just been powered, which Linux never does at a hand-over, so the loader
+ * waits longer than the board tree's count. Ten frames are 162 ms at the tree's 61.6 Hz.
+ */
+&{/panel} {
+	backlight-after-frames = <10>;
+};
+
 &uart1 {
 	bootph-all;
 };
