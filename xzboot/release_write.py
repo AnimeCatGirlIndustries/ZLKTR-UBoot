@@ -276,13 +276,13 @@ def release_write(framework, args, info, base, out, case):
                     for line in process.stdout:
                         seen.append(line)
                         if line.startswith("Verified step 0:"):
-                            rc, said = machine.ssh(f"mv {held}.raw {held}.real && mkfifo {held}.raw && echo held")
+                            rc, said = machine.ssh(f"(mv {held}.raw {held}.real && busybox mkfifo {held}.raw && echo held) 2>&1")
                             require(said.strip() == "held", f"the staged block could not be held: {said}")
                         if line.startswith(f"Verified step {first}:"):
                             break
                     require(seen and seen[-1].startswith(f"Verified step {first}:"), "the write did not reach copy 1's first block")
                     deadline = time.monotonic() + 120
-                    while machine.ssh(f"p=$(pidof mtd-block-write) && grep -c step-{first + 1}.raw /proc/$p/cmdline")[1].strip() != "1":
+                    while machine.ssh(f"p=$(pidof mtd-block-write) && busybox grep -c step-{first + 1}.raw /proc/$p/cmdline")[1].strip() != "1":
                         require(time.monotonic() < deadline, "no block writer started for copy 1's second block")
                         time.sleep(1)
                 finally:
@@ -296,11 +296,11 @@ def release_write(framework, args, info, base, out, case):
                     # The plan's wait is a loop on the machine that ends when no writer runs: seen
                     # there, with the writer still held, it is the plan waiting and nothing else.
                     deadline = time.monotonic() + 180
-                    while machine.ssh("(ps w 2>/dev/null || ps) | grep -c '[w]hile pidof'")[1].strip() == "0":
+                    while machine.ssh("busybox ps | busybox grep -c '[w]hile pidof'")[1].strip() == "0":
                         require(plan.poll() is None and time.monotonic() < deadline, "the plan did not wait for the writer still on the machine")
                         time.sleep(1)
                     time.sleep(10)
-                    require(plan.poll() is None and machine.ssh("(ps w 2>/dev/null || ps) | grep -c '[w]hile pidof'")[1].strip() != "0", "the plan stopped waiting with the writer still on the machine")
+                    require(plan.poll() is None and machine.ssh("busybox ps | busybox grep -c '[w]hile pidof'")[1].strip() != "0", "the plan stopped waiting with the writer still on the machine")
                     machine.ssh(f"nohup sh -c 'cat {held}.real >{held}.raw' >/dev/null 2>&1 &")
                     log = plan.communicate(timeout=600)[0]
                 finally:
