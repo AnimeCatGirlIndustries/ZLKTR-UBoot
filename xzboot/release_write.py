@@ -267,28 +267,35 @@ def release_write(framework, args, info, base, out, case):
                 argv = delivery_argv(port, "install", loader, directory / "install-lost.json", writer=writer)
                 process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
                 seen = []
-                for line in process.stdout:
-                    seen.append(line)
-                    if line.startswith(f"Verified step {first}:"):
-                        break
-                require(seen and seen[-1].startswith(f"Verified step {first}:"), "the write did not reach copy 1's first block")
-                # A named fault: the next block writer is stopped where it stands, as a slow chip
-                # would hold it, so the connection is lost with a step under way.
-                machine.ssh("nohup sh -c 'until p=$(pidof mtd-block-write); do usleep 2000; done; kill -STOP $p; echo $p >/tmp/writer-stopped' >/dev/null 2>&1 &")
-                deadline = time.monotonic() + 120
-                while machine.ssh("cat /tmp/writer-stopped 2>/dev/null")[1].strip() == "":
-                    require(time.monotonic() < deadline, "no block writer started for copy 1's second block")
-                    time.sleep(1)
-                os.killpg(process.pid, signal.SIGKILL)              # the host's writer and its connection, at once
-                process.wait(10)
-                (directory / "install-lost.log").write_text("".join(seen))
+                try:
+                    for line in process.stdout:
+                        seen.append(line)
+                        if line.startswith(f"Verified step {first}:"):
+                            break
+                    require(seen and seen[-1].startswith(f"Verified step {first}:"), "the write did not reach copy 1's first block")
+                    # A named fault: the next block writer is stopped where it stands, as a slow chip
+                    # would hold it, so the connection is lost with a step under way.
+                    machine.ssh("nohup sh -c 'until p=$(pidof mtd-block-write); do usleep 2000; done; kill -STOP $p; echo $p >/tmp/writer-stopped' >/dev/null 2>&1 &")
+                    deadline = time.monotonic() + 120
+                    while machine.ssh("cat /tmp/writer-stopped 2>/dev/null")[1].strip() == "":
+                        require(time.monotonic() < deadline, "no block writer started for copy 1's second block")
+                        time.sleep(1)
+                finally:
+                    os.killpg(process.pid, signal.SIGKILL)          # the host's writer and its connection, at once
+                    process.wait(10)
+                    (directory / "install-lost.log").write_text("".join(seen))
                 require(machine.ssh("pidof mtd-block-write || echo none")[1].strip() != "none", "the writer on the machine ended with the connection before it was let go")
                 plan = subprocess.Popen(delivery_argv(port, "plan", loader, directory / "plan-after-lost.json", writer=writer), cwd=XS.parents[2],
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
                 try:
-                    time.sleep(20)
-                    require(plan.poll() is None, "the plan did not wait for the writer still on the machine")
-                    require(machine.ssh("pidof mtd-block-write | wc -w")[1].strip() == "1", "not exactly one block writer on the machine while the plan waits")
+                    # The plan's wait is a loop on the machine that ends when no writer runs: seen
+                    # there, with the writer still held, it is the plan waiting and nothing else.
+                    deadline = time.monotonic() + 180
+                    while machine.ssh("(ps w 2>/dev/null || ps) | grep -c '[w]hile pidof'")[1].strip() == "0":
+                        require(plan.poll() is None and time.monotonic() < deadline, "the plan did not wait for the writer still on the machine")
+                        time.sleep(1)
+                    time.sleep(10)
+                    require(plan.poll() is None and machine.ssh("(ps w 2>/dev/null || ps) | grep -c '[w]hile pidof'")[1].strip() != "0", "the plan stopped waiting with the writer still on the machine")
                     machine.ssh("kill -CONT $(cat /tmp/writer-stopped)")
                     log = plan.communicate(timeout=600)[0]
                 finally:
@@ -298,7 +305,10 @@ def release_write(framework, args, info, base, out, case):
                 require(plan.returncode == 0, f"the plan after the lost connection failed: {log[-300:]}")
                 review = json.loads((directory / "plan-after-lost.json").read_text())
                 require(machine.ssh("pidof mtd-block-write || echo none")[1].strip() == "none", "a block writer is still running on the machine after the plan waited for it")
-                require(not review["installed"] and review["resumed"] and review["done"] > first, f"the lost write is not where it can be resumed: {review}")
+                require(not review["installed"] and review["resumed"], f"the lost write is not where it can be resumed: {review}")
+                # Held in step first + 1: let go, the writer finished that block (first + 2 steps done),
+                # or it ended with the connection and the block is partial (first + 1 done).
+                require((review["done"], review["partial"]) in ((first + 2, False), (first + 1, True)), f"the writer was not held inside step {first + 1}: {review}")
                 result["lost"] = dict(killed_inside_step=first + 1, done=review["done"], partial=review["partial"], remaining=len(review["steps"]))
                 note(f"the host's writer killed inside step {first + 1}, the machine's block writer held: the plan waited for it, one writer, and the machine is at step "
                      f"{review['done']}{' with its block partial' if review['partial'] else ''}, {len(review['steps'])} steps left")
