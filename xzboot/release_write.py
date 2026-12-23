@@ -264,6 +264,11 @@ def release_write(framework, args, info, base, out, case):
             elif case == "release-write-lost":
                 qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=guard)
                 first = next(i for i, s in enumerate(steps) if s["kind"] == "firmware")
+                # A named fault: the block writer of copy 1's second block (its staged file names the
+                # step) is stopped where it stands, as a slow chip would hold it, so the connection
+                # is lost with that step under way. The watcher is in place before the write starts.
+                machine.ssh(f"nohup sh -c 'until p=$(pidof mtd-block-write) && grep -q step-{first + 1}.raw /proc/$p/cmdline 2>/dev/null; do usleep 2000; done; "
+                            "kill -STOP $p; echo $p >/tmp/writer-stopped' >/dev/null 2>&1 &")
                 argv = delivery_argv(port, "install", loader, directory / "install-lost.json", writer=writer)
                 process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
                 seen = []
@@ -273,9 +278,6 @@ def release_write(framework, args, info, base, out, case):
                         if line.startswith(f"Verified step {first}:"):
                             break
                     require(seen and seen[-1].startswith(f"Verified step {first}:"), "the write did not reach copy 1's first block")
-                    # A named fault: the next block writer is stopped where it stands, as a slow chip
-                    # would hold it, so the connection is lost with a step under way.
-                    machine.ssh("nohup sh -c 'until p=$(pidof mtd-block-write); do usleep 2000; done; kill -STOP $p; echo $p >/tmp/writer-stopped' >/dev/null 2>&1 &")
                     deadline = time.monotonic() + 120
                     while machine.ssh("cat /tmp/writer-stopped 2>/dev/null")[1].strip() == "":
                         require(time.monotonic() < deadline, "no block writer started for copy 1's second block")
