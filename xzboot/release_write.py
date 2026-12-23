@@ -268,7 +268,7 @@ def release_write(framework, args, info, base, out, case):
                 # block is staged and checked (the first step is done), that file becomes a pipe with
                 # no writer, so the step's block writer waits on it, before its erase, until the
                 # bytes are let through. The connection is lost with that step under way.
-                held = f"/tmp/xs-loader/step-{first + 1}"
+                staged = f"/tmp/xs-loader/step-{first + 1}"
                 argv = delivery_argv(port, "install", loader, directory / "install-lost.json", writer=writer)
                 process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
                 seen = []
@@ -276,7 +276,7 @@ def release_write(framework, args, info, base, out, case):
                     for line in process.stdout:
                         seen.append(line)
                         if line.startswith("Verified step 0:"):
-                            rc, said = machine.ssh(f"(mv {held}.raw {held}.real && busybox mkfifo {held}.raw && echo held) 2>&1")
+                            rc, said = machine.ssh(f"(mv {staged}.raw {staged}.real && busybox mkfifo {staged}.raw && echo held) 2>&1")
                             require(said.strip() == "held", f"the staged block could not be held: {said}")
                         if line.startswith(f"Verified step {first}:"):
                             break
@@ -301,7 +301,7 @@ def release_write(framework, args, info, base, out, case):
                         time.sleep(1)
                     time.sleep(10)
                     require(plan.poll() is None and machine.ssh("busybox ps | busybox grep -c '[w]hile pidof'")[1].strip() != "0", "the plan stopped waiting with the writer still on the machine")
-                    machine.ssh(f"nohup sh -c 'cat {held}.real >{held}.raw' >/dev/null 2>&1 &")
+                    machine.ssh(f"nohup sh -c 'cat {staged}.real >{staged}.raw' >/dev/null 2>&1 &")
                     log = plan.communicate(timeout=600)[0]
                 finally:
                     if plan.poll() is None:
