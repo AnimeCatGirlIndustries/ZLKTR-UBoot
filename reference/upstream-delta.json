@@ -41,7 +41,7 @@
     {
       "path": "drivers/video/imx/Kconfig",
       "upstream_sha256": "a7af31d155c0aa1c885141adcba6dc44bf30ce8fbe2a4192b381f638a3a1c21a",
-      "port_sha256": "b00902f0db8bd121099a29e838269e1199a22dac956ecf1cddbdd7b44674a42a"
+      "port_sha256": "22d473e08993572b6c3ba8e4b27b9f05dc62628bb4130b907cceca8e1cecd0cb"
     },
     {
       "path": "drivers/video/imx/ipu_common.c",
@@ -56,7 +56,7 @@
     {
       "path": "drivers/video/imx/mxc_ipuv3_fb.c",
       "upstream_sha256": "ca7bd54a89bdd7a0707164e4720df942f0b76992681e0ed5ac2349523cc683ae",
-      "port_sha256": "61539fb4735776f4fcba5db5ace0dd55eb9c5e8b3178c32d982c1273917b7a14"
+      "port_sha256": "9e8dca084ff257d71a2f8122cd54b32c5e787272b34c3579d4f821df69a8c74f"
     },
     {
       "path": "drivers/video/pwm_backlight.c",
@@ -67,7 +67,7 @@
   "added": [
     {
       "path": "arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi",
-      "sha256": "1e01e531bb9b5247d429cd950ca5c57e5b476d694b409942db3b2c322f800972"
+      "sha256": "204ed230f61cf5ea1ed448300f16456f013f9618762ace4a3f0c1fa658b72fb3"
     },
     {
       "path": "arch/arm/dts/imx6q-xdj-xz.dts",
@@ -95,7 +95,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/display.c",
-      "sha256": "b5e6d5df5e12808690a58be77f386b0919342f7ce21a75d8ceb7c03cbcb7d729"
+      "sha256": "f8a7033ffe066ce65afb3f2af1a5c587fec0d6f5c65528be36c0dc51b90d65b6"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ethernet.c",
@@ -115,7 +115,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/stage.h",
-      "sha256": "36437257ce1909b32a08f0ff47d985ea79c0934dda421666a4b43b59a35b05ee"
+      "sha256": "af33e18d72297b7c5b1e1e5ea863509d38c52c952168cc853941eea8e46650d6"
     },
     {
       "path": "board/pioneerdj/xdj_xz/xdj_xz.c",
@@ -123,7 +123,7 @@
     },
     {
       "path": "configs/xdj_xz_defconfig",
-      "sha256": "1d3cd1a6afa6b9275d1bdb9631e75f5b589f0eee0ce30bea957f07c91ba28658"
+      "sha256": "57517e33d1964b9171dcb5e6c221b7608b11ef55d9069ec916b1f510179942e0"
     },
     {
       "path": "include/configs/xdj_xz.h",
