@@ -10,6 +10,8 @@ TARGET = ROOT / "u-boot/arch/arm/dts/imx6q-xdj-xz.dts"
 PIN = ROOT / "reference/device-tree.json"
 # Partitions the loader reads or writes: they must stay where the unit's capture has them.
 LOADER_REGIONS = ("boot", "env", "kernel_a", "kernel_b")
+# The least time the backlight's PWM trim runs before its enable, in ms: measured on the unit (docs/display.md).
+BACKLIGHT_TRIM_GAP_MS = 200
 HEADER = '''// SPDX-License-Identifier: GPL-2.0
 /* Complete board description from the kernel project (xz-linux); maintained by xzboot import-tree.
  * Provenance: reference/device-tree.json. U-Boot policy: companion -u-boot.dtsi.
@@ -118,6 +120,12 @@ def check_compiled(build):
     uart = [body for name, body in leaves if name == "serial@2020000"]
     require(len(chosen) == 1 and "bootargs" not in chosen[0] and "serial@2020000" in chosen[0], "compiled console/bootargs policy differs")
     require(len(uart) == 1 and "bootph-all;" in uart[0], "UART unavailable before relocation")
+    # The LED driver's trim runs this long before its enable: measured on the unit (docs/display.md).
+    # A cold start lights very bright with less, so a build without it is refused.
+    backlight = [body for name, body in leaves if name == "backlight"]
+    gap = re.search(r"post-pwm-on-delay-ms\s*=\s*<([^>]+)>;", backlight[0]) if len(backlight) == 1 else None
+    require(gap and int(gap[1], 0) >= BACKLIGHT_TRIM_GAP_MS,
+            f"compiled backlight node lacks post-pwm-on-delay-ms of at least {BACKLIGHT_TRIM_GAP_MS}")
     print(f"PASS: compiled board DTB, {sum(pin_counts.values())} exact pad assignments; {len(partitions)} partitions tile the captured flash, loader regions as captured")
     return dict(dtb_sha256=sha256(dtb), pin_groups=pin_counts, partitions=partitions,
                 hardware_audit_sha256=sha256(ROOT / "reference/hardware-audit.json"))

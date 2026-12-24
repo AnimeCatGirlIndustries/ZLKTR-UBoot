@@ -25,14 +25,19 @@
 	};
 };
 
-/* Lit after one whole frame, the panel showed the picture at once on a restart with the power
- * kept, and from power-on was white for a frame or two and dark for a frame first (on the unit,
- * 2026-12-23): a panel just powered shows the picture four to five frames after the signal
- * starts. The loader is what starts the signal on such a panel, so it waits longer than the
- * board tree's count, which Linux uses: ten frames, 162 ms at the tree's 61.6 Hz.
+/* MEASURED ON THE UNIT; do not shorten or remove without watching a cold start on the unit.
+ * The backlight's LED driver (IS31BL3555) takes its current trim from this PWM. From a cold
+ * power-up, enabled 0 ms, 10 ms, one frame or one whole frame after the trim starts, it lights
+ * very bright for a frame or two before it settles; enabled 200 ms after, it lights at the
+ * level (2026-12-06, builds 902229b8, 38d05757, 97b8ea2f). Without this gap the unit showed
+ * white before the magenta at every cold start and wake (2026-12-23 and 2026-12-24, builds
+ * 97c90f7b-ab and 0c45dcf8), whether lit after one frame or ten. A restart with the power
+ * kept re-enables a driver that has run and is clean either way. The loader is the one that
+ * enables it from cold, so the gap is the loader's; Linux takes over a running backlight.
+ * xzboot check requires at least 200 in the built tree. The record is docs/display.md.
  */
-&{/panel} {
-	backlight-after-frames = <10>;
+&backlight {
+	post-pwm-on-delay-ms = <200>;
 };
 
 &uart1 {
