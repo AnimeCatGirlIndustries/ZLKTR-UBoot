@@ -56,14 +56,14 @@ with the power kept was clean throughout.
 
 | Date | Build | From the signal and the trim starting to `BL_EN` | Seen |
 |---|---|---|---|
-| 2026-12-06 | 902229b8 (the board's own code, one edge) | none | very bright with a line across, then settled |
-| 2026-12-06 | 2d258634 (stock's pulse: high 2 ms, low 50 ms, high) | about 52 ms to the second edge | recorded later as very bright with a line (2957a6e1) |
+| 2026-12-06 | 902229b8 (the board's own code, one edge) | not known (before 64f296b9: the probe's order does not apply) | very bright with a line across, then settled |
+| 2026-12-06 | 2d258634 (the board's own code; stock's pulse: high 2 ms, low 50 ms, high) | not known | no record |
 | 2026-12-06 | 38d05757 | 10 ms | very bright with a line, then settled |
 | 2026-12-06 | 97b8ea2f | 200 ms | clean |
 | 2026-12-06 | 4a0a9170-ab, e62b23e5 | none (the frame count was believed to gate it) | recorded clean once (66e8b67f), and as very bright with a line (98cdb7e0): the two records disagree |
 | 2026-12-06 | cf54e799 (an enable pulse timed from the part's switching clock) | about 52 ms | very bright with a line (2957a6e1) |
 | 2026-12-06 | ec1fed2c (the trim held at no current from probe, `BL_EN`, then the trim set) | none | no record |
-| 2026-12-11 | 97c90f7b-ab | none | recorded clean warm and cold ([status](status.md) of that date) |
+| 2026-12-06 | 58680191-ab | none | recorded clean warm and cold (8b632adf; carried unchanged in [status](status.md) when 97c90f7b-ab was written on 2026-12-11, with no observation of that date) |
 | 2026-12-23 | 97c90f7b-ab | none | white for a frame or two, dark for a frame, then the magenta |
 | 2026-12-24 | 0c45dcf8 (frame count ten) | none | a frame or two of white or garbage, then the magenta, at a cold start and at a wake from standby |
 
