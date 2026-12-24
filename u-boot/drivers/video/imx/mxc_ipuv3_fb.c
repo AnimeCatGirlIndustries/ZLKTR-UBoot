@@ -630,7 +630,7 @@ static int ipuv3_video_probe(struct udevice *dev)
 	if (ret < 0)
 		return ret;
 #endif
-	if (IS_ENABLED(CONFIG_PANEL)) {
+	if (IS_ENABLED(CONFIG_VIDEO_IPUV3_PANEL_BACKLIGHT)) {
 		struct udevice *panel_dev;
 
 		ret = uclass_get_device(UCLASS_PANEL, 0, &panel_dev);

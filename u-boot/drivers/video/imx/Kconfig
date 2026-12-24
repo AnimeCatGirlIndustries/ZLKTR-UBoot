@@ -16,6 +16,15 @@ config VIDEO_IPUV3_HANDOFF
 	  simple-framebuffer node and its reserved memory without a dark
 	  interval. The OS display driver must accept a running controller.
 
+config VIDEO_IPUV3_PANEL_BACKLIGHT
+	bool "Light the panel's backlight from the IPUv3 probe"
+	depends on VIDEO_IPUV3 && PANEL
+	default y
+	help
+	  The IPUv3 probe turns panel 0's backlight on as soon as scanout
+	  starts, before anything is drawn. A board that lights its panel
+	  itself, once its picture has been scanned out, says n.
+
 config IMX_VIDEO_SKIP
 	bool "Enable calling board_video_skip function"
 	depends on VIDEO_IPUV3

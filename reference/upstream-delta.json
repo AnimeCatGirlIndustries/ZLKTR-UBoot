@@ -67,7 +67,7 @@
   "added": [
     {
       "path": "arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi",
-      "sha256": "43cf2679fd364173996527bbc6c2a7819c507d3fc35c60ae2759c38674e048e8"
+      "sha256": "1e01e531bb9b5247d429cd950ca5c57e5b476d694b409942db3b2c322f800972"
     },
     {
       "path": "arch/arm/dts/imx6q-xdj-xz.dts",

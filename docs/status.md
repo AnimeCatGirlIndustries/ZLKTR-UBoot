@@ -11,7 +11,7 @@
 | env | the unit's identity, never written | stock |
 
 With nothing served by TFTP the unit boots the release from kernel_a. Seen on the unit: the
-magenta frame lit cleanly after one whole frame, warm and cold; the kernel holds the handed-over
+magenta frame recorded as lit cleanly warm and cold (contradicted since: white at a cold start on 2026-12-23 and 2026-12-24, [display](display.md)); the kernel holds the handed-over
 display (simpledrm, then imx-drm) through its turning off of unused clocks; SSH, the supervisor
 and the deck up; the release taking the watchdog over. How it got there, step by step, with the
 way back from every point, each with its restore package made before the write, is [cutover](cutover.md).

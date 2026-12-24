@@ -23,7 +23,10 @@ answer to its class, so the router names nothing; a plain start reads kernel_a, 
 kernel_b; a restart that names the second copy reads kernel_b first; it says its build on
 the console; it boots from the network without the factory address record (it takes the
 processor's address or a random one) and with the cable in any of the switch's jacks; it
-lights the panel after ten whole frames, not one. What the new kernel changes: kexec in
+lights the panel after ten whole frames, not one (a wrong diagnosis: seen on the unit at
+step 4a, ten changed nothing, because the IPUv3 probe lit the panel before the picture in
+every build up to this one; the next loader build lights it once, after the picture, with the
+trim 200 ms before the enable, and its count is one again: [display](display.md)). What the new kernel changes: kexec in
 every variant, the release included. The recovery image in kernel_b carries root 185ec1d3,
 built from the same mains as the system volume.
 

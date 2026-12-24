@@ -48,6 +48,7 @@ static struct udevice *xz_panel;
 static ofnode xz_panel_node;
 static u32 xz_settled_frames;
 static bool display_ready;
+static bool xz_lit;	/* the backlight's enable has been asked for */
 
 void xz_display_early_init(void)
 {
@@ -177,10 +178,14 @@ static int xz_settle_frames(void)
 	return 0;
 }
 
+/* A backlight that was never lit has its enable line low since its probe and is left so:
+ * turning off one that is not on would first run the driver's enable.
+ */
 static void xz_backlight_off(void)
 {
-	if (xz_panel)
+	if (xz_panel && xz_lit)
 		panel_set_backlight(xz_panel, BACKLIGHT_OFF);
+	xz_lit = false;
 	display_ready = false;
 }
 
@@ -229,8 +234,11 @@ int xz_display_init(void)
 	if (ret)
 		goto failed;
 	/* Whole frames of the picture shown: the backlight by its own node, the PWM trim at the
-	 * default level first, then the enable (the IS31BL3555's order, its datasheet's Fig. 20).
+	 * default level first, the node's post-pwm-on-delay-ms, then the enable. This is the only
+	 * place the loader lights it: the IPUv3 probe above does not
+	 * (CONFIG_VIDEO_IPUV3_PANEL_BACKLIGHT is off; on, it lit the panel before the picture).
 	 */
+	xz_lit = true;	/* from here the enable line may be high, also if the call fails */
 	ret = panel_enable_backlight(xz_panel);
 	if (ret)
 		goto failed;

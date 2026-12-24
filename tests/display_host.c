@@ -17,7 +17,7 @@ enum fault {
 enum event { BACKLIGHT_ON = 1, BACKLIGHT_OFF_EVENT, FLUSH, WATCHDOG, STAGE_MAGENTA, STAGE_HANDOVER, STAGE_IPU, STAGE_JUMP };
 static enum fault fault;
 static int events[64], event_count;
-static bool lit, panel_probed, flushed, rendered, probed;
+static bool lit, asked, panel_probed, flushed, rendered, probed;
 
 static void event(int e) { assert(event_count < 64); events[event_count++] = e; }
 static int fail(enum fault at) { return fault == at ? -EIO : 0; }
@@ -135,14 +135,17 @@ int uclass_first_device_err(int kind, struct udevice **dev)
 
 /* U-Boot's simple-panel and pwm-backlight read the tree's backlight node; their own sequence
  * (PWM at the default level, then the enable line) is theirs, checked on the emulator. Here:
- * the backlight comes on once, after the frame is flushed, and goes off after any failure.
+ * the backlight is asked for once, by the board alone, after the frame is flushed and its whole
+ * frames scanned (the IPUv3 probe does not light it: xzboot check on the build's configuration),
+ * and is turned off after a failure only when it had been asked for.
  */
 int panel_enable_backlight(struct udevice *dev)
 {
 	/* Lit only after whole frames: the initial clear, the end of frame that starts a whole
 	 * frame, then one per complete frame of the tree's count.
 	 */
-	assert(dev == &test_panel && flushed && !lit && eof_clears == 1 + 1 + TREE_FRAMES);
+	assert(dev == &test_panel && flushed && !lit && !asked && eof_clears == 1 + 1 + TREE_FRAMES);
+	asked = true;
 	if (fail(BACKLIGHT_ENABLE)) return -EIO;
 	lit = true;
 	event(BACKLIGHT_ON);
@@ -150,7 +153,10 @@ int panel_enable_backlight(struct udevice *dev)
 }
 int panel_set_backlight(struct udevice *dev, int percent)
 {
-	assert(dev == &test_panel && percent == BACKLIGHT_OFF);
+	/* Never for a backlight whose enable was not asked for: the driver's off path would
+	 * run its enable first, a pulse on a line held low since probe.
+	 */
+	assert(dev == &test_panel && percent == BACKLIGHT_OFF && asked);
 	lit = false;
 	event(BACKLIGHT_OFF_EVENT);
 	return 0;
@@ -205,7 +211,7 @@ int main(void)
 		test_ipu[0] = 16; test_ipu[1] = VTOTAL - 1; test_ipu[2] = BIT(23);
 		memset(&xz_mode, 0, sizeof(xz_mode));
 		xz_panel = NULL;
-		display_ready = lit = panel_probed = flushed = rendered = probed = false;
+		display_ready = xz_lit = lit = asked = panel_probed = flushed = rendered = probed = false;
 		eof_clears = 0;
 		event_count = 0;
 		xz_display_early_init();

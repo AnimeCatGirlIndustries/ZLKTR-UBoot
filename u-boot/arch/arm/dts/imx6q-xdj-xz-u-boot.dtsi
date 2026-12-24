@@ -26,14 +26,12 @@
 };
 
 /* MEASURED ON THE UNIT; do not shorten or remove without watching a cold start on the unit.
- * The backlight's LED driver (IS31BL3555) takes its current trim from this PWM. From a cold
- * power-up, enabled 0 ms, 10 ms, one frame or one whole frame after the trim starts, it lights
- * very bright for a frame or two before it settles; enabled 200 ms after, it lights at the
- * level (2026-12-06, builds 902229b8, 38d05757, 97b8ea2f). Without this gap the unit showed
- * white before the magenta at every cold start and wake (2026-12-23 and 2026-12-24, builds
- * 97c90f7b-ab and 0c45dcf8), whether lit after one frame or ten. A restart with the power
- * kept re-enables a driver that has run and is clean either way. The loader is the one that
- * enables it from cold, so the gap is the loader's; Linux takes over a running backlight.
+ * From a cold power-up, lit with no time or tens of milliseconds after the display signal and
+ * this PWM (the IS31BL3555's current trim) start, the panel shows a very bright or white frame
+ * or two; lit 200 ms after, it was clean (2026-12-06, builds 902229b8, 38d05757, 97b8ea2f;
+ * white again without the gap on 2026-12-23 and 2026-12-24, builds 97c90f7b-ab and 0c45dcf8).
+ * A restart with the power kept is clean either way. The loader is the one that lights the
+ * panel from cold, so the gap is the loader's; Linux takes over a running backlight.
  * xzboot check requires at least 200 in the built tree. The record is docs/display.md.
  */
 &backlight {

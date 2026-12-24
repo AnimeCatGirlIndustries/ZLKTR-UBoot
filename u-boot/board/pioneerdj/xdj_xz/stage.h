@@ -3,7 +3,7 @@
 #define __XDJ_XZ_STAGE_H
 
 enum xz_stage {
-	XZ_STAGE_MAGENTA,	/* frame drawn and backlight enable pulse finished */
+	XZ_STAGE_MAGENTA,	/* frame drawn and scanned, the backlight enabled */
 	XZ_STAGE_HANDOVER,	/* bootm OS_PREP: the lit frame is handed to Linux */
 	XZ_STAGE_IPU_RUNNING,	/* bootm_final, after arch_preboot_os, IPUv3 still scanning */
 	XZ_STAGE_KERNEL_JUMP,	/* last board hook before cache cleanup and the jump */

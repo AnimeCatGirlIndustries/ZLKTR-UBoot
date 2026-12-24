@@ -126,6 +126,10 @@ def check_compiled(build):
     gap = re.search(r"post-pwm-on-delay-ms\s*=\s*<([^>]+)>;", backlight[0]) if len(backlight) == 1 else None
     require(gap and int(gap[1], 0) >= BACKLIGHT_TRIM_GAP_MS,
             f"compiled backlight node lacks post-pwm-on-delay-ms of at least {BACKLIGHT_TRIM_GAP_MS}")
+    # The panel is lit by the board alone, after its picture is scanned: the IPUv3 probe lighting it
+    # as scanout starts (the driver's default) put the light before the picture.
+    require("# CONFIG_VIDEO_IPUV3_PANEL_BACKLIGHT is not set" in (build / ".config").read_text().splitlines(),
+            "the IPUv3 probe would light the panel before the picture: CONFIG_VIDEO_IPUV3_PANEL_BACKLIGHT is on")
     print(f"PASS: compiled board DTB, {sum(pin_counts.values())} exact pad assignments; {len(partitions)} partitions tile the captured flash, loader regions as captured")
     return dict(dtb_sha256=sha256(dtb), pin_groups=pin_counts, partitions=partitions,
                 hardware_audit_sha256=sha256(ROOT / "reference/hardware-audit.json"))

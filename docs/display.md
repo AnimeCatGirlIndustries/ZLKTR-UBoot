@@ -1,12 +1,13 @@
 # Main-screen bring-up
 
 The loader brings the main screen up in `board_late_init()`, before a kernel is loaded: the
-panel's mode, its clocks and the backlight from the board tree, a solid magenta frame, the
-backlight lit after ten whole frames of it (the loader's own count, in its companion tree).
-Every kernel variant takes the running display over (simpledrm holding the tree's
-simple-framebuffer clocks, then imx-drm). Seen on the unit: the hand-over held in recovery
-and release (2026-12-06); with the backlight after one frame, white before the picture from
-power-on (2026-12-23, below). Ten frames has not been seen on the unit.
+panel's mode, its clocks and the backlight from the board tree, a solid magenta frame, and the
+backlight lit by the board alone once a whole frame of it has been scanned, its trim running
+200 ms before its enable. Every kernel variant takes the running display over (simpledrm
+holding the tree's simple-framebuffer clocks, then imx-drm). Seen on the unit: the hand-over
+held in recovery and release (2026-12-06). Up to build 0c45dcf8 the panel was lit before the
+picture and showed white at a cold start (below); the build that lights it after the picture
+has not been seen on the unit yet.
 Jog displays use separate controllers and are outside this change.
 
 ## Source and sequence
@@ -30,7 +31,7 @@ loader starts; the board code holds no copy. Linux reads the same nodes.
 | Video clock | `clock-frequency`: PLL5 = 7 × 4 × the pixel clock, an integer multiple of 24 MHz, or the panel is refused | PLL5 840 MHz (×35), / 4, LDB / 7 → 30 MHz |
 | Path | `ldb` `lvds-channel@0` | IPU1 DI0 → LVDS0, 18 bits |
 | Backlight | the panel's `backlight` link to the `pwm-backlight` node, through U-Boot's `simple-panel` and `pwm_backlight` drivers: `pwms` (PWM1, 20,000 ns), `brightness-levels` with `num-interpolated-steps`, `default-brightness-level`, `enable-gpios`, its pin group | levels 248 down to 0 (the PWM is the IS31BL3555's current trim: the light falls as the duty rises), default 89 = duty 64 %, PWM1 846 of 1318 counts |
-| When the backlight comes on | the panel node's `backlight-after-frames`: after the picture is in memory, the next end of frame (IPU1, channel 23) starts a whole frame, then that many complete frames are scanned (each wait with a deadline of three frame periods; a display that does not scan stays dark). Then the backlight node: the PWM trim at the default level, the node's `post-pwm-on-delay-ms`, then `BL_EN` | 1 whole frame (the board tree's count), PWM1 to 64 %, 200 ms, `BL_EN`. The 200 ms is the loader's own, in its companion tree, measured (below) |
+| When the backlight comes on | once, from the board's code and nowhere else (the IPUv3 probe's own lighting is configured off: `CONFIG_VIDEO_IPUV3_PANEL_BACKLIGHT`). The panel node's `backlight-after-frames`: after the picture is in memory, the next end of frame (IPU1, channel 23) starts a whole frame, then that many complete frames are scanned (each wait with a deadline of three frame periods; a display that does not scan stays dark). Then the backlight node: the PWM trim at the default level, the node's `post-pwm-on-delay-ms`, then `BL_EN` | 1 whole frame (the board tree's count), PWM1 to 64 %, 200 ms (the loader's own, in its companion tree, measured, below), `BL_EN`. From the signal's start to the light: the fill, one to two frames, 200 ms |
 | Framebuffer | | RGB565, 800×480×2 bytes; video-uclass reservation near the top of RAM |
 
 U-Boot's `pwm_backlight` gained, as Linux's driver has them, `num-interpolated-steps`, the
@@ -39,36 +40,60 @@ duty as a level over the table's largest level (so a falling table works), and
 there is no clock framework, as its legacy path does. PWM1's clock gate is set by the board,
 since this loader has no clock framework.
 
-### The gap between the trim and the enable: measured, not to be shortened
+### White at a cold start: what lit the panel, and the 200 ms
 
-The backlight's LED driver is an IS31BL3555; PWM1 is its current trim and `BL_EN` its enable.
-From a cold power-up the part lights very bright for a frame or two when it is enabled soon
-after the trim starts. A part that has already run (a restart with the power kept) re-enables
-at the level. What was tried on the unit, the owner watching the loader's magenta frame:
+Up to build 0c45dcf8 the panel was not lit where this document said. U-Boot's IPUv3 driver
+lights panel 0 at the end of its own probe, as scanout starts and before anything is drawn
+(`mxc_ipuv3_fb.c`, whenever a panel driver is configured). Since the display came from the
+tree through U-Boot's panel driver (64f296b9, 2026-12-06) that call ran first: the PWM, the
+node's delay, `BL_EN`, over a cleared frame on a panel whose signal had just begun. The board's
+own lighting after `backlight-after-frames` came second, on a backlight already on. So the
+frame count never decided when the light came on, with one frame or with ten, and every trial
+below measured the time from the start of the signal (and of the trim) to the light.
 
-| Date | Build | `BL_EN` after the trim starts | From a cold start |
+What the owner saw on the unit from a cold start, watching the loader's first frame. A restart
+with the power kept was clean throughout.
+
+| Date | Build | From the signal and the trim starting to `BL_EN` | Seen |
 |---|---|---|---|
-| 2026-12-06 | 902229b8 | 0 ms | very bright with a line across, then settled |
-| 2026-12-06 | 38d05757 | 10 ms | the same |
-| 2026-12-06 | between 97b8ea2f and cf54e799 | one frame, and one whole frame | the same |
+| 2026-12-06 | 902229b8 (the board's own code, one edge) | none | very bright with a line across, then settled |
+| 2026-12-06 | 2d258634 (stock's pulse: high 2 ms, low 50 ms, high) | about 52 ms to the second edge | recorded later as very bright with a line (2957a6e1) |
+| 2026-12-06 | 38d05757 | 10 ms | very bright with a line, then settled |
 | 2026-12-06 | 97b8ea2f | 200 ms | clean |
-| 2026-12-23 | 97c90f7b-ab | 0 ms, lit after 1 frame of the picture | white for a frame or two, dark for a frame, then the magenta; a restart with the power kept: no white |
-| 2026-12-24 | 0c45dcf8 | 0 ms, lit after 10 frames of the picture | a frame or two of white or garbage, then the magenta, at a cold start and at a wake from standby; a restart with the power kept: clean |
+| 2026-12-06 | 4a0a9170-ab, e62b23e5 | none (the frame count was believed to gate it) | recorded clean once (66e8b67f), and as very bright with a line (98cdb7e0): the two records disagree |
+| 2026-12-06 | cf54e799 (an enable pulse timed from the part's switching clock) | about 52 ms | very bright with a line (2957a6e1) |
+| 2026-12-06 | ec1fed2c (the trim held at no current from probe, `BL_EN`, then the trim set) | none | no record |
+| 2026-12-11 | 97c90f7b-ab | none | recorded clean warm and cold ([status](status.md) of that date) |
+| 2026-12-23 | 97c90f7b-ab | none | white for a frame or two, dark for a frame, then the magenta |
+| 2026-12-24 | 0c45dcf8 (frame count ten) | none | a frame or two of white or garbage, then the magenta, at a cold start and at a wake from standby |
 
-Two wrong turns are on record so they are not taken again. On 2026-12-06 commit 496d2792
-removed the 200 ms, reading the bright start as a kernel's clock clean-up seconds later (a
-kernel that bound no display driver stopped the IPU1, LDB and PWM1 clocks at 0.51 s; that was
-real, a separate fault, and is closed: every kernel variant drives the display). On 2026-12-23
-the white at a cold start was read as the panel needing more frames of signal, and the count
-went from one to ten; ten changed nothing, and the count is the board tree's one again. How
-many frames of the picture precede the light does not matter to this; the time between the
-trim and the enable does.
+What the record supports: with no time or tens of milliseconds between the signal's start and
+the light, a cold start shows a bright or white first frame or two; with 200 ms it was clean.
+Two causes fit and the trials do not separate them: the panel needs that long on a valid signal
+before it shows the picture, or the LED driver (IS31BL3555; PWM1 is its current trim, low
+meaning full current, and it sits low from the backlight's probe until the PWM starts) needs
+its trim running that long before `BL_EN`. This build gives both their time: the light only
+after a whole frame of the picture, and the trim 200 ms before the enable.
 
-So `post-pwm-on-delay-ms = <200>` in the loader's companion tree is a measured value. It is
-not shortened or removed without the owner watching a cold start on the unit, and
-`xzboot check` refuses a build whose compiled backlight node carries less. It is the loader's
-alone: Linux takes over a backlight that is running and does not enable it from cold.
-Not yet seen on the unit: this build (the 200 ms after one whole frame of the picture).
+Wrong turns, on record so they are not taken again:
+
+- 66e8b67f (2026-12-06) removed the 200 ms ("no fixed delay anywhere") on the belief that the
+  frame count gated the light. It did not: the IPUv3 probe had already lit the panel.
+- 496d2792 (2026-12-06) read the bright start as a kernel's clock clean-up seconds later (a
+  kernel that bound no display driver stopped the IPU1, LDB and PWM1 clocks at 0.51 s). That
+  fault was real and separate, and is closed: every kernel variant drives the display.
+- fdb1e933 (2026-12-23) raised the loader's frame count from one to ten, reading the white as
+  the panel needing more frames. Ten changed nothing, for the reason above; the count is the
+  board tree's one again.
+
+So two things are held by checks. `post-pwm-on-delay-ms = <200>` in the loader's companion
+tree is a measured value: it is not shortened or removed without the owner watching a cold
+start on the unit, and `xzboot check` refuses a build whose compiled backlight node carries
+less. And `xzboot check` refuses a build whose configuration lets the IPUv3 probe light the
+panel. The host display test requires the board to ask for the light once, after the frames,
+and never to turn off a backlight it did not turn on (the driver's off path runs its enable
+first, a pulse on a line held low since probe). Linux takes over a running backlight and does
+not enable it from cold, so all of this is the loader's.
 
 The upstream glitch-avoiding LDB parent switch runs in `board_early_init_f()`,
 before UART/NAND setup, because it temporarily gates shared clock parents. The
