@@ -95,6 +95,45 @@ and never to turn off a backlight it did not turn on (the driver's off path runs
 first, a pulse on a line held low since probe). Linux takes over a running backlight and does
 not enable it from cold, so all of this is the loader's.
 
+### Against the stock firmware
+
+Based on analysis of the vendor's kernel source and the installed stock kernel, checked on
+2026-12-24. The stock loader does not light the screen: its display path is compiled out. The
+stock kernel lights it during its built-in driver start, in this order:
+
+1. The backlight PWM starts at its driver's start: PWM1, 20,000 ns, 64 % duty, the same trim
+   this loader sets.
+2. The LVDS bridge and the framebuffer start, and the vendor's logo is drawn.
+3. Fourteen unrelated driver starts later, a hook the vendor placed by position ("for
+   adjustment the timing to turn on LCD backlight") raises `BL_EN` with a pulse commented as the
+   IS31BL3555's erratum: high, 2 ms, low, 50 ms, high. Nothing lowers the line afterwards.
+
+So in stock the trim runs long before the enable, and the light comes after the picture is on
+the panel; the wait between picture and light is a place in a list, not a stated time, and the
+stock kernel prints no times, so no figure for it exists. The LED driver's datasheet
+(preliminary) asks for the trim before the enable when trimming down, gives "several
+milliseconds" from the trim to the current following it, 3 to 4 ms of LED detection at
+power-up and then a soft start of no stated length, and a full shutdown after `BL_EN` is low
+for about 33 ms, so stock's 50 ms low makes its second edge a restart with the trim already
+running. It has no figure near 200 ms, and the erratum's own text is not held. No datasheet for
+the panel module is held, so no "valid signal to backlight" time is known.
+
+This loader against that:
+
+| | Stock kernel | This loader |
+|---|---|---|
+| Trim before enable | yes, from the PWM driver's start | yes, 200 ms |
+| Light after the picture | yes, after the logo and fourteen more driver starts | yes, after a whole frame of the magenta, and the 200 ms |
+| The enable | the erratum pulse: 2 ms high, 50 ms low, high | one rising edge |
+
+The order agrees. The difference is the enable itself: one edge here, the pulse there. One edge
+200 ms after the trim was seen clean on this unit (2026-12-06), and one edge starts the driver
+from off with the display running (the kernel's record). Stock's pulse was tried here only
+while the panel was being lit before the picture (builds 2d258634 and cf54e799), so it has not
+been tried in its right place. What settles it: the owner watching a cold start and a wake
+from standby on this build. If white still shows, the next trial is stock's pulse after the
+picture and the trim, in the backlight driver, as its own build.
+
 The upstream glitch-avoiding LDB parent switch runs in `board_early_init_f()`,
 before UART/NAND setup, because it temporarily gates shared clock parents. The
 late hook decodes the tree's panel timing, probes the panel (which probes the backlight,
