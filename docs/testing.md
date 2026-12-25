@@ -138,8 +138,9 @@ load averages were read with `uptime` at each run's start and end and are record
 here: 7.5 and 8.2 for the first failure; 6.2 and 8.3 for the second, with 11.8 read
 during it, beside another session's kernel build capped at two processors; 2 to 6 for
 the passes. The read times are the ssh session lengths in each machine's console log
-(`boot-1/console.log`, the server's connection and exit lines): 2 to 55 s in the failed
-machines, under 3 s in a passing one. The cases that capture from the idle recovery image
+(`boot-1/console.log`, the server's connection and exit lines): in the two failed machines
+20 and 24 sessions of 0 to 59 s, 33 of the 44 lasting 3 s or more and the longest 55 and
+59 s; in a passing one 1016 sessions, 976 under 3 s and the longest 15 s. The cases that capture from the idle recovery image
 (`loader-install`, `kernel-install`) passed beside the same work; `kernel-install` hit the
 same guard once, at a load of about 25. Run the `release-write` cases one at a time with
 nothing else heavy on the host.
