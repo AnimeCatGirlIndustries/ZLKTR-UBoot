@@ -22,12 +22,12 @@ build = "build/xdj-xz"
 # step 10). The entry is in the build store of the machine that published it and has no
 # published release asset: a checkout without it is blocked at the run file's check. A private
 # run file's whole-chip snapshot replaces this start.
-present = "$ZLKTR_BUILD_DIR/loader/97c90f7b-ab"
+present = "$ZLKTR_BUILD_DIR/loader/0c45dcf8"
 system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
 # The system volume the unit holds now, with the images `installed-release` and
 # `installed-recovery` below: what the release-write cases start from. These three move with
 # `present` at each flash sitting.
-installed_system_volume = "0f3f9661aa4a0715a295641d11ae2ea9c53dbfbbb0aed9d0b949d8275ba35af1"
+installed_system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
 
 [stores]
 kernel = "$ZLKTR_BUILD_DIR/kernel"
@@ -79,22 +79,22 @@ kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
-# What the unit's kernel slots hold now (kernel b895ea0c), for the emulator: the release-write
+# What the unit's kernel slots hold now (kernel 5673a1b1), for the emulator: the release-write
 # cases boot this release from kernel_a and write loader copy 1 from it.
 [images.installed-release]
 profile = "release"
 target = "emulator"
-kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
 [images.installed-recovery]
 profile = "recovery"
 target = "emulator"
-kernel = "b895ea0c8005c7046780e54282018db863fb0bec50cca25a027e10abd7d28aeb"
+kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu.dtb"
-root = "8c56fed1e3f36af7ccb9037006203205d168eefa135007ffac4e2021fae51cc7"
+root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
 
 # for the unit
 [images.recovery-hardware]

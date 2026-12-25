@@ -1,13 +1,13 @@
 # Current status and remaining work
 
-## Last recorded hardware configuration (2026-12-11)
+## Last recorded hardware configuration (2026-12-24)
 
 | Region | Holds | Since |
 |---|---|---|
-| Loader copies 1 and 2 | build 97c90f7b-ab: TFTP (skipped without link on port 0), then kernel_a, then kernel_b; the display from the board tree | 2026-12-11 |
-| kernel_a | the release FIT of kernel b895ea0c (no ramdisk; root `ubi0:system`, the supervisor's development plan with SSH) | 2026-12-11 |
-| kernel_b | the recovery FIT of kernel b895ea0c (root 8c56fed1) | 2026-12-11 |
-| ubi | system volume 0f3f9661 (zlktr-xz 8a878cf); config and data kept since the flash root was laid out | 2026-12-11 |
+| Loader copies 1 and 2 | build 0c45dcf8: the boot server from its answer to the loader's class, then TFTP (skipped with no link on any of the switch's jacks), then kernel_a, then kernel_b; no factory address record needed; the display from the board tree. Build 64ac92ac (the panel lit once, after its picture) is qualified for copy 1 and not written | 2026-12-24 |
+| kernel_a | the release FIT of kernel 5673a1b1 (no ramdisk; root `ubi0:system`, the supervisor's development plan with SSH; kexec) | 2026-12-24 |
+| kernel_b | the recovery FIT of kernel 5673a1b1 (root 185ec1d3) | 2026-12-24 |
+| ubi | system volume 2521eee2 (zlktr-xz da531f1, zlktr-core dfcca8f); config and data kept since the flash root was laid out | 2026-12-24 |
 | env | the unit's identity, never written | stock |
 
 With nothing served by TFTP the unit boots the release from kernel_a. Seen on the unit: the

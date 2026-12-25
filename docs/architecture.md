@@ -86,8 +86,8 @@ The settings are part of the boot command and the build configuration:
 - **TFTP** allows ten timeouts of two seconds each.
 - There is no retry of the whole step: a failure goes straight to the kernel slots.
 
-The ARP and DHCP changes are on the unit since the cut-over (2026-12-06); the boot
-server's answer is not on the unit yet: its loader (build 97c90f7b) reads its lease's server.
+The ARP and DHCP changes are on the unit since the cut-over (2026-12-06), and the boot
+server's answer since 2026-12-24 (build 0c45dcf8).
 
 ## The FIT
 

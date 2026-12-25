@@ -1,5 +1,5 @@
 """Loader copy 1 written from a running release: the one write a unit needs when its installed
-loader cannot reach recovery (docs/sitting.md).
+loader cannot reach recovery (docs/release-write.md).
 
 The start is a chip holding what the unit holds, by the run file: the present loader
 (`[rollout] present`) in both copies, the release and the recovery of the installed kernel in
@@ -29,7 +29,7 @@ served, so the present loader boots the release from kernel_a, as the unit does 
                        named restart. The other refusals (another image, storage plugged in,
                        two reads that differ) are the services project's host tests.
 
-What this cannot show is in docs/sitting.md: the emulator's chip has no worn cells and takes no
+What this cannot show is in docs/release-write.md: the emulator's chip has no worn cells and takes no
 time to erase or program.
 """
 import gzip
@@ -106,6 +106,7 @@ def start_chip(framework, args, out):
     (tftp / "xdj").mkdir(parents=True)
     port = free_port()
     store = out / "start-xs-store"
+    store.mkdir(parents=True, exist_ok=True)               # xs is given a store that exists; it makes none
     volume = args.run.installed_system_volume
     ubi = partition("ubi", args.build)
     first, last = ubi["offset"] // PAGE, (ubi["offset"] + ubi["bytes"]) // PAGE - 1

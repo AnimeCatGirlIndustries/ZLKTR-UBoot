@@ -168,6 +168,7 @@ def system_chip(framework, args, info, fit, out):
     (tftp / "xdj").mkdir(parents=True)
     port = free_port()
     store = out / "fixture-xs-store"
+    store.mkdir(parents=True, exist_ok=True)               # xs is given a store that exists; it makes none
     with guest(framework, args, nand, out / "fixture-boot", tftp, port) as (console, qmp, void):
         qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=ubi_writes_only(args.build))
         to_recovery(framework, args, console, void.parent, port, tftp, recovery)
