@@ -128,8 +128,9 @@ mid-campaign does not restart the tool under a suite. The suites and selections 
 no timed case (`utility`, `diagnostic`, `release`, and recovery's untimed cases) may run two
 at a time, one in each of the emulator's places. The timed cases are run by themselves,
 after or before those, never beside them: a timed machine holds both places for its life
-(a `release-write` case's machines live 5 to 15 minutes), longer than the 600 s a start may
-wait for the lease, so a suite started beside one ends `blocked`.
+(one of `release-write`'s lived 13 minutes on 2026-12-25, `build/test/timed1-release-write`),
+longer than the 600 s a start may wait for the lease, so a suite started beside one ends
+`blocked`. The full recovery suite has timed cases, so it runs with no other suite beside it.
 
 Every case's result, and every trial's in a fault campaign, has the host's 1-minute load at
 its start and end (`load_start`, `load_end`) and the limit a timed run starts under
