@@ -19,7 +19,8 @@ read as `../NAME`, as the ZLKTR workspace lays them out (each `uv sync`ed):
 - `../xz-emu`: machine/bch.c for the NAND codec.
 - `../xz-linux`: the board tree `import-tree` and `check` read.
 
-The build store (`ZLKTR_BUILD_DIR`, else `build/` beside the checkout) holds the kernel and
+The build store is the machine's build directory, which `ZLKTR_BUILD_DIR` names and nothing
+defaults (the umbrella's `tools/env` sets it; unnamed, relative or absent is refused). It holds the kernel and
 root stores, the published loaders, the tagged emulator builds and the emulator framework
 snapshot; the run file names them as `$ZLKTR_BUILD_DIR/...`. The emulator cases also need
 the unit's captures under ignored `unit/captures/`: its boot ROM, a boot partition, a capture

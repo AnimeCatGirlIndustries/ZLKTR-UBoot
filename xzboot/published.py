@@ -10,7 +10,7 @@ import os
 import re
 from pathlib import Path
 
-from .contract import BUILD_STORE, FDT, FIT, INITRD, KERNEL, RAM_END, RAM_START, ROOT, SCRATCH, PAGE, check_ranges, require, sha256
+from .contract import FDT, FIT, INITRD, KERNEL, RAM_END, RAM_START, ROOT, SCRATCH, PAGE, build_store, check_ranges, require, sha256
 from .nand import (BCH, BOOT_SIZE, COPY_SIZE, COPY_STARTS, DBBT_PAGES, ERASE, FCB_COUNT_WORDS, FCB_FIELDS,
                    FCB_PAGES, FCB_START_WORD, OOB, RAW_PAGE, SLOTS)
 
@@ -145,13 +145,12 @@ def read(build):
     return contract
 
 
-STORE = BUILD_STORE / "loader"
 # What xs reads from a published loader, at the same relative paths as in a build directory.
 PUBLISHED = ("manifest.json", FILE, "u-boot-dtb.imx", "tools/mkimage", "scripts/dtc/dtc")
 
 
 def publish(build):
-    """Copy a verified, committed build to STORE/<build_id>/, write-once and read-only."""
+    """Copy a verified, committed build to loader/<build_id>/ in the build store, write-once and read-only."""
     import shutil
     import subprocess
     from .build import content_tree
@@ -161,10 +160,11 @@ def publish(build):
     head = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD:u-boot"], text=True).strip()[:8]
     require(manifest["build_id"].split("-")[0] == head == content_tree(),
             f"build {manifest['build_id']} is not the committed u-boot/ ({head}); commit and rebuild first")
-    destination = STORE / manifest["build_id"]
+    store = build_store() / "loader"
+    destination = store / manifest["build_id"]
     require(not destination.exists(), f"{destination} already published")
     hashes = dict({name: entry["sha256"] for name, entry in manifest["artifacts"].items()}, **{FILE: manifest["contract"]["sha256"]})
-    staging = STORE / f".{manifest['build_id']}.partial"
+    staging = store / f".{manifest['build_id']}.partial"
     if staging.exists():
         shutil.rmtree(staging)
     for name in PUBLISHED:

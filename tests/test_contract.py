@@ -5,6 +5,10 @@ from pathlib import Path
 
 import tempfile
 
+import os
+from unittest import mock
+
+from xzboot import contract, runfile
 from xzboot.contract import check_ranges, elf_entry, parse_imx, published_image
 from xzboot.ddr import BOARD, VENDOR, rendered, vendor_writes
 
@@ -26,6 +30,32 @@ class MemoryContract(unittest.TestCase):
         for data in (b"", bytes(52), b"\x7fELF\x02\x01\x01" + bytes(45)):
             with self.subTest(data=data[:7]), self.assertRaises(ValueError):
                 elf_entry(data)
+
+
+class BuildStore(unittest.TestCase):
+    def named(self, value):
+        env = {k: v for k, v in os.environ.items() if k != "ZLKTR_BUILD_DIR"}
+        if value is not None:
+            env["ZLKTR_BUILD_DIR"] = value
+        return mock.patch.dict(os.environ, env, clear=True)
+
+    def test_the_build_store_is_the_environments_and_never_defaulted(self):
+        with tempfile.TemporaryDirectory() as there:
+            with self.named(there):
+                self.assertEqual(contract.build_store(), Path(there))
+                self.assertEqual(runfile.resolve("$ZLKTR_BUILD_DIR/kernel"), (Path(there) / "kernel").resolve())
+            with self.named(str(Path(there) / "absent")), self.assertRaisesRegex(ValueError, "not a directory"):
+                contract.build_store()
+        for value, reason in ((None, "names no build directory"), ("", "names no build directory"), ("build", "not an absolute")):
+            with self.subTest(value=value), self.named(value):
+                with self.assertRaisesRegex(ValueError, reason):
+                    contract.build_store()
+                with self.assertRaisesRegex(ValueError, reason):
+                    runfile.resolve("$ZLKTR_BUILD_DIR/kernel")
+
+    def test_a_path_outside_the_build_store_needs_none(self):
+        with self.named(None):
+            self.assertEqual(runfile.resolve("runs/default.toml"), (contract.ROOT / "runs/default.toml").resolve())
 
 
 class VendorDDR(unittest.TestCase):

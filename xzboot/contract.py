@@ -6,9 +6,6 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# The build store the projects publish to (loader/, kernel/, root/, emulator/): ZLKTR_BUILD_DIR,
-# else build/ beside this checkout, as zlktr-services reads it.
-BUILD_STORE = Path(os.environ.get("ZLKTR_BUILD_DIR") or ROOT.parent / "build")
 RAM_START = 0x10000000
 RAM_END = 0x50000000
 KERNEL = 0x12000000
@@ -26,6 +23,22 @@ COPY_SPAN = 0x100000
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def build_store():
+    """The machine's build directory the projects publish to (loader/, kernel/, root/, emulator/).
+
+    ZLKTR_BUILD_DIR names it and nothing else does: a build directory of one checkout's own
+    holds outputs no other checkout sees. The umbrella's tools/env sets it from the machine's
+    setting (git config zlktr.build)."""
+    named = os.environ.get("ZLKTR_BUILD_DIR")
+    require(named, "ZLKTR_BUILD_DIR names no build directory: run through the umbrella's tools/env, "
+                   "or set it to the machine's build directory (git config zlktr.build in the umbrella)")
+    path = Path(named)
+    require(path.is_absolute(), f"ZLKTR_BUILD_DIR names {named}, which is not an absolute path")
+    require(path.is_dir(), f"ZLKTR_BUILD_DIR names {named}, which is not a directory "
+                           "(the umbrella's tools/prepare-machine makes it on a new host)")
+    return path
 
 
 def sha256(path):

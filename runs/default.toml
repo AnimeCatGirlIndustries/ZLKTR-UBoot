@@ -1,6 +1,6 @@
 # What a test run uses. `xzboot test --run FILE` (this file by default) checks every entry
 # before it starts; a missing input blocks the run. Paths are relative to the repository
-# root; $ZLKTR_BUILD_DIR/ names the projects' build store (else build/ beside this checkout).
+# root; $ZLKTR_BUILD_DIR/ names the projects' build store, which is never defaulted.
 # The captures are the unit's, kept under ignored unit/captures/ and named here by hash: a
 # checkout without them is blocked, never given substitutes. Copy this file to try other
 # inputs: another loader build, a pinned services clone, another kernel's specs.

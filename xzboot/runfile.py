@@ -20,7 +20,7 @@ import os
 import tomllib
 from pathlib import Path
 
-from .contract import BUILD_STORE, ROOT, require, sha256
+from .contract import ROOT, build_store, require, sha256
 
 DEFAULT = ROOT / "runs/default.toml"
 TOOLS = ("emulator", "services", "framework")
@@ -35,7 +35,7 @@ class Blocked(BlockingIOError):
 
 def resolve(text):
     """A run-file path: $ZLKTR_BUILD_DIR/... in the build store, else absolute or from the repository root."""
-    path = BUILD_STORE / text.removeprefix("$ZLKTR_BUILD_DIR/") if text.startswith("$ZLKTR_BUILD_DIR/") else Path(text)
+    path = build_store() / text.removeprefix("$ZLKTR_BUILD_DIR/") if text.startswith("$ZLKTR_BUILD_DIR/") else Path(text)
     return (path if path.is_absolute() else ROOT / path).resolve()
 
 
