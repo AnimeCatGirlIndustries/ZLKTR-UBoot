@@ -127,11 +127,23 @@ A campaign is every suite on one loader, kernel and emulator: two streams side b
 `diagnostic` and `release` in the other, about an hour and a half in all, against a clone of ZLKTR-Services pinned at one commit (the run file names it), so a
 change landing there mid-campaign does not restart the tool under a suite.
 
-The host is kept quiet for it: a suite is started only with the load average below 8, and
-a timing failure read above that is void and the case is run again.
+Every case's result has the host's 1-minute load at its start and end (`load_start`,
+`load_end`) and the limit a timed run starts under (`load_limit`), read with
+`xs lease load --json`. A guard's time-out or a time that fails with `load_end` at or over
+the limit is void and the case is run again.
+
+The timed cases start their machines with the emulator command's `--timed`
+(`TIMED_CASES` in `xzboot/emulator.py`): the power-cut families (`loader-faults`,
+`loader-a-faults`, `kernel-faults`, `loader-states`, `loader-a-states`,
+`release-write-cut-*`) and `release-write` with its variants. The lease then gives the
+machine both of the emulator's places, starts it only once the load is under the limit, and
+keeps a wide build started under the umbrella's `tools/wide` stopped while the machine
+lives. If the host is not quiet within the lease's wait the machine is not started and the
+suite ends `blocked` (exit 75): not run, never a failure. The other cases take one place
+and may run beside another machine or a capped build.
 
 The cases that capture from the running release image (`release-write` and its
-variants) need a quieter host than that: the guest runs the deck program, and it is the
+variants) do not hold their guards on a busy host: the guest runs the deck program, and it is the
 guest that starves. Measured on 2026-12-25, loader build 64ac92ac: `release-write` hit the
 capture's 240 s guard twice beside other work, and alone it and its variants passed. The
 load averages were read with `uptime` at each run's start and end and are recorded only
@@ -142,8 +154,7 @@ the passes. The read times are the ssh session lengths in each machine's console
 20 and 24 sessions of 0 to 59 s, 33 of the 44 lasting 3 s or more and the longest 55 and
 59 s; in a passing one 1016 sessions, 976 under 3 s and the longest 15 s. The cases that capture from the idle recovery image
 (`loader-install`, `kernel-install`) passed beside the same work; `kernel-install` hit the
-same guard once, at a load of about 25. Run the `release-write` cases one at a time with
-nothing else heavy on the host.
+same guard once, at a load of about 25. That is why they are timed.
 
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's
 choices on the captured ROM image, and the order of the writers' steps. They do not

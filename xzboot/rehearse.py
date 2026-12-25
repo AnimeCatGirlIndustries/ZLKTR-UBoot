@@ -10,7 +10,7 @@ import traceback
 import zlib
 
 from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
-from .emulator import (COUNTERS, emu, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, framework_commit, framework_snapshot,
+from .emulator import (COUNTERS, emu, timed, with_load, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, framework_commit, framework_snapshot,
                        guest, hub_state, load_framework, tftp_put)
 from .fit import XS, load_spec, load_regions, verify_package
 from .published import BOOTM
@@ -702,7 +702,8 @@ def run(args):
         report.update(source_record(args, framework), inputs=inputs,
                       package_manifest_sha256=sha256(args.package / "manifest.json"))
         for case in args.only or cases:
-            result = run_case(framework, args, info, package, out, case)
+            args.timed = timed(case)
+            result = with_load(out, case, lambda: run_case(framework, args, info, package, out, case))
             report["cases"].append(result)
             if result["status"] != "passed":
                 break

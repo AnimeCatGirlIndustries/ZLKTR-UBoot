@@ -24,6 +24,63 @@ DHCP_BOOT_FILE = 'xdj/boot.img'
 B_BOOT_FILE = 'xdj/boot.itb'
 
 
+# The cases that take the emulator timed (the lease's --timed: the host to the machine and quiet,
+# a wide build stopped for its life): the power-cut families, whose cut is placed by time, and
+# the release-write cases, which capture from the running release image, whose guest runs the
+# deck program and does not hold the capture's guard on a busy host (docs/testing.md).
+TIMED_CASES = ("loader-faults", "loader-a-faults", "kernel-faults", "loader-states", "loader-a-states",
+               "release-write", "release-write-cut-firmware", "release-write-cut-fcb",
+               "release-write-lost", "release-write-refused")
+# How long the lease may hold a timed start for a quiet host, when the lease command gives no figure.
+TIMED_WAIT_SECONDS = 120
+
+
+# How a case's error begins when the lease refused its machine (guest() raises BlockingIOError).
+REFUSED = "BlockingIOError:"
+
+
+def timed(case):
+    return case in TIMED_CASES
+
+
+def host_load(xs=None):
+    """The host's 1-minute load, the limit a timed run starts under and the wait for it, as the
+    lease command reads them (`xs lease load --json`); None when it gives no reading."""
+    if xs is None:
+        from .fit import XS as xs
+    try:
+        done = subprocess.run([str(xs), "lease", "load", "--json"], capture_output=True, text=True, timeout=30)
+        return json.loads(done.stdout) if done.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def with_load(out, case, run, read=host_load):
+    """Run a case and put the host's load at its start and end in its result, and in the
+    result.json it wrote; a case whose machine the lease refused is `blocked`, not failed: a guard's time-out or a time that fails with the end reading at or
+    over the limit is void and the case is run again."""
+    before = read()
+    result = run()
+    after = read()
+    result.update(load_start=before and before["load"], load_end=after and after["load"])
+    if result.get("status") == "failed" and any(str(part.get("error", "")).startswith(REFUSED)
+                                                 for part in [result] + list(result.get("trials", []))):
+        result["status"] = "blocked"  # a machine the lease did not start: the case was not run
+    if after or before:
+        result["load_limit"] = (after or before)["limit"]
+    written = Path(out) / case / "result.json"
+    if written.is_file():
+        written.write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
+def start_argv(args, command, run, nand):
+    """The launcher's command for a machine from the ROM's reset: with --timed for a timed case."""
+    argv = [str(command), "boot", "--run", str(run), "--rom", str(args.rom), "--nand", str(nand),
+            "--uart", "--halted", "--wait", str(args.lease_wait), "--fault", WRITE_GUARD]
+    return argv + (["--timed"] if getattr(args, "timed", False) else [])
+
+
 # The emulator project: machines are started only by its command, never imported.
 def emu():
     """The emulator project: the run file's (XZ_EMU, set before any machine starts), a checkout
@@ -329,8 +386,7 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
     process = uart = console = qmp = None
     error = (directory / "qemu.stderr").open("wb")
     try:
-        argv = [str(emu_command()), "boot", "--run", str(run), "--rom", str(args.rom), "--nand", str(nand),
-                "--uart", "--halted", "--wait", str(args.lease_wait), "--fault", WRITE_GUARD]
+        argv = start_argv(args, emu_command(), run, nand)
         if tftp:
             require("," not in str(tftp), "TFTP directory cannot contain a comma")
             write_tftp_manifest(tftp)
@@ -349,7 +405,9 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
         # xz-emu takes the lease and becomes QEMU with this process id.
         process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=error,
                                    env=dict(os.environ, ZLKTR_HOLDER=os.environ.get("ZLKTR_HOLDER", "xz-uboot")))
-        deadline = time.monotonic() + args.lease_wait + 10
+        # a timed start may also be held, under the lease, until the host is quiet
+        quiet = ((host_load() or {}).get("wait", TIMED_WAIT_SECONDS)) if getattr(args, "timed", False) else 0
+        deadline = time.monotonic() + args.lease_wait + quiet + 10
         while not (run / "qmp").exists() or not (run / "uart").exists():
             if process.poll() is not None:
                 if process.returncode == 75:

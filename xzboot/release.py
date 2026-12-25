@@ -17,7 +17,7 @@ import traceback
 import zlib
 
 from .contract import PAGE, ROOT, require, sha256, verify_build
-from .emulator import B_BOOT_FILE, emu, RunDir, guest, load_framework, tftp_put, framework_snapshot
+from .emulator import B_BOOT_FILE, emu, RunDir, guest, load_framework, with_load, tftp_put, framework_snapshot
 from .nand import BOOT_SIZE, RAW_PAGE, SLOTS, make_fixture, put_payload
 from .fit import load_spec, package, verify_package
 from .fit import package_dir as fit_package_dir
@@ -206,12 +206,13 @@ def run(args):
             shutil.copyfile(path, out / name)
         keep, base, report["system_volume"] = system_chip(framework, args, info, fit, out)
         for case in args.only or RELEASE_CASES:
-            result = release_boot(framework, args, info, (fit, manifest), out, case, base)
+            result = with_load(out, case, lambda: release_boot(framework, args, info, (fit, manifest), out, case, base))
             report["cases"].append(result)
             if result["status"] != "passed":
                 break
         keep.close(True)
-        report["status"] = "passed" if all(c["status"] == "passed" for c in report["cases"]) else "failed"
+        report["status"] = ("blocked" if any(c["status"] == "blocked" for c in report["cases"]) else
+                            "passed" if all(c["status"] == "passed" for c in report["cases"]) else "failed")
         report["normal_init_tested"] = report["status"] == "passed" and all(c.get("init_started") for c in report["cases"])
     except BlockingIOError as exc:
         report.update(status="blocked", error=str(exc))

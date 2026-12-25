@@ -6,9 +6,10 @@
 # inputs: another loader build, a pinned services clone, another kernel's specs.
 
 [tools]
-# A tagged build of the emulator, never changed once made: v20261222-1 (commit 9dff542862fd), the
-# command zlktr-emu, the services checkout in ZLKTR_SERVICES_DIR.
-emulator = "$ZLKTR_BUILD_DIR/emulator/v20261222-1"
+# A tagged build of the emulator, never changed once made: v20261225-1 (commit 6c87d9460c7a), the
+# command zlktr-emu, the services checkout in ZLKTR_SERVICES_DIR. Its machine is v20261222-1's;
+# its command takes --timed, which the timed cases start with (xzboot/emulator.py, TIMED_CASES).
+emulator = "$ZLKTR_BUILD_DIR/emulator/v20261225-1"
 services = "../zlktr-services"
 framework = "$ZLKTR_BUILD_DIR/framework/deck-181cd7b1b8d3"
 
