@@ -105,6 +105,12 @@ carry the emulator's tree and restarts go through the writer's tool.
 
 ## Evidence and its limits
 
+The services runners a case starts (the loader, slot and flash-root writers) keep their
+records in a store of the case's own, `xs-store` in the case's directory, made by the case;
+nothing a case writes goes to the machine's store, which holds the unit's write records. Only
+the emulator's lease is taken in the machine's store. A passed case's large before and after
+images there are pruned with its other large files.
+
 A full run of a suite writes its entry in [validation.json](../reference/validation.json)
 with the hashes of everything it ran. A passed run of selected cases (`--case`) is added
 to the suite's list under `selected`, beside the suite's last full pass and never in its place: it is for a

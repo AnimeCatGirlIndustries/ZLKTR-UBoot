@@ -33,7 +33,8 @@ panel timing or the unit's network ([testing](testing.md#evidence-and-its-limits
 ## Evidence by loader build
 
 The four full suites (diagnostic, utility, recovery, release) passed on build 0c45dcf8, the
-build on the unit. The recovery suite's 33 cases are held as three selected runs (21, 10 and 2
+build on the unit (2026-12-23; the release suite's entry in validation.json has since been
+replaced by its pass on 64ac92ac, as a suite's entry is its last full pass). The recovery suite's 33 cases are held as three selected runs (21, 10 and 2
 cases) beside an older full pass, because one run of all of them exceeds the two hours a
 background run is allowed here. On build 64ac92ac, which differs in the board's display code
 and one video driver option, these have run and passed: the release suite; diagnostic
