@@ -53,6 +53,15 @@ class BuildStore(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     runfile.resolve("$ZLKTR_BUILD_DIR/kernel")
 
+    def test_the_command_refuses_a_run_with_no_build_directory(self):
+        import contextlib
+        import io
+        from xzboot import cli
+        said = io.StringIO()
+        with self.named(None), contextlib.redirect_stdout(said):
+            self.assertEqual(cli.main(["test", "--image", "recovery"]), 1)
+        self.assertIn("ERROR: ZLKTR_BUILD_DIR names no build directory", said.getvalue())
+
     def test_a_path_outside_the_build_store_needs_none(self):
         with self.named(None):
             self.assertEqual(runfile.resolve("runs/default.toml"), (contract.ROOT / "runs/default.toml").resolve())

@@ -61,7 +61,9 @@ uv run xzboot check       # host tests, source provenance, image rules, document
 uv run xzboot test --image recovery   # one emulator suite, inputs from runs/default.toml
 ```
 
-The emulator suites need the emulator project with a QEMU build, a captured boot ROM
+The suites and `publish` read the machine's build directory, which `ZLKTR_BUILD_DIR` names
+and nothing defaults: run them through the umbrella's `tools/env`, or set it. Unnamed, it is
+an error, not a blocked run. The emulator suites need the emulator project with a QEMU build, a captured boot ROM
 image of the SoC, and other private inputs that are not in this repository. Without
 them a suite reports itself blocked; it never passes.
 
