@@ -133,12 +133,16 @@ a timing failure read above that is void and the case is run again.
 The cases that capture from the running release image (`release-write` and its
 variants) need a quieter host than that: the guest runs the deck program, and it is the
 guest that starves. Measured on 2026-12-25, loader build 64ac92ac: `release-write` hit the
-capture's 240 s guard twice beside other work (load 7.5 to 8.2, and 6.2 to 11.8 beside a
-kernel build capped at two processors), its ssh reads taking 5 to 55 s each where they
-take under 3 s; alone, at a load of 2 to 6, it and its variants passed. The cases that
-capture from the idle recovery image (`loader-install`, `kernel-install`) passed beside
-the same work. Run the `release-write` cases one at a time with nothing else heavy on the
-host.
+capture's 240 s guard twice beside other work, and alone it and its variants passed. The
+load averages were read with `uptime` at each run's start and end and are recorded only
+here: 7.5 and 8.2 for the first failure; 6.2 and 8.3 for the second, with 11.8 read
+during it, beside another session's kernel build capped at two processors; 2 to 6 for
+the passes. The read times are the ssh session lengths in each machine's console log
+(`boot-1/console.log`, the server's connection and exit lines): 2 to 55 s in the failed
+machines, under 3 s in a passing one. The cases that capture from the idle recovery image
+(`loader-install`, `kernel-install`) passed beside the same work; `kernel-install` hit the
+same guard once, at a load of about 25. Run the `release-write` cases one at a time with
+nothing else heavy on the host.
 
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's
 choices on the captured ROM image, and the order of the writers' steps. They do not
