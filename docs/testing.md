@@ -130,6 +130,16 @@ change landing there mid-campaign does not restart the tool under a suite.
 The host is kept quiet for it: a suite is started only with the load average below 8, and
 a timing failure read above that is void and the case is run again.
 
+The cases that capture from the running release image (`release-write` and its
+variants) need a quieter host than that: the guest runs the deck program, and it is the
+guest that starves. Measured on 2026-12-25, loader build 64ac92ac: `release-write` hit the
+capture's 240 s guard twice beside other work (load 7.5 to 8.2, and 6.2 to 11.8 beside a
+kernel build capped at two processors), its ssh reads taking 5 to 55 s each where they
+take under 3 s; alone, at a load of 2 to 6, it and its variants passed. The cases that
+capture from the idle recovery image (`loader-install`, `kernel-install`) passed beside
+the same work. Run the `release-write` cases one at a time with nothing else heavy on the
+host.
+
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's
 choices on the captured ROM image, and the order of the writers' steps. They do not
 prove DDR margins, panel timing, the unit's network, or anything about a build that has

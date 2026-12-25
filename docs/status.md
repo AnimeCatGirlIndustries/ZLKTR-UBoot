@@ -39,7 +39,7 @@ cases) beside an older full pass, because one run of all of them exceeds the two
 background run is allowed here. On build 64ac92ac, which differs in the board's display code
 and one video driver option, these have run and passed: the release suite; diagnostic
 `slot-a`, `tftp-cycle`, `secondary-cycle`, `hub-no-link`; recovery `loader-install`,
-`loader-faults`, the sixteen `auto-*` cases, the five `release-write` cases and `rollout`.
+`kernel-install`, `loader-faults`, the sixteen `auto-*` cases, the five `release-write` cases and `rollout`.
 The utility suite and the rest of diagnostic and recovery have not run on it.
 
 ## Measured on the unit on 2026-12-24, and not
