@@ -18,6 +18,19 @@ Read from the unit, 2026-12-22, read-only, the release from kernel_a running:
 | Mounted | the UBI system volume read-only as root; config and data read-write; RAM |
 | Running | the supervisor as process 1, and under it one deck program. The image is a development one: its supervisor knows `/run/deck.hold`, and while that file exists it does not start the program and still kicks the watchdog |
 
+Nothing else is ever written from a release: copy 2, the kernel slots and the system volume are
+recovery's to write.
+
+Before the write, the boot server is shown to answer the unit. The restart after the write
+enters the new loader, which must fetch recovery; with no server answering it would find none
+and start the release again with nothing gained. So the recovery image is selected (`xs
+select`), and the unit's release reads the image's first block across the LAN (it has no TFTP
+client: a read request sent with its `nc`); the 512 bytes read must be the selected image's
+first 512, and the server's journal must show that read for that image's hash. Without this
+the write is not made. The boot server is started from a terminal outside the login
+multiplexer: started inside it, macOS refused its sends to the LAN ("No route to host",
+measured 2026-12-23).
+
 Why copy 1 and not copy 2. The release cannot name a restart of the second copy, and a
 plain restart starts copy 1. A new copy 2 could not be started from here.
 
@@ -37,7 +50,7 @@ is decided by what the unit runs, not by an option, and it relaxes nothing it do
 | 3 | the bounded block writer staged to `/tmp` from the recovery build in the store, its hash the package's `tools_sha256` writer, run from there; `/tmp` with room and not `noexec` | a writer whose hash differs; never the general `nandwrite` |
 | 4 | the boot partition not attached to UBI; everything mounted from a device is on the `ubi` partition; no storage plugged in | boot attached to UBI; a stick mounted |
 | 5 | no deck program running: the supervisor holds it (`/run/deck.hold` present, no `deck` process), so nothing is loaded and nothing reads the chip for sound; no library share mounted | a deck program running, the image's own or a delivered one; a share mounted |
-| 6 | the boot partition exactly as the package's capture has it. The capture (step 2, `xs bootloader capture`) reads it whole twice and is kept on the development host; the writer compares the partition with the package before the first erase | a capture whose two reads differ; a partition that is at none of the package's steps |
+| 6 | the boot partition exactly as the package's capture has it. The capture (`xs bootloader capture`, read from the running release before the write) reads it whole twice and is kept on the development host; the writer compares the partition with the package before the first erase | a capture whose two reads differ; a partition that is at none of the package's steps |
 
 There is no named restart, so nothing is armed. The restart afterwards is an ordinary one,
 on the owner's word.
@@ -83,12 +96,12 @@ console's UART is not wired, and whether the ROM's download can be reached physi
 not been established. That is the risk this one write carries, and it is the same risk the
 write of copy 1 carries from recovery.
 
-The rehearsal, on the emulator from a whole-chip snapshot holding what the unit holds
+The rehearsal, on the emulator from a whole-chip snapshot holding what the unit held then
 (97c90f7b-ab in both copies, the release and recovery of kernel b895ea0c in the slots, the
 installed system volume):
 
 1. The release boots from flash. Copy 1 is written from it by the recovery build's writer:
-   that writer on that kernel and its MTD driver is the pairing the unit will run.
+   that writer on that kernel and its MTD driver is the pairing the unit ran.
 2. A plain restart. The console says the new build; recovery is fetched from the boot host.
 3. Copy 2 and the rest from recovery, then every region restored byte for byte.
 4. The writer cut by a power loss, started from the release, once inside copy 1 and once
@@ -103,14 +116,15 @@ order, parity and every byte written are proven. It has no worn cells: no bit er
 were not injected, so the real margin of the ECC on this chip is not shown; no block goes
 bad during a write; and an erase or a program takes no real time, so the length of a step
 on the unit, and what the deck's reads would have waited, are not shown. The release
-kernel's driver has read this chip at every boot and has written the UBI volumes; it has
-not written the boot partition on the unit before. Each block's raw read-back and the
-copy's read through ECC after the write are what cover that on the unit itself.
+kernel's driver has read this chip at every boot and has written the UBI volumes; it
+wrote the boot partition on the unit for the first time on 2026-12-24 (the release of kernel
+b895ea0c). Each block's raw read-back and the copy's read through ECC after the write are
+what cover that on the unit itself, for that kernel then and for any later release's.
 
 ## Rehearsed
 
 On the emulator (v20261222-1), loader build 0c45dcf8, kernel 5673a1b1, recovery root
-185ec1d3, from a chip holding what the unit holds: 97c90f7b-ab in both copies, the release
+185ec1d3, from a chip holding what the unit held then: 97c90f7b-ab in both copies, the release
 and recovery of kernel b895ea0c in the slots, system volume 0f3f9661. All five cases passed
 (2026-12-23):
 

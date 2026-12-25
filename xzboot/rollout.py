@@ -97,7 +97,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
         restores = []                                          # (kind, package), in the order made
         port = free_port()
         store = directory / "xs-store"                         # the services tools' own records, kept with the case
-        store.mkdir(parents=True, exist_ok=True)               # xs is given a store that exists; it makes none
+        store.mkdir(parents=True, exist_ok=True)               # made here: xs is to refuse a store that does not exist
         tftp = run.path / "tftp"
         (tftp / "xdj").mkdir(parents=True)
 

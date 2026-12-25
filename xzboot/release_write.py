@@ -45,7 +45,7 @@ from pathlib import Path
 from .contract import PAGE, ROOT, published_image, require, sha256, verify_build
 from .emulator import B_BOOT_FILE, RunDir, free_port, guest, tftp_put
 from .fit import XS, ensure
-from .installation import LOCKED, delivery, delivery_argv, guard_rows, names_source, to_recovery, wait_ssh
+from .installation import LOCKED, delivery, delivery_argv, guard_rows, runner_env, names_source, to_recovery, wait_ssh
 from .nand import RAW_PAGE, SLOTS, put_payload
 from .release import INIT, LOADER_BANNER, MOUNTED, chip
 from .rollout import flashroot, partition, sha256_bytes
@@ -106,7 +106,7 @@ def start_chip(framework, args, out):
     (tftp / "xdj").mkdir(parents=True)
     port = free_port()
     store = out / "start-xs-store"
-    store.mkdir(parents=True, exist_ok=True)               # xs is given a store that exists; it makes none
+    store.mkdir(parents=True, exist_ok=True)               # made here: xs is to refuse a store that does not exist
     volume = args.run.installed_system_volume
     ubi = partition("ubi", args.build)
     first, last = ubi["offset"] // PAGE, (ubi["offset"] + ubi["bytes"]) // PAGE - 1
@@ -271,7 +271,8 @@ def release_write(framework, args, info, base, out, case):
                 # bytes are let through. The connection is lost with that step under way.
                 staged = f"/tmp/xs-loader/step-{first + 1}"
                 argv = delivery_argv(port, "install", loader, directory / "install-lost.json", writer=writer)
-                process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+                process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+                                           env=runner_env(directory / "install-lost.json"))
                 seen = []
                 try:
                     for line in process.stdout:
@@ -292,7 +293,8 @@ def release_write(framework, args, info, base, out, case):
                     (directory / "install-lost.log").write_text("".join(seen))
                 require(machine.ssh("pidof mtd-block-write || echo none")[1].strip() != "none", "the writer on the machine ended with the connection before it was let go")
                 plan = subprocess.Popen(delivery_argv(port, "plan", loader, directory / "plan-after-lost.json", writer=writer), cwd=XS.parents[2],
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+                                        env=runner_env(directory / "plan-after-lost.json"))
                 try:
                     # The plan's wait is a loop on the machine that ends when no writer runs: seen
                     # there, with the writer still held, it is the plan waiting and nothing else.

@@ -35,6 +35,14 @@ def names_source(words, source):
     text = words if isinstance(words, str) else " ".join(words)
     return source in SOURCE_WORD.findall(text)
 
+def runner_env(out):
+    """The environment of a services runner: its records go to a store of the case's own, beside
+    its output (`xs-store`), made here, never to the machine's store, which holds the unit's."""
+    store = Path(out).parent / 'xs-store'
+    store.mkdir(parents=True, exist_ok=True)
+    return dict(os.environ, XS_STORE=str(store))
+
+
 def delivery_argv(port, operation, path, out, mode='secondary', writer=None):
     """The services project's loader runner, as a command: `writer` names the block writer for a release."""
     runner = XS.parents[2] / 'tests/emulator/bootloader.py'
@@ -45,7 +53,8 @@ def delivery_argv(port, operation, path, out, mode='secondary', writer=None):
 def delivery(port, operation, path, out, mode='secondary', timeout=240, check=True, cut_console=None, writer=None):
     argv = delivery_argv(port, operation, path, out, mode, writer)
     start = len(cut_console.data) if cut_console else 0
-    process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                               env=runner_env(out))
     deadline = time.monotonic() + timeout
     try:
         while process.poll() is None:
@@ -575,7 +584,8 @@ def slot_delivery(port, operation, path, out, timeout=600, check=True, cut_conso
     """xs's real kernel-slot verbs against QEMU recovery, through its emulator runner."""
     argv = [str(XS.parent / 'python'), str(XS.parents[2] / SLOT_RUNNER), '--port', str(port), '--out', str(out), operation, str(path)]
     start = len(cut_console.data) if cut_console else 0
-    process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                               env=runner_env(out))
     deadline = time.monotonic() + timeout
     try:
         while process.poll() is None:
