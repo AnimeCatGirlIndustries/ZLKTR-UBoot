@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 from pathlib import Path
 from contextlib import contextmanager
 from .contract import ROOT, require, sha256
@@ -33,6 +34,9 @@ TIMED_CASES = ("loader-faults", "loader-a-faults", "kernel-faults", "loader-stat
                "release-write-lost", "release-write-refused")
 # How long the lease may hold a timed start for a quiet host, when the lease command gives no figure.
 TIMED_WAIT_SECONDS = 120
+# What a start is allowed beyond the lease's two waits before its sockets must exist: the
+# launcher's and the lease command's own start-up and the lease's polling, on a busy host.
+START_MARGIN_SECONDS = 30
 
 
 # How a case's error begins when the lease refused its machine (guest() raises BlockingIOError).
@@ -56,21 +60,40 @@ def host_load(xs=None):
 
 
 def with_load(out, case, run, read=host_load):
-    """Run a case and put the host's load at its start and end in its result, and in the
-    result.json it wrote; a case whose machine the lease refused is `blocked`, not failed: a guard's time-out or a time that fails with the end reading at or
-    over the limit is void and the case is run again."""
+    """Run a case and put the host's load at its start and end in its result (`load_start`,
+    `load_end`, and `load_limit` when the lease command gives one), and write that result as
+    the case's result.json. A case that raises still gets its result and its readings. A case
+    whose machine the lease refused, or one of whose trials' was, is `blocked`: not run."""
     before = read()
-    result = run()
+    try:
+        result = run()
+    except BlockingIOError as exc:
+        result = dict(case=case, status="blocked", error=f"{REFUSED} {exc}")
+    except Exception as exc:
+        result = dict(case=case, status="failed", error=f"{type(exc).__name__}: {exc}", traceback=traceback.format_exc())
     after = read()
     result.update(load_start=before and before["load"], load_end=after and after["load"])
-    if result.get("status") == "failed" and any(str(part.get("error", "")).startswith(REFUSED)
-                                                 for part in [result] + list(result.get("trials", []))):
-        result["status"] = "blocked"  # a machine the lease did not start: the case was not run
     if after or before:
         result["load_limit"] = (after or before)["limit"]
-    written = Path(out) / case / "result.json"
-    if written.is_file():
-        written.write_text(json.dumps(result, indent=2) + "\n")
+    if result.get("status") == "failed" and (str(result.get("error", "")).startswith(REFUSED)
+                                             or any(t.get("status") == "blocked" for t in result.get("trials", []))):
+        result["status"] = "blocked"
+    directory = Path(out) / case
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
+def prerequisite(args, out, case, run):
+    """A case another case needs first and runs itself: started as that case is (timed or
+    not), with its own load readings; a refused machine there blocks the case that needs it."""
+    was, args.timed = getattr(args, "timed", False), timed(case)
+    try:
+        result = with_load(out, case, run)
+    finally:
+        args.timed = was
+    if result["status"] == "blocked":
+        raise BlockingIOError(result["error"].removeprefix(REFUSED).strip())
     return result
 
 
@@ -407,7 +430,7 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
                                    env=dict(os.environ, ZLKTR_HOLDER=os.environ.get("ZLKTR_HOLDER", "xz-uboot")))
         # a timed start may also be held, under the lease, until the host is quiet
         quiet = ((host_load() or {}).get("wait", TIMED_WAIT_SECONDS)) if getattr(args, "timed", False) else 0
-        deadline = time.monotonic() + args.lease_wait + quiet + 10
+        deadline = time.monotonic() + args.lease_wait + quiet + START_MARGIN_SECONDS
         while not (run / "qmp").exists() or not (run / "uart").exists():
             if process.poll() is not None:
                 if process.returncode == 75:

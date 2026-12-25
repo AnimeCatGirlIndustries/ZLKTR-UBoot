@@ -18,7 +18,7 @@ from .contract import PAGE
 from .nand import BOOT_SIZE, RAW_PAGE, physical
 
 from .contract import ROOT, require, sha256
-from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, RunDir, free_port, guest, tftp_put
+from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, RunDir, free_port, guest, tftp_put, with_load, prerequisite as needed
 from .fit import XS, ensure
 from .nand import put_payload
 
@@ -293,7 +293,7 @@ def fault_campaign(framework, args, info, recovery, out):
     if prerequisite.is_file():
         normal = json.loads(prerequisite.read_text())
     else:
-        normal = run_case(framework, args, info, recovery, out, 'loader-install')
+        normal = needed(args, out, 'loader-install', lambda: run_case(framework, args, info, recovery, out, 'loader-install'))
     require(normal['status'] == 'passed', 'normal installation must pass before fault campaign')
     plans = normal['update_steps']
     tests = []
@@ -327,7 +327,7 @@ def trial_once_more(case, framework, args, info, recovery, out, name, fault):
     the stock bootstrap was setting up its starting state (before any fault rule could fire
     or any NAND write). That rare recovery-image hang (2026-11-20 and -21) is not the subject
     of the trial; a stall at any later point still fails it. The first result is kept."""
-    trial = case(framework, args, info, recovery, out, name, fault)
+    trial = with_load(out, name, lambda: case(framework, args, info, recovery, out, name, fault))
     stalled = (trial['status'] != 'passed' and 'recovery SSH unavailable' in trial.get('error', '')
                and 'in to_recovery' in trial.get('traceback', '') and not trial.get('fault_fired')
                and 'install' not in trial and 'installation' not in trial)
@@ -335,7 +335,7 @@ def trial_once_more(case, framework, args, info, recovery, out, name, fault):
         return trial
     first = out / name
     first.rename(out / f'{name}.bootstrap-stall')
-    again = case(framework, args, info, recovery, out, name, fault)
+    again = with_load(out, name, lambda: case(framework, args, info, recovery, out, name, fault))
     again['repeated_after_bootstrap_stall'] = str(first.with_name(f'{name}.bootstrap-stall'))
     (out / name / 'result.json').write_text(json.dumps(again, indent=2) + '\n')
     return again
@@ -755,7 +755,8 @@ def slot_case(framework, args, info, recovery, out, case, fault=None):
 
 def slot_faults(framework, args, info, recovery, out):
     prerequisite = out / 'kernel-install/result.json'
-    normal = json.loads(prerequisite.read_text()) if prerequisite.is_file() else slot_case(framework, args, info, recovery, out, 'kernel-install')
+    normal = (json.loads(prerequisite.read_text()) if prerequisite.is_file() else
+              needed(args, out, 'kernel-install', lambda: slot_case(framework, args, info, recovery, out, 'kernel-install')))
     require(normal['status'] == 'passed', 'normal slot installation must pass before its faults')
     plans, fit_bytes = normal['install_actions'], normal['fit_bytes']
     from .nand import SLOTS
@@ -994,7 +995,8 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
 def copy_faults(framework, args, info, recovery, out):
     """The writer under one power cut in copy 1's firmware (resumed) and one refused write."""
     prerequisite = out / 'loader-a-install/result.json'
-    normal = json.loads(prerequisite.read_text()) if prerequisite.is_file() else copy_case(framework, args, info, recovery, out, 'loader-a-install')
+    normal = (json.loads(prerequisite.read_text()) if prerequisite.is_file() else
+              needed(args, out, 'loader-a-install', lambda: copy_case(framework, args, info, recovery, out, 'loader-a-install')))
     require(normal['status'] == 'passed', 'normal loader A installation must pass before its faults')
     steps = normal['steps']
     # xs's writer erases a block once per step, then programs only that step's non-blank pages,

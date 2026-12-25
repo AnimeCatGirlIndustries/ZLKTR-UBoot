@@ -78,11 +78,49 @@ class Load(unittest.TestCase):
     def test_a_case_whose_machine_the_lease_refused_is_blocked_not_failed(self):
         with tempfile.TemporaryDirectory() as directory:
             refused = {"case": "a-case", "status": "failed", "error": "BlockingIOError: shared emulator lease unavailable; see qemu.stderr"}
-            self.assertEqual(emulator.with_load(directory, "a-case", lambda: refused, read=lambda: None)["status"], "blocked")
-            trial = {"case": "a-faults", "status": "failed", "trials": [{"status": "passed"}, dict(refused)]}
-            self.assertEqual(emulator.with_load(directory, "a-faults", lambda: trial, read=lambda: None)["status"], "blocked")
+            self.assertEqual(emulator.with_load(directory, "a-case", lambda: dict(refused), read=lambda: None)["status"], "blocked")
             failed = {"case": "a-case", "status": "failed", "error": "ValueError: loader delivery host timeout"}
             self.assertEqual(emulator.with_load(directory, "a-case", lambda: failed, read=lambda: None)["status"], "failed")
+
+    def test_a_campaign_with_a_refused_trial_is_blocked_and_so_is_the_trial(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def campaign():
+                trials = [emulator.with_load(directory, "t-1", lambda: {"status": "passed"}, read=lambda: None),
+                          emulator.with_load(directory, "t-2", lambda: {"status": "failed", "error": "BlockingIOError: held"}, read=lambda: None)]
+                return {"case": "a-faults", "status": "failed", "trials": trials}
+            result = emulator.with_load(directory, "a-faults", campaign, read=lambda: None)
+            self.assertEqual((result["status"], result["trials"][1]["status"]), ("blocked", "blocked"))
+            self.assertEqual(json.loads((Path(directory) / "a-faults/result.json").read_text()), result)
+            self.assertEqual(json.loads((Path(directory) / "t-2/result.json").read_text())["status"], "blocked")
+
+    def test_a_case_that_raises_still_has_a_result_and_its_readings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            reading = {"limit": 8.0, "load": 9.0, "processors": 8, "wait": 120}
+
+            def raises():
+                raise ValueError("capture host timeout")
+
+            def refused():
+                raise BlockingIOError("shared emulator lease unavailable")
+
+            result = emulator.with_load(directory, "a-case", raises, read=lambda: reading)
+            self.assertEqual((result["status"], result["error"], result["load_end"]), ("failed", "ValueError: capture host timeout", 9.0))
+            self.assertEqual(emulator.with_load(directory, "b-case", refused, read=lambda: reading)["status"], "blocked")
+
+    def test_a_needed_case_starts_as_itself_and_its_refusal_blocks_the_one_that_needs_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = Namespace(timed=True)
+            seen = []
+
+            def install():
+                seen.append(args.timed)
+                return {"case": "loader-install", "status": "passed"}
+
+            emulator.prerequisite(args, directory, "loader-install", install)
+            self.assertEqual((seen, args.timed), ([False], True))
+            with self.assertRaises(BlockingIOError):
+                emulator.prerequisite(args, directory, "loader-install", lambda: {"status": "failed", "error": "BlockingIOError: held"})
+            self.assertTrue(args.timed)
 
     def test_with_no_reading_the_result_says_so(self):
         with tempfile.TemporaryDirectory() as directory:
