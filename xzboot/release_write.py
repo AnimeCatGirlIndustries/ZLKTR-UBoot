@@ -240,8 +240,8 @@ HUNG_SECONDS = 600
 def runner_lines(argv, log, seconds=HUNG_SECONDS, **popen):
     """A services runner started in a group of its own, its output given line by line as it
     says it. On leaving, however that happens, the group is ended at once (the host's writer
-    and its connection), the runner reaped and what it said written to `log`. A runner still
-    silent after `seconds` is ended, which ends the lines."""
+    and its connection), the runner reaped and what it said written to `log`. A runner that
+    says nothing for `seconds` while a line is waited for is ended, which ends the lines."""
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True, **popen)
     seen = []
 
@@ -252,16 +252,21 @@ def runner_lines(argv, log, seconds=HUNG_SECONDS, **popen):
             pass                                    # the group is already gone: the runner ended by itself
 
     def lines():
-        for line in process.stdout:
+        while True:
+            silent = threading.Timer(seconds, end)
+            silent.start()
+            try:
+                line = process.stdout.readline()
+            finally:
+                silent.cancel()
+            if not line:
+                return
             seen.append(line)
             yield line
 
-    timer = threading.Timer(seconds, end)
-    timer.start()
     try:
         yield lines()
     finally:
-        timer.cancel()
         end()
         process.wait(10)
         process.stdout.close()
@@ -612,6 +617,7 @@ def install_lost(framework, args, info, base, out, case):
             new_loader(framework, args, console, qmp, void, port, tftp, recovery, banner, machine, locked=LOCKED)
             note("a restart: the new loader, entered as the first copy, said its build and fetched recovery from the boot host")
             qmp.cmd("stop")
+            require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "recovery, started by the new loader, tried to write the chip")
             # Recovery mounts nothing from the chip, so the whole chip is compared, the ubi partition with it.
             expected = bytearray(begin.read_bytes())
             expected[:len(after)] = after

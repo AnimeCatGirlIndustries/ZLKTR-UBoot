@@ -57,6 +57,10 @@ class RunnerLines(unittest.TestCase):
             self.assertEqual(list(lines), [])
         self.assertLess(time.monotonic() - began, 30)
 
+    def test_the_bound_is_on_silence_not_on_the_runner_s_life(self):
+        with runner_lines(["sh", "-c", "for i in 1 2 3 4; do sleep 0.6; echo $i; done"], self.log, seconds=2) as lines:
+            self.assertEqual(list(lines), ["1\n", "2\n", "3\n", "4\n"])
+
     def test_a_failure_while_reading_still_ends_the_runner_and_keeps_the_log(self):
         with self.assertRaisesRegex(ValueError, "not held"):
             with runner_lines(["sh", "-c", "echo one; sleep 60"], self.log) as lines:
