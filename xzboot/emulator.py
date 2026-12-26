@@ -97,10 +97,37 @@ def prerequisite(args, out, case, run):
     return result
 
 
+# TRIAL ONLY, not for landing: the running machine's clock (QEMU's virtual clock, `/machine`
+# `clock-ns`: never ahead of the machine, so a wait counted on it ends no earlier than asked),
+# for guards that mean hung and not slow. None on a machine that is not counted.
+MACHINE_CLOCK = None
+HUNG_HOST_SECONDS = 3600
+
+
+class Guard:
+    """A guard of `seconds` on the machine's clock when there is one, else on the host's; with
+    one large host bound for a machine that has stopped."""
+    def __init__(self, seconds):
+        self.clock = MACHINE_CLOCK if os.environ.get("XZ_TRIAL_COUNTED") else None
+        self.seconds, self.host = seconds, time.monotonic()
+        self.began = self.clock() if self.clock else None
+
+    def passed(self):
+        if self.clock is None:
+            return time.monotonic() - self.host >= self.seconds
+        return (self.clock() - self.began) / 1e9 >= self.seconds or time.monotonic() - self.host >= HUNG_HOST_SECONDS
+
+    def spent(self):
+        return dict(host_seconds=round(time.monotonic() - self.host, 1),
+                    machine_seconds=round((self.clock() - self.began) / 1e9, 1) if self.clock else None)
+
+
 def start_argv(args, command, run, nand):
     """The launcher's command for a machine from the ROM's reset: with --timed for a timed case."""
     argv = [str(command), "boot", "--run", str(run), "--rom", str(args.rom), "--nand", str(nand),
             "--uart", "--halted", "--wait", str(args.lease_wait), "--fault", WRITE_GUARD]
+    if os.environ.get("XZ_TRIAL_COUNTED"):  # TRIAL ONLY, not for landing: the counted clock, and no timed lease
+        return argv + ["--counted"]
     return argv + (["--timed"] if getattr(args, "timed", False) else [])
 
 
@@ -444,6 +471,8 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
         uart.connect(str(run / "uart"))
         console = Console(uart, process, directory / "console.log")
         qmp = qmp_connect(framework, run / "qmp")
+        global MACHINE_CLOCK
+        MACHINE_CLOCK = (lambda: qmp.cmd("qom-get", path="/machine", property="clock-ns")) if os.environ.get("XZ_TRIAL_COUNTED") else None
         # The LINK cable is in, as on the unit, so the loaders' hub link waits end at
         # once; hub-no-link leaves it out to run both 20 s waits.
         qmp.cmd("qom-set", path="/machine/rtl8309", property="link-0", value=link)

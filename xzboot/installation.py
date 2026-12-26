@@ -18,7 +18,7 @@ from .contract import PAGE
 from .nand import BOOT_SIZE, RAW_PAGE, physical
 
 from .contract import ROOT, require, sha256
-from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, RunDir, free_port, guest, tftp_put, with_load, prerequisite as needed
+from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, RunDir, free_port, guest, tftp_put, with_load, prerequisite as needed, Guard
 from .fit import XS, ensure
 from .nand import put_payload
 
@@ -55,7 +55,7 @@ def delivery(port, operation, path, out, mode='secondary', timeout=240, check=Tr
     start = len(cut_console.data) if cut_console else 0
     process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
                                env=runner_env(out))
-    deadline = time.monotonic() + timeout
+    guard = Guard(timeout)
     try:
         while process.poll() is None:
             # A model power cut has already killed Linux. Stop the host client once
@@ -65,14 +65,15 @@ def delivery(port, operation, path, out, mode='secondary', timeout=240, check=Tr
             if b'U-Boot(NAND) > ' in seen or b'XZ_PRIMARY_STOPPED' in seen:
                 os.killpg(process.pid, signal.SIGTERM)
                 break
-            require(time.monotonic() < deadline, 'loader delivery host timeout')
-            time.sleep(.1)
+            require(not guard.passed(), f'loader delivery timeout: {guard.spent()}')
+            time.sleep(.5)
         stdout, stderr = process.communicate(timeout=5)
     finally:
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait(5)
     out.with_suffix('.log').write_text(stdout + stderr)
+    out.with_suffix('.spent.json').write_text(json.dumps(dict(operation=operation, **guard.spent())) + '\n')
     if not check:
         return dict(returncode=process.returncode)
     require(process.returncode == 0, f'loader {operation} failed: see {out.with_suffix(".log")}')
