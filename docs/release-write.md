@@ -133,9 +133,9 @@ or the block writer in the recovery root) reruns these, and nothing longer:
 | the services project's host tests | the plan, the position, every refusal | seconds |
 | `loader-install` | the whole write of a copy from recovery, the restart into it, the restore | not measured by itself on the host's clock |
 | `loader-faults` | one power cut resumed and one refused write | 6 min 3 s with its `loader-install` (2026-12-25) |
-| `loader-install-lost` | the connection lost inside a step, from recovery: the writer waited for, the same package finishing, the new loader started, the whole chip then the start with the package's boot partition | 226 s, of which 56 s waiting for a place |
+| `loader-install-lost` | the connection lost inside a step, from recovery: the writer waited for, the same package finishing, the new loader started, the whole chip then the start with the package's boot partition | 187 s, of which 16 s waiting for a place |
 | `release-write-refused` | each refusal of the release admission, nothing written | 143 s |
-| `release-write-admitted` | the release admits the write: the deck held, the capture, the package, the recovery writer staged to `/tmp` and run on the installed kernel, the first step erased, programmed and read back; the chip then the start with that one block changed; the plan finds the write at step 1 | 488 s, of which 276 s waiting for the timed start; the machine lived 204 s |
+| `release-write-admitted` | the release admits the write: the deck held, the capture, the package, the recovery writer staged to `/tmp` and run on the installed kernel, the first step erased, programmed and read back; the chip then the start with that one block changed; the plan finds the write at step 1 | 409 s, of which 194 s waiting for the timed start; the machine lived 208 s |
 
 Each time is one whole command on the host's clock, one machine at a time, the three last on
 2026-12-26 with the start chip taken from the build store. A timed start waits for both of
