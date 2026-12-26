@@ -138,9 +138,9 @@ that comes second with other bytes is refused. `release-write-start.json` in a r
 says whether the chip was made or taken (`made`) and its key (`kept`); the checked-in
 summary in `reference/validation.json` does not.
 
-Measured on 2026-12-26, `release-write-refused` alone on the host's clock, timed start,
-twice each: 461 s and 327 s making and keeping the chip (the lease's wait for a quiet host is
-inside both), 166 s and 142 s taking it. The entry is 10.7 MB.
+Measured on 2026-12-26, `release-write-refused` alone, before the counted clock, twice
+each: 461 s and 327 s making and keeping the chip (a wait for the emulator inside both),
+166 s and 142 s taking it. The entry is 10.7 MB.
 
 The build store holds three forms side by side: the kernel's builds and these chips keyed
 by a hash of their inputs, the root images keyed by the image's own hash, and the
@@ -167,46 +167,38 @@ the cases it touches, is not built yet.
 
 A campaign is every suite on one loader, kernel and emulator, against a clone of
 ZLKTR-Services pinned at one commit (the run file names it), so a change landing there
-mid-campaign does not restart the tool under a suite. The suites and selections that have
-no timed case (`utility`, `diagnostic`, `release`, and recovery's untimed cases) may run two
-at a time, one in each of the emulator's places. The timed cases are run by themselves,
-after or before those, never beside them: a timed machine holds both places for its life
-(one of `release-write`'s lived 13 minutes on 2026-12-25, `build/test/timed1-release-write`),
-longer than the 600 s a start may wait for the lease, so a suite started beside one ends
-`blocked`. The full recovery suite has timed cases, so it runs with no other suite beside it.
+mid-campaign does not restart the tool under a suite. Suites and selections may run
+beside each other, one machine in each of the emulator's places: a counted machine takes one
+host thread and its clock does not move with what else the host does.
 
-Every case's result, and every trial's in a fault campaign, has the host's 1-minute load at
-its start and end (`load_start`, `load_end`) and the limit a timed run starts under
-(`load_limit`), read with `xs lease load --json`. A guard's time-out or a time that fails
-with `load_end` at or over the limit is void: whoever ran it runs the case again; nothing
-reruns it by itself.
+## The machine's clock
 
-The timed cases start their machines with the emulator command's `--timed`
-(`TIMED_CASES` in `xzboot/emulator.py`): the power-cut families (`loader-faults`,
-`loader-a-faults`, `kernel-faults`, `loader-states`, `loader-a-states`,
-`release-write-cut-*`) and `release-write` with its variants. The lease then gives the
-machine both of the emulator's places, starts it only once the load is under the limit, and
-keeps a wide build started under the umbrella's `tools/wide` stopped while the machine
-lives. If the places are not free within `--lease-wait`, or the host is not quiet within
-the lease's own timed wait after that (120 s), the machine is not started and the case and
-the suite end `blocked` (exit 75): not run, never a failure. A case a fault campaign needs
-first and runs itself (`loader-install` for `loader-faults`) starts as that case does, not
-timed. The other cases take one place and may run beside another untimed machine or a
-capped build.
+Every machine starts on the emulator's counted clock (the launcher's `--counted`,
+`start_argv` in `xzboot/emulator.py`): the guest's time is counted from the instructions it
+runs and stands while the machine is stopped. No case asserts a time on the host's clock.
 
-The cases that capture from the running release image (`release-write` and its
-variants) do not hold their guards on a busy host: the guest runs the deck program, and it is the
-guest that starves. Measured on 2026-12-25, loader build 64ac92ac: `release-write` hit the
-capture's 240 s guard twice beside other work, and alone it and its variants passed. The
-load averages were read with `uptime` at each run's start and end and are recorded only
-here: 7.5 and 8.2 for the first failure; 6.2 and 8.3 for the second, with 11.8 read
-during it, beside another session's kernel build capped at two processors; 2 to 6 for
-the passes. The read times are the ssh session lengths in each machine's console log
-(`boot-1/console.log`, the server's connection and exit lines): in the two failed machines
-20 and 24 sessions of 0 to 59 s, 33 of the 44 lasting 3 s or more and the longest 55 and
-59 s; in a passing one 1016 sessions, 976 under 3 s and the longest 15 s. The cases that capture from the idle recovery image
-(`loader-install`, `kernel-install`) passed beside the same work; `kernel-install` hit the
-same guard once, at a load of about 25. That is why `release-write` and its variants are timed and the two install cases are not.
+| What | Counted on | Where |
+|---|---|---|
+| A guard: a wait for a console line, an SSH answer, a services runner | the machine's clock (`/machine` `clock-ns`), for the seconds the case names; and 3,600 s of the host's clock for a machine that has stopped. It means hung, never slow | `Guard`, `guarded`, `Console.until` |
+| A hold: the release up 180 s with no reset (`release-*`, `rollout`); 5 s for a stopped loader that must not restart | the machine's clock, with no reset in the hold, which makes it the guest's uptime | `machine_wait` |
+| The deck held past the watchdog's period before the restart (`release-write` and its cut cases, 150 s) | the guest's own uptime, read over SSH at the hold's start and end | `restarted` in `xzboot/release_write.py` |
+| The hung kernel returned by the watchdog no sooner than 55 s (`auto-linux-hang`) | the machine's clock, which runs through the reset | `network_failure` |
+| A time a result reports (`seconds_to_root`, `write_seconds`, `stock_prompt_seconds`) | the machine's clock | |
+
+What stays on the host's clock: the wait for the emulator's lease and for a started
+machine's sockets (no machine runs yet); the bound for a stopped machine; a services
+runner that says nothing for 3,600 s; and the stamps in `console.times`, which say when this
+host read a line. The services runners' own limits for a command over SSH are theirs, in
+the host's time.
+
+A case whose machine the lease refused within `--lease-wait` ends `blocked` (exit 75) with
+its suite: not run, never a failure. A case a fault campaign needs first and runs itself
+(`loader-install` for `loader-faults`) is recorded as a case of its own.
+
+On the counted clock the guest's four processors take turns on one host thread, so a guest
+that works is slower against the host than before, and one that idles is not. Measured on
+2026-12-26 (emulator v20261226-2), whole machine life on the host's clock: see
+[what a change reruns](release-write.md#what-a-change-reruns) for the writer's cases.
 
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's
 choices on the captured ROM image, and the order of the writers' steps. They do not

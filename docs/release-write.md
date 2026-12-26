@@ -131,30 +131,29 @@ or the block writer in the recovery root) reruns these, and nothing longer:
 | Check | Shows | Measured |
 |---|---|---|
 | the services project's host tests | the plan, the position, every refusal | seconds |
-| `loader-install` | the whole write of a copy from recovery, the restart into it, the restore | not measured by itself on the host's clock |
-| `loader-faults` | one power cut resumed and one refused write | 6 min 3 s with its `loader-install` (2026-12-25) |
-| `loader-install-lost` | the connection lost inside a step, from recovery: the writer waited for, the same package finishing, the new loader started, the whole chip then the start with the package's boot partition | 187 s, of which 16 s waiting for a place |
-| `release-write-refused` | each refusal of the release admission, nothing written | 143 s |
-| `release-write-admitted` | the release admits the write: the deck held, the capture, the package, the recovery writer staged to `/tmp` and run on the installed kernel, the first step erased, programmed and read back; the chip then the start with that one block changed; the plan finds the write at step 1 | 409 s, of which 194 s waiting for the timed start; the machine lived 208 s |
+| `loader-install` | the whole write of a copy from recovery, the restart into it, the restore | 254 s |
+| `loader-faults` | one power cut resumed and one refused write | 267 s and 164 s, after its `loader-install` |
+| `loader-install-lost` | the connection lost inside a step, from recovery: the writer waited for, the same package finishing, the new loader started, the whole chip then the start with the package's boot partition | 302 s |
+| `release-write-refused` | each refusal of the release admission, nothing written | 359 s |
+| `release-write-admitted` | the release admits the write: the deck held, the capture, the package, the recovery writer staged to `/tmp` and run on the installed kernel, the first step erased, programmed and read back; the chip then the start with that one block changed; the plan finds the write at step 1 | 761 s |
 
-Each time is one whole command on the host's clock, one machine at a time, the three last on
-2026-12-26 with the start chip taken from the build store. A timed start waits for both of
-the emulator's places and a quiet host before its machine starts, and that wait is inside
-the figure: without it `release-write-admitted` is about 3 min 30 s.
+Each time is the life of the case's machines on the host's clock, the wait for the
+emulator left out, on the counted clock (emulator v20261226-2, 2026-12-26), one machine of
+this project's at a time with other projects' machines beside it, the start chip taken from
+the build store. The cases are independent and may run beside each other.
 
-On the emulator's counted clock (`--counted`: the machine's time counted in instructions)
-no case starts yet. It was tried on 2026-12-26 from a trial branch; those runs are not in
-`reference/validation.json`. They read, for one machine alone, 276 s for `loader-install`
-and 1,684 s for `release-write` end to end, in which the capture from the release took
-193 s and a plan 70 s of the host's clock. `release-write-admitted` has not run on it. From
-those readings it is expected under ten minutes there; if it is not, leaving out the plan
-after the first step takes about 70 s off, and the chip comparison still shows the step.
+`release-write-admitted` is over ten minutes: the capture from the release takes 5.4 minutes
+of it, the first step 5 and the plan after it 2, for 113 s of the guest's own time (the
+release image works at about 0.15 of the host's pace on the counted clock). Its remedy, not
+built: the capture kept in the build store with the start chip it was read from, as the
+chip is; the writer still compares the live partition with the package before its first
+erase, and `release-write-refused` still captures from the release.
 
 These run only in the full recovery suite, before a flash: `release-write` end to end
-(14 min 39 s on the host's clock, 2026-12-25), `release-write-cut-firmware`,
-`release-write-cut-fcb` and `rollout`. They are what shows the eleven remaining steps written
-from the release, the restart into the new loader with the deck held past the watchdog's
-period, and a write resumed from the release after a power loss.
+(1,467 s), `release-write-cut-firmware` (1,339 s), `release-write-cut-fcb` (941 s) and
+`rollout`. They are what shows the eleven remaining steps written from the release, the
+restart into the new loader with the deck held past the watchdog's period (read as 238 s of
+the guest's uptime), and a write resumed from the release after a power loss.
 
 What the lost connection no longer shows since it left the release image. The host's code
 is one for both admissions: the wait for a writer (`nand_io.writer_done`), the position read
