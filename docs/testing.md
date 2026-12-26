@@ -134,8 +134,9 @@ chip since that change are run again. A sound entry is never replaced under its 
 runs can never hold different chips for one key. `release-write-start.json` in a run's output
 says whether the chip was made or taken (`made`) and its key (`kept`).
 
-Measured on 2026-12-26, `release-write-refused` alone on the host's clock, timed start:
-461 s making and keeping the chip, 166 s taking it. The entry is 10.7 MB.
+Measured on 2026-12-26, `release-write-refused` alone on the host's clock, timed start,
+twice each: 461 s and 327 s making and keeping the chip (the lease's wait for a quiet host is
+inside both), 166 s and 142 s taking it. The entry is 10.7 MB.
 
 The build store holds three forms side by side: the kernel's builds and these chips keyed
 by a hash of their inputs, the root images keyed by the image's own hash, and the
