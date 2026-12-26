@@ -124,15 +124,19 @@ The rule, shared with the kernel's store: data in the key; a tool either in the 
 kernel keys its build image) or left out with a named remake-and-compare. Here the remake is
 the full recovery suite, run by whoever runs it before a cut.
 
-A selection of cases (`--case`) takes the kept chip; a miss, or an entry whose bytes are
-not the ones its manifest names, makes it again and keeps it. A full suite always makes it
-and compares. If the bytes differ the suite fails and names what wrote the kept entry (its
-manifest records the loader commit, whether that tree was modified, the emulator build's
-commit and the services commit): the programs that write the chip changed their bytes, the
-scheme number is raised so a new entry is kept, and the targeted checks made on the kept
-chip since that change are run again. A sound entry is never replaced under its key, so two
-runs can never hold different chips for one key. `release-write-start.json` in a run's output
-says whether the chip was made or taken (`made`) and its key (`kept`).
+A selection of cases (`--case`) takes the kept chip; a miss, or an entry that fails its
+check (its manifest is for other inputs, or its image is not the bytes the manifest names),
+makes it again and keeps it. An error reading an entry, a full disk among them, ends the run:
+it is never taken for a miss. A full suite always makes the chip and compares. If the bytes
+differ the suite fails, with both SHA-256s and what wrote the kept entry (its manifest
+records the loader commit, whether that tree was modified, the emulator build's commit and
+the services commit): either the programs that write the chip changed their bytes or the
+making is not repeatable (four equal makings say it is). The scheme number is then raised so
+a new entry is kept, and the targeted checks are run again. A sound entry is never replaced
+under its key; two runs keeping at once are settled under the directory's lock, and the one
+that comes second with other bytes is refused. `release-write-start.json` in a run's output
+says whether the chip was made or taken (`made`) and its key (`kept`); the checked-in
+summary in `reference/validation.json` does not.
 
 Measured on 2026-12-26, `release-write-refused` alone on the host's clock, timed start,
 twice each: 461 s and 327 s making and keeping the chip (the lease's wait for a quiet host is

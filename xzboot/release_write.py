@@ -116,21 +116,21 @@ def start_chip(framework, args, out):
     # Packaged with the build under test's tools, as the rollout packages what the present loader boots:
     # a published build keeps its ROM image and tools, not the files packaging reads.
     slots = {"a": ensure(args.run.image("installed-release"), args.build), "b": ensure(args.run.image("installed-recovery"), args.build)}
-    inputs, store = start_inputs(args, slots), build_store()
+    inputs = start_inputs(args, slots)
     keep = RunDir()
     nand = keep.path / "start.img"
-    record = kept.fetch(store, START_CHIP, inputs, nand) if args.only else None
-    if record is not None:
-        require(sha256(nand) == record["chip_sha256"], "the kept start chip is not the one its record names")
-        return keep, nand, record | dict(kept=kept.key(START_CHIP, inputs), made=False)
-    record = make_start_chip(framework, args, out, slots, nand) | dict(written_by=written_by())
-    held, before = kept.kept_sha256(store, START_CHIP, inputs)
-    require(held is None or held == record["chip_sha256"],
-            f"the start chip made now ({record['chip_sha256'][:12]}) is not the kept one ({(held or '')[:12]}, written by "
-            f"{(before or {}).get('written_by')}): the programs that write it changed their bytes. Raise START_CHIP_SCHEME so "
-            "a new entry is kept, and run again the targeted checks made on the kept chip since that change")
-    kept.keep(store, START_CHIP, inputs, nand, record)
-    return keep, nand, record | dict(kept=kept.key(START_CHIP, inputs), made=True)
+    try:
+        record, made = kept.obtain(build_store(), START_CHIP, inputs, nand, fresh=not args.only,
+                                   make=lambda into: make_start_chip(framework, args, out, slots, into) | dict(written_by=written_by()))
+        require(sha256(nand) == record["chip_sha256"], "the start chip is not the one its record names")
+    except kept.Differs as exc:
+        keep.close(True)
+        raise ValueError(f"{exc}: the programs that write the start chip changed its bytes, or its making is not repeatable. "
+                         "Raise START_CHIP_SCHEME so a new entry is kept, and run the targeted checks again") from exc
+    except BaseException:
+        keep.close(True)
+        raise
+    return keep, nand, record | dict(kept=kept.key(START_CHIP, inputs), made=made)
 
 
 def written_by():

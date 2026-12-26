@@ -1,5 +1,6 @@
 """A chip image kept in the build store by its inputs' hashes: found again by the same inputs,
 made again on a miss, never trusted when its bytes differ from its record."""
+import hashlib
 import json
 import tempfile
 import unittest
@@ -75,12 +76,119 @@ class Kept(unittest.TestCase):
         kept.keep(self.store, "start-chip", INPUTS, self.image, {"made": 2})
         into = Path(self.directory.name) / "got.img"
         self.assertEqual(kept.fetch(self.store, "start-chip", INPUTS, into), {"made": 2})
-        self.assertEqual([p.name for p in (self.store / "chip").iterdir()], [kept.key("start-chip", INPUTS)])
+        self.assertEqual([p.name for p in (self.store / "chip").iterdir() if p.name != ".lock"], [kept.key("start-chip", INPUTS)])
 
     def test_the_sha_of_a_sound_entry_and_none_without_one(self):
-        self.assertEqual(kept.kept_sha256(self.store, "start-chip", INPUTS), (None, None))
+        self.assertEqual(kept.held(self.store, "start-chip", INPUTS), (None, None))
         kept.keep(self.store, "start-chip", INPUTS, self.image, {"made": 1})
-        self.assertEqual(kept.kept_sha256(self.store, "start-chip", INPUTS), (kept.sha256(self.image), {"made": 1}))
+        self.assertEqual(kept.held(self.store, "start-chip", INPUTS), (kept.sha256(self.image), {"made": 1}))
+
+    def test_an_error_reading_a_sound_entry_is_raised_and_the_entry_stands(self):
+        kept.keep(self.store, "start-chip", INPUTS, self.image, {"made": 1})
+        real = kept.gzip.open
+
+        def no_space(*args, **named):
+            raise OSError(28, "No space left on device")
+
+        kept.gzip.open = no_space
+        try:
+            with self.assertRaises(OSError):
+                kept.held(self.store, "start-chip", INPUTS)
+            with self.assertRaises(OSError):
+                kept.fetch(self.store, "start-chip", INPUTS, Path(self.directory.name) / "got.img")
+        finally:
+            kept.gzip.open = real
+        self.assertFalse((Path(self.directory.name) / "got.img.partial").exists())
+        self.assertEqual(kept.held(self.store, "start-chip", INPUTS), (kept.sha256(self.image), {"made": 1}))
+
+    def test_two_keeps_at_once_leave_one_entry_and_the_other_bytes_are_refused(self):
+        import threading
+        other = Path(self.directory.name) / "other.img"
+        other.write_bytes(b"other cells")
+        gate, results = threading.Barrier(2), {}
+        real = kept.locked
+
+        def together(parent):
+            try:
+                gate.wait(timeout=5)                      # both have packed their entry before either looks
+            except threading.BrokenBarrierError:
+                pass
+            return real(parent)
+
+        def run(name, image):
+            try:
+                kept.keep(self.store, "start-chip", INPUTS, image, {"by": name})
+                results[name] = "kept"
+            except kept.Differs:
+                results[name] = "differs"
+
+        kept.locked = together
+        try:
+            threads = [threading.Thread(target=run, args=("a", self.image)), threading.Thread(target=run, args=("b", other))]
+            [t.start() for t in threads]
+            [t.join() for t in threads]
+        finally:
+            kept.locked = real
+        self.assertEqual(sorted(results.values()), ["differs", "kept"])
+        winner = next(name for name, said in results.items() if said == "kept")
+        digest, record = kept.held(self.store, "start-chip", INPUTS)
+        self.assertEqual(record, {"by": winner})
+        self.assertEqual(digest, kept.sha256(self.image if winner == "a" else other))
+        self.assertEqual([p.name for p in (self.store / "chip").iterdir() if not p.name.startswith(".lock")], [kept.key("start-chip", INPUTS)])
+
+    def test_what_a_killed_keep_left_is_swept_once_old(self):
+        import os
+        chip = self.store / "chip"
+        (chip / ".making-old").mkdir(parents=True)
+        (chip / ".unsound-new").mkdir()
+        os.utime(chip / ".making-old", (0, 0))
+        kept.keep(self.store, "start-chip", INPUTS, self.image, {})
+        self.assertFalse((chip / ".making-old").exists())
+        self.assertTrue((chip / ".unsound-new").exists())
+
+
+class Obtain(unittest.TestCase):
+    """What a case's start chip is: taken, made on a miss, or made again and compared."""
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.store = Path(self.directory.name) / "build"
+        self.store.mkdir()
+        self.into = Path(self.directory.name) / "start.img"
+        self.makings = 0
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def maker(self, cells=b"cells"):
+        def make(into):
+            self.makings += 1
+            Path(into).write_bytes(cells)
+            return {"chip_sha256": hashlib.sha256(cells).hexdigest(), "written_by": {"loader_commit": "abc"}}
+        return make
+
+    def test_a_selection_makes_and_keeps_on_a_miss_then_takes(self):
+        record, made = kept.obtain(self.store, "start-chip", INPUTS, self.into, self.maker(), fresh=False)
+        self.assertEqual((made, self.makings), (True, 1))
+        self.into.unlink()
+        again, made = kept.obtain(self.store, "start-chip", INPUTS, self.into, self.maker(), fresh=False)
+        self.assertEqual((made, self.makings, again), (False, 1, record))
+        self.assertEqual(self.into.read_bytes(), b"cells")
+
+    def test_a_full_suite_always_makes_and_the_same_bytes_leave_the_entry(self):
+        kept.obtain(self.store, "start-chip", INPUTS, self.into, self.maker(), fresh=False)
+        record, made = kept.obtain(self.store, "start-chip", INPUTS, self.into, self.maker(), fresh=True)
+        self.assertEqual((made, self.makings), (True, 2))
+        self.assertEqual(kept.held(self.store, "start-chip", INPUTS)[0], record["chip_sha256"])
+
+    def test_a_full_suite_that_makes_other_bytes_fails_and_names_what_wrote_the_kept_entry(self):
+        kept.obtain(self.store, "start-chip", INPUTS, self.into, self.maker(), fresh=False)
+        with self.assertRaisesRegex(kept.Differs, "written by .*loader_commit.*abc"):
+            kept.obtain(self.store, "start-chip", INPUTS, self.into, self.maker(b"other cells"), fresh=True)
+        self.assertEqual(kept.held(self.store, "start-chip", INPUTS)[0], hashlib.sha256(b"cells").hexdigest())
+
+    def test_a_full_suite_with_nothing_kept_keeps_what_it_made(self):
+        record, made = kept.obtain(self.store, "start-chip", INPUTS, self.into, self.maker(), fresh=True)
+        self.assertEqual(kept.held(self.store, "start-chip", INPUTS), (record["chip_sha256"], record))
 
 
 if __name__ == "__main__":
