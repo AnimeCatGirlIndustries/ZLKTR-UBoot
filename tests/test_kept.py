@@ -147,6 +147,29 @@ class Kept(unittest.TestCase):
         self.assertTrue((chip / ".unsound-new").exists())
 
 
+    def test_a_name_that_vanishes_under_the_sweep_does_not_fail_the_keep(self):
+        chip = self.store / "chip"
+        chip.mkdir()
+        real = Path.iterdir
+
+        def with_a_ghost(directory):
+            return list(real(directory)) + [directory / ".making-gone"]
+
+        Path.iterdir = with_a_ghost
+        try:
+            kept.keep(self.store, "start-chip", INPUTS, self.image, {})
+        finally:
+            Path.iterdir = real
+        self.assertEqual(kept.held(self.store, "start-chip", INPUTS)[0], kept.sha256(self.image))
+
+    def test_an_entry_without_a_record_is_unsound(self):
+        kept.keep(self.store, "start-chip", INPUTS, self.image, {"made": 1})
+        entry = self.store / "chip" / kept.key("start-chip", INPUTS)
+        manifest = json.loads((entry / "manifest.json").read_text())
+        (entry / "manifest.json").write_text(json.dumps(manifest | {"record": None}))
+        self.assertEqual(kept.held(self.store, "start-chip", INPUTS), (None, None))
+
+
 class Obtain(unittest.TestCase):
     """What a case's start chip is: taken, made on a miss, or made again and compared."""
     def setUp(self):
@@ -179,6 +202,15 @@ class Obtain(unittest.TestCase):
         record, made = kept.obtain(self.store, "start-chip", INPUTS, self.into, self.maker(), fresh=True)
         self.assertEqual((made, self.makings), (True, 2))
         self.assertEqual(kept.held(self.store, "start-chip", INPUTS)[0], record["chip_sha256"])
+
+    def test_a_full_suite_that_makes_the_kept_bytes_packs_nothing(self):
+        kept.obtain(self.store, "start-chip", INPUTS, self.into, self.maker(), fresh=False)
+        real = kept.keep
+        kept.keep = lambda *a, **k: self.fail("kept again")
+        try:
+            kept.obtain(self.store, "start-chip", INPUTS, self.into, self.maker(), fresh=True)
+        finally:
+            kept.keep = real
 
     def test_a_full_suite_that_makes_other_bytes_fails_and_names_what_wrote_the_kept_entry(self):
         kept.obtain(self.store, "start-chip", INPUTS, self.into, self.maker(), fresh=False)

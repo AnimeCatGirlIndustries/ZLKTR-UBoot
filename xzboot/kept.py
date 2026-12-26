@@ -13,8 +13,8 @@ they differ: the kept bytes are checked against the tools at every run that goes
 flash. The rule, shared with the kernel's store: data in the key; a tool either in the key or
 left out with a named remake-and-compare.
 
-An entry is sound when its manifest names this kind and these inputs and its image, unpacked,
-has the SHA-256 the manifest names. A sound entry is never replaced under its key. Only a
+An entry is sound when its manifest names this kind and these inputs, carries a record, and
+its image, unpacked, has the SHA-256 the manifest names. A sound entry is never replaced under its key. Only a
 failed check makes an entry unsound: an error reading it (a full disk, an I/O error) is
 raised, never taken for a miss. Entries are written beside their place and renamed in whole,
 and the look at the entry and the rename are one step under the directory's lock.
@@ -65,7 +65,7 @@ def unpack(entry, kind, inputs, into=None):
         return ("unsound" if entry.exists() else "none"), None, None
     except ValueError:
         return "unsound", None, None
-    if not isinstance(manifest, dict) or manifest.get("kind") != kind or manifest.get("inputs") != inputs or "record" not in manifest:
+    if not isinstance(manifest, dict) or manifest.get("kind") != kind or manifest.get("inputs") != inputs or not isinstance(manifest.get("record"), dict):
         return "unsound", None, None
     digest = hashlib.sha256()
     target = Path(into).open("wb") if into is not None else None
@@ -154,9 +154,12 @@ def keep(store, kind, inputs, image, record):
 
 def sweep(parent):
     """Remove what a killed keep left beside the entries, once it is old."""
-    for left in parent.iterdir():
-        if left.name.startswith((".making-", ".unsound-")) and time.time() - left.stat().st_mtime > LEFTOVER_SECONDS:
-            shutil.rmtree(left, ignore_errors=True)
+    try:
+        for left in parent.iterdir():
+            if left.name.startswith((".making-", ".unsound-")) and time.time() - left.stat().st_mtime > LEFTOVER_SECONDS:
+                shutil.rmtree(left, ignore_errors=True)
+    except OSError:
+        pass  # tidying only: a name another keep removed meanwhile is no failure of this one
 
 
 def obtain(store, kind, inputs, into, make, fresh):
@@ -175,5 +178,6 @@ def obtain(store, kind, inputs, into, make, fresh):
     if theirs is not None and theirs != record["chip_sha256"]:
         raise Differs(f"the chip made now ({record['chip_sha256']}) is not the kept one ({theirs}, key {key(kind, inputs)}, "
                       f"written by {(before or {}).get('written_by')})")
-    keep(store, kind, inputs, into, record)
+    if theirs is None:
+        keep(store, kind, inputs, into, record)
     return record, True
