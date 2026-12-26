@@ -24,7 +24,7 @@ from argparse import Namespace
 from pathlib import Path
 
 from .contract import ROOT, require, sha256
-from .emulator import B_BOOT_FILE, RunDir, free_port, guest, hub_state, load_framework, tftp_put
+from .emulator import B_BOOT_FILE, RunDir, free_port, guest, hub_state, load_framework, machine_seconds, machine_wait, tftp_put
 from .installation import ssh_banner, unit_fixture
 
 class Stub:
@@ -128,7 +128,7 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
             if breakpoint is not None:
                 result['breakpoint'] = break_at(Stub(gdb), qmp, breakpoint, 300)
             console.until(b'Starting kernel', 240)
-            jump = time.monotonic()
+            jump = machine_seconds()
             if link_after is not None:
                 # The loader has used the link; drop it so the kernel's link-up restarts happen
                 # before any frame arrives, then raise it (the 3.0 FEC driver's cur_rx race).
@@ -145,7 +145,7 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
             if stick:
                 image = run.path / 'stick.img'
                 shutil.copyfile(Path(tree) / 'build/emu/stick.img', image)
-                time.sleep(8)
+                machine_wait(8)
                 qmp.cmd('blockdev-add', driver='raw', **{'node-name': 'stick0'}, file={'driver': 'file', 'filename': str(image)})
                 qmp.cmd('device_add', driver='usb-storage', drive='stick0', id='stick', bus='usb-bus.1', port='1.1', removable=True)
                 result['stick'] = 'shared exFAT stick (a copy) at usb-bus.1 port 1.1, 8 s after the kernel command line'
@@ -158,23 +158,23 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
             # No probe in the first 20 s after the jump: nothing should be on the wire toward the guest
             # before its driver has enabled receive (an emulator once held such frames; the board drops them).
             quiet = 20
-            while time.monotonic() - jump < watch:
-                if time.monotonic() - jump >= quiet and not (banner or '').startswith('SSH-'):
+            while machine_seconds() - jump < watch:
+                if machine_seconds() - jump >= quiet and not (banner or '').startswith('SSH-'):
                     banner = ssh_banner(port, 3)
                     if banner.startswith('SSH-'):
-                        result['ssh_first_answer_after_jump'] = round(time.monotonic() - jump, 1)
-                if link_after is not None and time.monotonic() - jump >= link_after:
+                        result['ssh_first_answer_after_jump'] = round(machine_seconds() - jump, 1)
+                if link_after is not None and machine_seconds() - jump >= link_after:
                     qmp.cmd('qom-set', path='/machine/rtl8309', property='link-0', value=True)
-                    result['link_raised_after_jump'] = round(time.monotonic() - jump, 1)
+                    result['link_raised_after_jump'] = round(machine_seconds() - jump, 1)
                     link_after = None
                 if burst and burst_on and burst_at is None and 'burst' not in result and \
                         re.search(burst_on, console.data[seen:].decode(errors='replace')):
                     burst_at = 0  # the marker line arrived: burst now
-                if burst_at is not None and time.monotonic() - jump >= burst_at:
+                if burst_at is not None and machine_seconds() - jump >= burst_at:
                     # Frames toward the guest from outside: each connect to the forwarded SSH port makes
                     # the user network ARP for the guest (a broadcast into the receive ring) or send a SYN.
                     if fec:
-                        result['fec'].append(dict(at='before burst', after_jump=round(time.monotonic() - jump, 1), **fec_state(qmp, fec_entries)))
+                        result['fec'].append(dict(at='before burst', after_jump=round(machine_seconds() - jump, 1), **fec_state(qmp, fec_entries)))
                     sent = 0
                     for _ in range(burst):
                         s = socket.socket()
@@ -185,20 +185,20 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
                         finally:
                             s.close()
                         time.sleep(0.01)
-                    result['burst'] = dict(after_jump=round(time.monotonic() - jump, 1), connects=sent, on=burst_on)
+                    result['burst'] = dict(after_jump=round(machine_seconds() - jump, 1), connects=sent, on=burst_on)
                     if fec:
-                        result['fec'].append(dict(at='after burst', after_jump=round(time.monotonic() - jump, 1), **fec_state(qmp, fec_entries)))
+                        result['fec'].append(dict(at='after burst', after_jump=round(machine_seconds() - jump, 1), **fec_state(qmp, fec_entries)))
                         # PCs a few times over a few seconds after the burst, for a running-or-dropped poll.
                         for _ in range(3):
                             time.sleep(1)
-                            result['fec'].append(dict(at='pcs', after_jump=round(time.monotonic() - jump, 1), **fec_state(qmp, 0)))
+                            result['fec'].append(dict(at='pcs', after_jump=round(machine_seconds() - jump, 1), **fec_state(qmp, 0)))
                     burst_at = None
-                if marks and time.monotonic() - jump >= marks[0]:
-                    result['fec'].append(dict(after_jump=round(time.monotonic() - jump, 1), **fec_state(qmp, fec_entries)))
+                if marks and machine_seconds() - jump >= marks[0]:
+                    result['fec'].append(dict(after_jump=round(machine_seconds() - jump, 1), **fec_state(qmp, fec_entries)))
                     marks.pop(0)
                 time.sleep(2)
             if fec:
-                result['fec'].append(dict(after_jump=round(time.monotonic() - jump, 1), **fec_state(qmp, fec_entries)))
+                result['fec'].append(dict(after_jump=round(machine_seconds() - jump, 1), **fec_state(qmp, fec_entries)))
             result['ssh_banner'] = (banner or '').split('\r')[0]
             if result['ssh_banner'].startswith('SSH-'):
                 # The login's own key: the image's authorised key is its owner's, not a test key.

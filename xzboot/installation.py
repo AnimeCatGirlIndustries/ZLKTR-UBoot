@@ -18,7 +18,8 @@ from .contract import PAGE
 from .nand import BOOT_SIZE, RAW_PAGE, physical
 
 from .contract import ROOT, require, sha256
-from .emulator import B_BOOT_FILE, DHCP_BOOT_FILE, RunDir, free_port, guest, tftp_put, with_load, prerequisite as needed
+from .emulator import (B_BOOT_FILE, DHCP_BOOT_FILE, Guard, RunDir, free_port, guarded, guest, machine_seconds, machine_wait, recorded, tftp_put,
+                       prerequisite as needed)
 from .fit import XS, ensure
 from .nand import put_payload
 
@@ -51,22 +52,22 @@ def delivery_argv(port, operation, path, out, mode='secondary', writer=None):
 
 
 def delivery(port, operation, path, out, mode='secondary', timeout=240, check=True, cut_console=None, writer=None):
+    """The services project's loader runner, run to its end. `timeout`: seconds of the machine's clock."""
     argv = delivery_argv(port, operation, path, out, mode, writer)
     start = len(cut_console.data) if cut_console else 0
     process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
                                env=runner_env(out))
-    deadline = time.monotonic() + timeout
+    def cut():
+        # A model power cut has already killed Linux. Stop the host client once
+        # a loader is up again: stock A's prompt, or (loader A headerless) modern
+        # copy 2 stopped as primary. Waiting for a dead TCP flow adds no proof.
+        seen = cut_console.data[start:] if cut_console else b''
+        return b'U-Boot(NAND) > ' in seen or b'XZ_PRIMARY_STOPPED' in seen
+
     try:
-        while process.poll() is None:
-            # A model power cut has already killed Linux. Stop the host client once
-            # a loader is up again: stock A's prompt, or (loader A headerless) modern
-            # copy 2 stopped as primary. Waiting for a dead TCP flow adds no proof.
-            seen = cut_console.data[start:] if cut_console else b''
-            if b'U-Boot(NAND) > ' in seen or b'XZ_PRIMARY_STOPPED' in seen:
-                os.killpg(process.pid, signal.SIGTERM)
-                break
-            require(time.monotonic() < deadline, 'loader delivery host timeout')
-            time.sleep(.1)
+        guarded(process, timeout, f'loader {operation}', stop=cut)
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
         stdout, stderr = process.communicate(timeout=5)
     finally:
         if process.poll() is None:
@@ -92,8 +93,8 @@ def ssh_banner(port, seconds=5):
 
 def wait_ssh(framework, run, port, seconds):
     machine = framework['monitor'].Machine(str(run), port)
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
+    guard = Guard(seconds)
+    while not guard.passed():
         if machine.ssh('true')[0] == 0:
             return machine
         time.sleep(1)
@@ -327,7 +328,7 @@ def trial_once_more(case, framework, args, info, recovery, out, name, fault):
     the stock bootstrap was setting up its starting state (before any fault rule could fire
     or any NAND write). That rare recovery-image hang (2026-11-20 and -21) is not the subject
     of the trial; a stall at any later point still fails it. The first result is kept."""
-    trial = with_load(out, name, lambda: case(framework, args, info, recovery, out, name, fault))
+    trial = recorded(out, name, lambda: case(framework, args, info, recovery, out, name, fault))
     stalled = (trial['status'] != 'passed' and 'recovery SSH unavailable' in trial.get('error', '')
                and 'in to_recovery' in trial.get('traceback', '') and not trial.get('fault_fired')
                and 'install' not in trial and 'installation' not in trial)
@@ -335,7 +336,7 @@ def trial_once_more(case, framework, args, info, recovery, out, name, fault):
         return trial
     first = out / name
     first.rename(out / f'{name}.bootstrap-stall')
-    again = with_load(out, name, lambda: case(framework, args, info, recovery, out, name, fault))
+    again = recorded(out, name, lambda: case(framework, args, info, recovery, out, name, fault))
     again['repeated_after_bootstrap_stall'] = str(first.with_name(f'{name}.bootstrap-stall'))
     (out / name / 'result.json').write_text(json.dumps(again, indent=2) + '\n')
     return again
@@ -505,7 +506,7 @@ def network_failure(framework, args, info, package, out, case):
             console.command(f'mw.l 20d8044 {initial | SECONDARY_BIT:x} 1')
             start = len(console.data)
             resets_before = qmp.cmd('qom-get', path='/machine', property='resets')
-            reset_at = time.monotonic()
+            reset_at = machine_seconds()
             console.send('reset')
             if case in SLOT_BOOTS:
                 console.until(b'Not backgrounding', args.seconds, start)
@@ -535,7 +536,9 @@ def network_failure(framework, args, info, package, out, case):
                         'the hung kernel did not run the fault init')
                 require(text.count('U-Boot 2026.10-xdj-xz') == 1 and text.rfind('U-Boot 2009.08') > text.find(f'rdinit={HANG_INIT}'),
                         'hung Linux did not return through WDOG1 to stock A')
-                result['seconds_to_stock_prompt'] = round(time.monotonic() - reset_at, 1)
+                # On the machine's clock, which runs through the reset: the loader's 60 s watchdog,
+                # never kicked, less what the loader itself took before it started it.
+                result['seconds_to_stock_prompt'] = round(machine_seconds() - reset_at, 1)
                 require(result['seconds_to_stock_prompt'] >= 55, 'stock A returned before the watchdog period')
             else:
                 require('U-Boot 2026.10-xdj-xz' in text and 'XZ_NETWORK_BOOT_FAILED' in text,
@@ -586,14 +589,10 @@ def slot_delivery(port, operation, path, out, timeout=600, check=True, cut_conso
     start = len(cut_console.data) if cut_console else 0
     process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
                                env=runner_env(out))
-    deadline = time.monotonic() + timeout
     try:
-        while process.poll() is None:
-            if cut_console and b'U-Boot(NAND) > ' in cut_console.data[start:]:
-                os.killpg(process.pid, signal.SIGTERM)
-                break
-            require(time.monotonic() < deadline, f'slot {operation} host timeout')
-            time.sleep(.1)
+        guarded(process, timeout, f'slot {operation}', stop=lambda: cut_console and b'U-Boot(NAND) > ' in cut_console.data[start:])
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
         stdout, stderr = process.communicate(timeout=5)
     finally:
         if process.poll() is None:
@@ -828,7 +827,7 @@ def primary_stop(framework, args, info, package, out, case):
             resets = qmp.cmd('qom-get', path='/machine', property='resets')
             reply = console.command('printenv xz_entry')
             require('xz_entry=primary' in reply, 'entry not recorded as primary')
-            time.sleep(5)
+            machine_wait(5)
             require(qmp.cmd('qom-get', path='/machine', property='resets') == resets and
                     console.data.decode(errors='replace').count('U-Boot 2026.10-xdj-xz') == 1, 'the stopped primary restarted')
             result['cold'] = readback(qmp, nand, baseline)
@@ -852,8 +851,8 @@ def any_loader(console, void, seconds, start=0):
     tried everything and stopped. The ROM must never be left in its downloader."""
     from .emulator import PROMPT
     from .rehearse import STOCK_PROMPT, downloader_seen
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
+    guard = Guard(seconds)
+    while not guard.passed():
         require(not downloader_seen(void), 'ROM entered its USB downloader: no loader copy was startable')
         text = console.data[start:]
         if STOCK_PROMPT in text:

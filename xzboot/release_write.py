@@ -57,7 +57,8 @@ from pathlib import Path
 
 from . import kept
 from .contract import PAGE, ROOT, build_store, published_image, require, sha256, verify_build
-from .emulator import B_BOOT_FILE, RunDir, emulator_build, free_port, guest, tftp_put
+from .emulator import (HUNG_HOST_SECONDS, B_BOOT_FILE, Guard, RunDir, emulator_build, free_port, guarded, guest, machine_seconds, machine_wait,
+                       tftp_put)
 from .fit import XS, ensure
 from .installation import (LOCKED, apply_steps, delivery, delivery_argv, guard_rows, names_source, package_sources, runner_env,
                            to_recovery, wait_ssh)
@@ -69,7 +70,7 @@ from .slot import forward_state
 # The same start with recovery served: the write of copy 1 from recovery, its connection lost.
 LOST = "loader-install-lost"
 HOLD_FILE = "/run/deck.hold"
-# Seconds the machine is kept with the deck held before the restart: past the watchdog's period
+# Seconds of the guest's uptime the machine is kept with the deck held before the restart: past the watchdog's period
 # (60 s) with the loader's and the kernel's own margins behind it. A supervisor that stopped
 # kicking with its program held would reset inside it.
 HELD_SECONDS = 150
@@ -223,25 +224,35 @@ def from_flash(framework, args, console, void, port, start, image, loader=None):
     return machine, text
 
 
+def held_uptime(machine):
+    """The guest's uptime in seconds, read with no deck program running."""
+    rc, out = machine.ssh("pidof deck || echo none; cat /proc/uptime")
+    lines = out.strip().splitlines()
+    require(rc == 0 and len(lines) == 2 and lines[0] == "none", f"the deck did not stay held: {out.strip()[-200:]}")
+    return float(lines[1].split()[0])
+
+
 def hold_deck(machine):
-    """The supervisor told to hold its program, and the program stopped: as the sitting does."""
+    """The supervisor told to hold its program, and the program stopped: as the sitting does.
+    Returns the guest's uptime then."""
     rc, out = machine.ssh(f"touch {HOLD_FILE} && (kill $(pidof deck) 2>/dev/null; true) && "
                           "i=0; while pidof deck >/dev/null && [ $i -lt 30 ]; do i=$((i + 1)); sleep 1; done; pidof deck || echo none")
     require(rc == 0 and out.strip().splitlines()[-1] == "none", f"the deck did not stay stopped under the hold: {out.strip()[-200:]}")
-    return time.monotonic()
+    return held_uptime(machine)
 
 
-# How long a wait on this host may last before what it waits for is taken as hung: a bound for
-# a machine that stopped, never a measure of one that is slow beside other work.
-HUNG_SECONDS = 600
+# The guard on a wait for the machine's writer or the plan's wait to show: seconds of the
+# machine's clock.
+SHOWN_SECONDS = 600
 
 
 @contextmanager
-def runner_lines(argv, log, seconds=HUNG_SECONDS, **popen):
+def runner_lines(argv, log, seconds=HUNG_HOST_SECONDS, **popen):
     """A services runner started in a group of its own, its output given line by line as it
     says it. On leaving, however that happens, the group is ended at once (the host's writer
     and its connection), the runner reaped and what it said written to `log`. A runner that
-    says nothing for `seconds` while a line is waited for is ended, which ends the lines."""
+    says nothing for `seconds` of the host's clock while a line is waited for is ended, which
+    ends the lines: the bound for a machine that has stopped."""
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True, **popen)
     seen = []
 
@@ -293,9 +304,9 @@ def lost_connection(machine, port, loader, directory, steps, writer=None):
             if last.startswith(f"Verified step {first}:"):
                 break
         require(last.startswith(f"Verified step {first}:"), f"the write did not reach copy 1's first block: {last.strip()[-300:]}")
-        deadline = time.monotonic() + HUNG_SECONDS
+        guard = Guard(SHOWN_SECONDS)
         while machine.ssh(f"p=$(pidof mtd-block-write) && busybox grep -c step-{first + 1}.raw /proc/$p/cmdline")[1].strip() != "1":
-            require(time.monotonic() < deadline, "no block writer started for copy 1's second block")
+            require(not guard.passed(), f"no block writer started for copy 1's second block in {guard.said()}")
             time.sleep(1)
     require(machine.ssh("pidof mtd-block-write || echo none")[1].strip() != "none", "the writer on the machine ended with the connection before it was let go")
     plan = subprocess.Popen(delivery_argv(port, "plan", loader, directory / "plan-after-lost.json", writer=writer), cwd=XS.parents[2],
@@ -304,14 +315,15 @@ def lost_connection(machine, port, loader, directory, steps, writer=None):
     try:
         # The plan's wait is a loop on the machine that ends when no writer runs: seen
         # there, with the writer still held, it is the plan waiting and nothing else.
-        deadline = time.monotonic() + HUNG_SECONDS
+        guard = Guard(SHOWN_SECONDS)
         while machine.ssh("busybox ps | busybox grep -c '[w]hile pidof'")[1].strip() == "0":
-            require(plan.poll() is None and time.monotonic() < deadline, "the plan did not wait for the writer still on the machine")
+            require(plan.poll() is None and not guard.passed(), "the plan did not wait for the writer still on the machine")
             time.sleep(1)
-        time.sleep(10)
+        machine_wait(10)                                    # the plan is watched still waiting, for 10 s of the machine's clock
         require(plan.poll() is None and machine.ssh("busybox ps | busybox grep -c '[w]hile pidof'")[1].strip() != "0", "the plan stopped waiting with the writer still on the machine")
         machine.ssh(f"nohup sh -c 'cat {staged}.real >{staged}.raw' >/dev/null 2>&1 &")
-        log = plan.communicate(timeout=600)[0]
+        guarded(plan, 600, "the plan after the lost connection")
+        log = plan.communicate(timeout=10)[0]
     finally:
         if plan.poll() is None:
             os.killpg(plan.pid, signal.SIGKILL)
@@ -451,12 +463,12 @@ def release_write(framework, args, info, base, out, case):
                 note(f"power lost inside the {step['kind']} block at {step['offset']:#x}, the write under way from the release")
             else:
                 qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=guard)
-                began = time.monotonic()
+                began = machine_seconds()
                 delivery(port, "plan", loader, directory / "plan-copy1.json", writer=writer, timeout=600)
                 done = delivery(port, "install", loader, directory / "install-copy1.json", writer=writer, timeout=600)
                 require(done.get("complete") and done.get("protected_unchanged") and refused() == 0, "the copy 1 write from the release failed or touched an undeclared block")
-                result["write_seconds"] = round(time.monotonic() - began, 1)
-                note(f"copy 1 written from the release by the staged recovery writer ({len(steps)} blocks, {result['write_seconds']} s on this host)")
+                result["write_seconds"] = round(machine_seconds() - began, 1)
+                note(f"copy 1 written from the release by the staged recovery writer ({len(steps)} blocks, {result['write_seconds']} s of the machine's clock)")
 
             if not cut:
                 restarted(framework, args, console, qmp, void, port, tftp, recovery, banner, machine, held, result, note)
@@ -535,16 +547,16 @@ def restarted(framework, args, console, qmp, void, port, tftp, recovery, banner,
     """The release, its deck held for longer than the watchdog's period, restarted the ordinary
     way with the boot server answering: the new loader says its build, is entered as the first
     copy and fetches recovery by itself."""
-    wait = HELD_SECONDS - (time.monotonic() - held)
-    if wait > 0:
-        time.sleep(wait)
-    rc, out = machine.ssh("pidof deck || echo none; cat /proc/uptime")
-    lines = out.strip().splitlines()
-    require(rc == 0 and lines[0] == "none", f"the deck did not stay held: {out.strip()[-200:]}")
+    # The hold is read on the guest's own uptime; the wait for it is on the machine's clock.
+    now = held_uptime(machine)
+    while now - held < HELD_SECONDS:
+        require(now >= held, "the guest's uptime went back: the release restarted with its deck held")
+        machine_wait(HELD_SECONDS - (now - held))
+        now = held_uptime(machine)
     text = console.data.decode(errors="replace")
     require(text.count(LOADER_BANNER) == 1 and "Kernel panic" not in text, "the release reset or panicked with its deck held")
-    result["held_seconds"] = round(time.monotonic() - held)
-    note(f"the deck held for {result['held_seconds']} s: no reset, the watchdog kicked by the supervisor")
+    result["held_seconds"] = round(now - held)
+    note(f"the deck held for {result['held_seconds']} s of the guest's uptime: no reset, the watchdog kicked by the supervisor")
     new_loader(framework, args, console, qmp, void, port, tftp, recovery, banner, machine)
     note("an ordinary restart of the release: the new loader, entered as the first copy, said its build and fetched recovery from the boot host")
 

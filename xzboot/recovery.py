@@ -4,12 +4,13 @@ import re
 import time
 
 from .contract import require
+from .emulator import Guard
 
 
 def verify(framework, run, directory, port, package, seconds, console):
     machine = framework['monitor'].Machine(str(run), port)
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
+    guard = Guard(seconds)
+    while not guard.passed():
         rc, _ = machine.ssh('true')
         if rc == 0:
             break

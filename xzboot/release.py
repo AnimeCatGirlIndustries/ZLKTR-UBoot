@@ -12,12 +12,11 @@ from pathlib import Path
 import re
 import shutil
 import struct
-import time
 import traceback
 import zlib
 
 from .contract import PAGE, ROOT, require, sha256, verify_build
-from .emulator import B_BOOT_FILE, emu, RunDir, guest, load_framework, with_load, tftp_put, framework_snapshot
+from .emulator import B_BOOT_FILE, emu, RunDir, guest, load_framework, machine_seconds, machine_wait, recorded, tftp_put, framework_snapshot
 from .nand import BOOT_SIZE, RAW_PAGE, SLOTS, make_fixture, put_payload
 from .fit import load_spec, package, verify_package
 from .fit import package_dir as fit_package_dir
@@ -95,9 +94,9 @@ def release_boot(framework, args, info, package, out, case, base=None):
         with guest(framework, args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
             from .installation import LOCKED
             qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)   # no write up to init
-            start = time.monotonic()
+            start = machine_seconds()
             console.until(MOUNTED, args.seconds)
-            result["seconds_to_root"] = round(time.monotonic() - start, 1)
+            result["seconds_to_root"] = round(machine_seconds() - start, 1)
             console.until(INIT, 20)
             result["init_started"] = True
             text = console.data.decode(errors="replace")
@@ -122,12 +121,12 @@ def release_boot(framework, args, info, package, out, case, base=None):
             result["bootm"] = BOOTM
             require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the boot attempted a NAND write before init")
             qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=ubi_writes_only(args.build))
-            held = time.monotonic()
-            while time.monotonic() - held < RELEASE_HOLD:
+            def up():
                 later = console.data.decode(errors="replace")
                 require(later.count(LOADER_BANNER) == 1 and "Kernel panic" not in later,
-                        f"the release did not stay up: reset or panic {round(time.monotonic() - start)} s after power-on")
-                time.sleep(1)
+                        f"the release did not stay up: reset or panic {round(machine_seconds() - start)} s of the machine's clock after power-on")
+
+            machine_wait(RELEASE_HOLD, check=up, poll=1)   # on the machine's clock: with no reset in it, the guest's uptime
             require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the running release wrote outside the ubi partition")
             result["held_seconds"] = RELEASE_HOLD
             # A deck under development runs the supervisor's dev plan from flash: SSH by key, its
@@ -206,7 +205,7 @@ def run(args):
             shutil.copyfile(path, out / name)
         keep, base, report["system_volume"] = system_chip(framework, args, info, fit, out)
         for case in args.only or RELEASE_CASES:
-            result = with_load(out, case, lambda: release_boot(framework, args, info, (fit, manifest), out, case, base))
+            result = recorded(out, case, lambda: release_boot(framework, args, info, (fit, manifest), out, case, base))
             report["cases"].append(result)
             if result["status"] != "passed":
                 break

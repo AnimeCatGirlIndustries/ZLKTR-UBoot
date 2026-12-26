@@ -10,7 +10,7 @@ import traceback
 import zlib
 
 from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
-from .emulator import (COUNTERS, emu, timed, with_load, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, framework_commit, framework_snapshot,
+from .emulator import (COUNTERS, Guard, emu, machine_seconds, machine_wait, recorded, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, framework_commit, framework_snapshot,
                        guest, hub_state, load_framework, tftp_put)
 from .fit import XS, load_spec, load_regions, verify_package
 from .published import BOOTM
@@ -70,16 +70,16 @@ def downloader_seen(path):
 
 
 def rom_start(console, void_log, seconds, expect_downloader=False):
-    deadline = time.monotonic() + seconds
+    guard = Guard(seconds)
     interrupted = False
-    while time.monotonic() < deadline:
+    while not guard.passed():
         if downloader_seen(void_log):
             require(expect_downloader, "ROM entered downloader instead of U-Boot")
             require(b"U-Boot 2026.10" not in console.data, "partial firmware entered before recovery")
             return "downloader"
         try:
             text = console.until(PROMPT if interrupted else (PROMPT, b'Hit any key to stop autoboot:'),
-                                 min(1, max(.01, deadline - time.monotonic())))
+                                 1)
             if PROMPT not in text:
                 console.uart.sendall(b' ')
                 interrupted = True
@@ -189,7 +189,7 @@ def inspect_board(console, qmp, build=None):
     if lit:
         require(LIT in boot and DARK not in boot, "modelled IPU did not come up lit")
         require(ipu["scanning"] and ipu["cha-en"] & (1 << 23), f"IPU1 is not scanning channel 23: {ipu}")
-        time.sleep(1)  # frames count by guest time, also while B polls at its prompt
+        machine_wait(1)  # frames count by the machine's time, also while B polls at its prompt
         ipu["count-frames-1s-later"] = ipu_model(qmp)["count-frames"]
         require(ipu["count-frames-1s-later"] > ipu["count-frames"], f"IPU frames do not advance under B: {ipu}")
         ipu["picture"] = magenta_picture(qmp)
@@ -341,19 +341,19 @@ def hub_no_link(framework, args, info, package, out, case):
         result["nand_before_sha256"] = sha256(nand)
         tftp = run.path / "tftp"; tftp.mkdir(); tftp_put(tftp, "boot.itb", package[0])
         with guest(framework, args, nand, directory / "boot-1", tftp, link=False) as (console, qmp, void):
-            began = time.monotonic()
+            began = machine_seconds()
             stock_prompt(console, args.seconds)
-            result["stock_prompt_seconds"] = round(time.monotonic() - began, 1)
+            result["stock_prompt_seconds"] = round(machine_seconds() - began, 1)
             result["hub"]["after_stock_A"] = hub_state(qmp)
             # A's own hub code runs only when it uses the network: one DHCP, no download.
             console.command("setenv autoload no")
             # With the cable out A's BOOTP retries without end; stop it after three.
-            began, at = time.monotonic(), len(console.data)
+            began, at = machine_seconds(), len(console.data)
             console.send("dhcp")
             console.until(b"BOOTP broadcast 3", args.seconds, at)
             console.uart.sendall(b"\x03")
             reply = console.until(STOCK_PROMPT, 30, at).decode(errors="replace")
-            result["stock_dhcp"] = dict(seconds_to_third_broadcast=round(time.monotonic() - began, 1),
+            result["stock_dhcp"] = dict(seconds_to_third_broadcast=round(machine_seconds() - began, 1),
                                         hub_lines=[l for l in reply.splitlines() if "LANHUB" in l or "rtl8309" in l],
                                         fec_link_down="Link is down" in reply)
             result["hub"]["after_stock_A_dhcp"] = hub_state(qmp)
@@ -703,8 +703,7 @@ def run(args):
         report.update(source_record(args, framework), inputs=inputs,
                       package_manifest_sha256=sha256(args.package / "manifest.json"))
         for case in args.only or cases:
-            args.timed = timed(case)
-            result = with_load(out, case, lambda: run_case(framework, args, info, package, out, case))
+            result = recorded(out, case, lambda: run_case(framework, args, info, package, out, case))
             report["cases"].append(result)
             if result["status"] != "passed":
                 break

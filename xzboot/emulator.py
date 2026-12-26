@@ -25,56 +25,111 @@ DHCP_BOOT_FILE = 'xdj/boot.img'
 B_BOOT_FILE = 'xdj/boot.itb'
 
 
-# The cases that take the emulator timed (the lease's --timed: the host to the machine and quiet,
-# a wide build stopped for its life): the power-cut families, and the release-write cases,
-# which capture from the running release image, whose guest runs the deck program and does not
-# hold the capture's guard on a busy host (docs/testing.md).
-TIMED_CASES = ("loader-faults", "loader-a-faults", "kernel-faults", "loader-states", "loader-a-states",
-               "release-write", "release-write-cut-firmware", "release-write-cut-fcb",
-               "release-write-admitted", "release-write-refused")
-# How long the lease may hold a timed start for a quiet host, when the lease command gives no figure.
-TIMED_WAIT_SECONDS = 120
-# What a start is allowed beyond the lease's two waits before its sockets must exist: the
-# launcher's and the lease command's own start-up and the lease's polling, on a busy host.
-START_MARGIN_SECONDS = 30
-
-
 # How a case's error begins when the lease refused its machine (guest() raises BlockingIOError).
 REFUSED = "BlockingIOError:"
+# What a start is allowed beyond the lease's wait before its sockets must exist: the launcher's
+# and the lease command's own start-up and the lease's polling. Host time: no machine runs yet.
+START_MARGIN_SECONDS = 30
+# The one bound on the host's clock a guard has: past it the machine is taken as stopped or
+# hung. It is never a measure of a machine that is slow beside other work.
+HUNG_HOST_SECONDS = 3600
+# How often, on the host's clock, a guard reads the machine's clock again.
+CLOCK_READ_SECONDS = 0.1
+
+# The running machine's clock, in seconds: set by guest() for its machine's life. Every machine
+# is counted (the launcher's --counted): its clock is counted from the instructions the guest
+# runs and stands while the machine is stopped, so a wait counted on it is a wait in the
+# guest's time whatever else the host does (xz-emu, docs/interface.md).
+_clock = None
 
 
-def timed(case):
-    return case in TIMED_CASES
+def machine_seconds():
+    """The running machine's clock now, in seconds (`/machine` `clock-ns`)."""
+    require(_clock is not None, "no machine is running: there is no machine's clock to read")
+    return _clock()
 
 
-def host_load(xs=None):
-    """The host's 1-minute load, the limit a timed run starts under and the wait for it, as the
-    lease command reads them (`xs lease load --json`); None when it gives no reading."""
-    if xs is None:
-        from .fit import XS as xs
-    try:
-        done = subprocess.run([str(xs), "lease", "load", "--json"], capture_output=True, text=True, timeout=30)
-        return json.loads(done.stdout) if done.returncode == 0 else None
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return None
+def monitor_clock(qmp, host=time.monotonic):
+    """A machine's clock read over its monitor, at most once every CLOCK_READ_SECONDS of the
+    host's; a monitor that no longer answers leaves the last reading, and the guard's host
+    bound then ends the wait."""
+    last = [None, None]
+
+    def read():
+        now = host()
+        if last[0] is None or now - last[0] >= CLOCK_READ_SECONDS:
+            try:
+                last[1] = qmp.cmd("qom-get", path="/machine", property="clock-ns") / 1e9
+            except (OSError, EOFError, ValueError, RuntimeError):
+                if last[1] is None:
+                    raise
+            last[0] = now
+        return last[1]
+    return read
 
 
-def with_load(out, case, run, read=host_load):
-    """Run a case and put the host's load at its start and end in its result (`load_start`,
-    `load_end`, and `load_limit` when the lease command gives one), and write that result as
-    the case's result.json. A case that raises still gets its result and its readings. A case
-    whose machine the lease refused, or one of whose trials' was, is `blocked`: not run."""
-    before = read()
+class Guard:
+    """A wait's bound: `seconds` of the running machine's clock, and HUNG_HOST_SECONDS of the
+    host's for a machine that has stopped. It means hung, never slow. With no machine running
+    (`clock` None and none set) the seconds are the host's."""
+    def __init__(self, seconds, clock=None, host=time.monotonic):
+        self.seconds, self.clock, self.host = seconds, clock or _clock, host
+        self.host_began = host()
+        self.began = self.clock() if self.clock else None
+
+    def spent(self):
+        """Seconds of the machine's clock since the guard began (the host's with no machine)."""
+        return (self.clock() - self.began) if self.clock else self.host() - self.host_began
+
+    def host_spent(self):
+        return self.host() - self.host_began
+
+    def passed(self):
+        return self.spent() >= self.seconds or self.host_spent() >= HUNG_HOST_SECONDS
+
+    def said(self):
+        return (f"{self.seconds} s of the machine's clock" if self.spent() >= self.seconds else
+                f"{HUNG_HOST_SECONDS} s of the host's clock with the machine's at {self.spent():.1f} of {self.seconds} s: stopped or hung")
+
+
+def machine_wait(seconds, check=None, poll=0.2):
+    """Wait until the running machine's clock has moved on by `seconds`: a hold in the guest's
+    time (with no reset in it, the guest's uptime moves by the same). `check` is called before
+    each look at the clock, the last one after the time is up. A machine that does not get
+    there within the host bound is hung."""
+    guard = Guard(seconds)
+    while True:
+        if check:
+            check()
+        if guard.spent() >= seconds:
+            return
+        require(guard.host_spent() < HUNG_HOST_SECONDS, f"the machine's clock moved {guard.spent():.1f} s of {seconds} in {HUNG_HOST_SECONDS} s of the host's: stopped or hung")
+        time.sleep(poll)
+
+
+def guarded(process, seconds, what, stop=None, poll=0.2):
+    """Wait for a host process that works on the running machine, under a guard of `seconds`
+    of the machine's clock. `stop`: called each poll, and a true answer ends the wait with the
+    process still running (the caller ends it). Returns the guard."""
+    guard = Guard(seconds)
+    while process.poll() is None:
+        if stop and stop():
+            break
+        require(not guard.passed(), f"{what}: not done in {guard.said()}")
+        time.sleep(poll)
+    return guard
+
+
+def recorded(out, case, run):
+    """Run a case and write its result as the case's result.json. A case that raises still gets
+    its result. A case whose machine the lease refused, or one of whose trials' was, is
+    `blocked`: not run."""
     try:
         result = run()
     except BlockingIOError as exc:
         result = dict(case=case, status="blocked", error=f"{REFUSED} {exc}")
     except Exception as exc:
         result = dict(case=case, status="failed", error=f"{type(exc).__name__}: {exc}", traceback=traceback.format_exc())
-    after = read()
-    result.update(load_start=before and before["load"], load_end=after and after["load"])
-    if after or before:
-        result["load_limit"] = (after or before)["limit"]
     if result.get("status") == "failed" and (str(result.get("error", "")).startswith(REFUSED)
                                              or any(t.get("status") == "blocked" for t in result.get("trials", []))):
         result["status"] = "blocked"
@@ -85,23 +140,18 @@ def with_load(out, case, run, read=host_load):
 
 
 def prerequisite(args, out, case, run):
-    """A case another case needs first and runs itself: started as that case is (timed or
-    not), with its own load readings; a refused machine there blocks the case that needs it."""
-    was, args.timed = getattr(args, "timed", False), timed(case)
-    try:
-        result = with_load(out, case, run)
-    finally:
-        args.timed = was
+    """A case another case needs first and runs itself: recorded as a case of its own; a
+    refused machine there blocks the case that needs it."""
+    result = recorded(out, case, run)
     if result["status"] == "blocked":
         raise BlockingIOError(result["error"].removeprefix(REFUSED).strip())
     return result
 
 
 def start_argv(args, command, run, nand):
-    """The launcher's command for a machine from the ROM's reset: with --timed for a timed case."""
-    argv = [str(command), "boot", "--run", str(run), "--rom", str(args.rom), "--nand", str(nand),
-            "--uart", "--halted", "--wait", str(args.lease_wait), "--fault", WRITE_GUARD]
-    return argv + (["--timed"] if getattr(args, "timed", False) else [])
+    """The launcher's command for a machine from the ROM's reset, on the counted clock."""
+    return [str(command), "boot", "--run", str(run), "--rom", str(args.rom), "--nand", str(nand),
+            "--uart", "--halted", "--counted", "--wait", str(args.lease_wait), "--fault", WRITE_GUARD]
 
 
 # The emulator project: machines are started only by its command, never imported.
@@ -283,8 +333,8 @@ class Console:
         self.data = bytearray()
         self.prompt = PROMPT
         self.log = path.open("wb")
-        # console.times: each complete line with the host's seconds since this console opened
-        # (emulator time, not the unit's): spans loader and kernel alike, image unchanged.
+        # console.times: each complete line with the host's seconds since this console opened:
+        # when this host read the line, not the machine's clock and not the unit's time.
         self.times = path.with_suffix(".times").open("w")
         self.opened, self.partial = time.monotonic(), b""
         self.uart.settimeout(0.1)
@@ -332,14 +382,14 @@ class Console:
         if self.error:
             raise self.error
         needles = (needle,) if isinstance(needle, bytes) else needle
-        deadline = time.monotonic() + seconds
+        guard = Guard(seconds)
         while not any(value in self.data[start:] for value in needles):
             if self.error:
                 raise self.error
             if self.process.poll() is not None:
                 raise RuntimeError(f"emulator exited with {self.process.returncode}")
-            if time.monotonic() >= deadline:
-                raise TimeoutError(f"console did not produce {needle!r} in {seconds}s")
+            if guard.passed():
+                raise TimeoutError(f"console did not produce {needle!r} in {guard.said()}")
             time.sleep(.01)
         if self.error:
             raise self.error
@@ -406,6 +456,7 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
     """A new CPU/RAM instance from the ROM reset vector, started by xz-emu; never restore VM state."""
     directory.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="xzb.", dir="/tmp"))  # Unix socket paths are short
+    global _clock
     process = uart = console = qmp = None
     error = (directory / "qemu.stderr").open("wb")
     try:
@@ -428,9 +479,7 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
         # xz-emu takes the lease and becomes QEMU with this process id.
         process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=error,
                                    env=dict(os.environ, ZLKTR_HOLDER=os.environ.get("ZLKTR_HOLDER", "xz-uboot")))
-        # a timed start may also be held, under the lease, until the host is quiet
-        quiet = ((host_load() or {}).get("wait", TIMED_WAIT_SECONDS)) if getattr(args, "timed", False) else 0
-        deadline = time.monotonic() + args.lease_wait + quiet + START_MARGIN_SECONDS
+        deadline = time.monotonic() + args.lease_wait + START_MARGIN_SECONDS
         while not (run / "qmp").exists() or not (run / "uart").exists():
             if process.poll() is not None:
                 if process.returncode == 75:
@@ -444,12 +493,14 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
         uart.connect(str(run / "uart"))
         console = Console(uart, process, directory / "console.log")
         qmp = qmp_connect(framework, run / "qmp")
+        _clock = monitor_clock(qmp)
         # The LINK cable is in, as on the unit, so the loaders' hub link waits end at
         # once; hub-no-link leaves it out to run both 20 s waits.
         qmp.cmd("qom-set", path="/machine/rtl8309", property="link-0", value=link)
         qmp.cmd("cont")
         yield console, qmp, run / "void.log"
     finally:
+        _clock = None
         if qmp:
             try:
                 qmp.cmd("stop")

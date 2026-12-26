@@ -35,13 +35,14 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
-import time
+import threading
 import traceback
 from hashlib import sha256 as _sha256
 
 from .contract import PAGE, ROOT, published_image, require, sha256, verify_build
-from .emulator import B_BOOT_FILE, RunDir, free_port, guest, tftp_put
+from .emulator import B_BOOT_FILE, RunDir, free_port, guarded, guest, machine_seconds, machine_wait, tftp_put
 from .fit import XS, ensure
 from .installation import LOCKED, delivery, guard_rows, names_source, slot_delivery, to_recovery, wait_ssh
 from .nand import MARKER_PAGES, RAW_PAGE, SLOTS, physical
@@ -358,19 +359,31 @@ def partition(name, build):
 def flashroot(port, operation, path, out, store, timeout=600):
     """The services project's flash-root verbs against the running recovery, through its emulator runner."""
     services = XS.parents[2]
-    result = subprocess.run([str(XS.parent / "python"), str(services / "tests/emulator/flashroot.py"), "--port", str(port),
-                             "--out", str(out), operation, str(path)], cwd=services, capture_output=True, text=True, timeout=timeout,
-                            env=dict(os.environ, XS_STORE=str(store)))
-    out.with_suffix(".log").write_text(result.stdout + result.stderr)
+    process = subprocess.Popen([str(XS.parent / "python"), str(services / "tests/emulator/flashroot.py"), "--port", str(port),
+                                "--out", str(out), operation, str(path)], cwd=services, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                               start_new_session=True, env=dict(os.environ, XS_STORE=str(store)))
+    said = []
+    reader = threading.Thread(target=lambda: said.extend(process.stdout), daemon=True)   # the pipe is drained while the guard waits
+    reader.start()
+    try:
+        guarded(process, timeout, f"flash-root {operation}")
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait(10)
+        reader.join(10)
+        process.stdout.close()
+        out.with_suffix(".log").write_text("".join(said))
+    result = process
     require(result.returncode == 0, f"flash-root {operation} failed: see {out.with_suffix('.log')}")
     return json.loads(out.read_text())
 
 
 def booted_release(console, qmp, release, seconds, start, running):
     """The next loader, finding no TFTP file, reads kernel_a and the release kernel runs its init."""
-    began = time.monotonic()
+    began = machine_seconds()
     console.until(MOUNTED, seconds + 90, start)
-    took = round(time.monotonic() - began, 1)
+    took = round(machine_seconds() - began, 1)
     console.until(INIT, 30, start)
     text = console.data[start:].decode(errors="replace")
     size = release[0].stat().st_size
@@ -385,12 +398,13 @@ def booted_release(console, qmp, release, seconds, start, running):
     # The loader starts WDOG1 (60 s) for Linux; the kernel keeps it alive only until its open
     # time-out (30 s, CONFIG_WATCHDOG_OPEN_TIMEOUT), then the supervisor must. Hold well past
     # both: a release that does not take the watchdog over resets here, and on the unit would
-    # loop through every boot.
-    held = time.monotonic()
-    while time.monotonic() - held < RELEASE_HOLD:
+    # loop through every boot. The hold is on the machine's clock: with no reset in it, the
+    # guest's uptime.
+    def up():
         later = console.data[start:].decode(errors="replace")
         require(later.count(LOADER_BANNER) == 1 and "Kernel panic" not in later,
-                f"the release did not stay up: reset or panic {round(time.monotonic() - began)} s after the restart")
-        time.sleep(1)
+                f"the release did not stay up: reset or panic {round(machine_seconds() - began)} s of the machine's clock after the restart")
+
+    machine_wait(RELEASE_HOLD, check=up, poll=1)
     require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the running release wrote outside the ubi partition")
     return dict(seconds_to_root=took, source="nand-a", held_seconds=RELEASE_HOLD)
