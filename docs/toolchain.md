@@ -21,8 +21,8 @@ read as `../NAME`, as the ZLKTR workspace lays them out (each `uv sync`ed):
 
 The build store is the machine's build directory, which `ZLKTR_BUILD_DIR` names and nothing
 defaults (the umbrella's `tools/env` sets it; unnamed, relative or absent is refused). It holds the kernel and
-root stores, the published loaders, the tagged emulator builds and the emulator framework
-snapshot; the run file names them as `$ZLKTR_BUILD_DIR/...`. The emulator cases also need
+root stores, the published loaders, the tagged emulator builds, the emulator framework
+snapshot and the chips the emulator cases keep (`chip/<key>/`, [testing.md](testing.md)); the run file names them as `$ZLKTR_BUILD_DIR/...`. The emulator cases also need
 the unit's captures under ignored `unit/captures/`: its boot ROM, a boot partition, a capture
 of its boot and env partitions, and stock kernel_a and kernel_b, each named in the run file
 with its hash. They hold the unit's identity, so they are copied in from the unit's records,

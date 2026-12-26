@@ -103,6 +103,44 @@ With a private run file that names the unit's whole-chip snapshot, the rehearsal
 the unit's own flash, its bad block marked. It differs from a sitting in that the FITs
 carry the emulator's tree and restarts go through the writer's tool.
 
+## The start chip, kept
+
+The `release-write` cases start from a chip holding what the unit holds. Making it takes a
+machine: a recovery boot and the installed system volume written by the services'
+flash-root writer, about three minutes. It is the same bytes whenever its inputs are (four
+makings on 2026-12-25 and -26, on two emulator builds, one SHA-256), so it is kept in the
+build store, `$ZLKTR_BUILD_DIR/chip/<key>/` with `image.gz` and `manifest.json`
+(`xzboot/kept.py`).
+
+The key is the SHA-256 of the kind (`release-write-start`) and the inputs as sorted JSON,
+the scheme of the kernel's store (`kernel/<key>/`). The inputs, each a SHA-256: the
+laid-out chip capture, the boot template capture, the present loader's manifest, the
+installed system volume, the FITs in `kernel_a` and `kernel_b`; and a scheme number raised
+by hand when the layout code changes the bytes it lays down. The programs that write the
+chip (the recovery image, the flash-root writer, the emulator) are not in the key, so a
+change to the writer still finds the chip.
+
+The rule, shared with the kernel's store: data in the key; a tool either in the key (the
+kernel keys its build image) or left out with a named remake-and-compare. Here the remake is
+the full recovery suite, run by whoever runs it before a cut.
+
+A selection of cases (`--case`) takes the kept chip; a miss, or an entry whose bytes are
+not the ones its manifest names, makes it again and keeps it. A full suite always makes it
+and compares. If the bytes differ the suite fails and names what wrote the kept entry (its
+manifest records the loader commit, whether that tree was modified, the emulator build's
+commit and the services commit): the programs that write the chip changed their bytes, the
+scheme number is raised so a new entry is kept, and the targeted checks made on the kept
+chip since that change are run again. A sound entry is never replaced under its key, so two
+runs can never hold different chips for one key. `release-write-start.json` in a run's output
+says whether the chip was made or taken (`made`) and its key (`kept`).
+
+Measured on 2026-12-26, `release-write-refused` alone on the host's clock, timed start:
+461 s making and keeping the chip, 166 s taking it. The entry is 10.7 MB.
+
+The build store holds three forms side by side: the kernel's builds and these chips keyed
+by a hash of their inputs, the root images keyed by the image's own hash, and the
+emulator's builds by tag.
+
 ## Evidence and its limits
 
 The services runners a case starts (the loader, slot and flash-root writers) keep their

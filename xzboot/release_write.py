@@ -42,8 +42,9 @@ import time
 import traceback
 from pathlib import Path
 
-from .contract import PAGE, ROOT, published_image, require, sha256, verify_build
-from .emulator import B_BOOT_FILE, RunDir, free_port, guest, tftp_put
+from . import kept
+from .contract import PAGE, ROOT, build_store, published_image, require, sha256, verify_build
+from .emulator import B_BOOT_FILE, RunDir, emulator_build, free_port, guest, tftp_put
 from .fit import XS, ensure
 from .installation import LOCKED, delivery, delivery_argv, guard_rows, runner_env, names_source, to_recovery, wait_ssh
 from .nand import RAW_PAGE, SLOTS, put_payload
@@ -89,20 +90,69 @@ def recovery_writer(target, directory):
     return path
 
 
+# The start chip's kind in the build store's kept chips (xzboot/kept.py), and the number raised by
+# hand when this module, release.chip or the NAND codec changes the bytes they lay down.
+START_CHIP, START_CHIP_SCHEME = "release-write-start", 1
+
+
+def start_inputs(args, slots):
+    """What the start chip is made of, each by SHA-256: the kept chip's key. Data only; the
+    programs that write it (the recovery image, the services' flash-root writer, the emulator)
+    are checked by the full suite making it again."""
+    return dict(scheme=START_CHIP_SCHEME, laid_out_chip=args.run.record["release_chip"], boot_template=args.run.record["boot_template"],
+                present_loader_manifest=sha256(args.run.present_build / "manifest.json"),
+                system_volume=args.run.installed_system_volume.name,
+                kernel_a_fit=sha256(slots["a"][0]), kernel_b_fit=sha256(slots["b"][0]))
+
+
 def start_chip(framework, args, out):
-    """The chip the cases start from, made once: what the unit holds. Returns (its keeper, its
-    path, a record)."""
+    """The chip the cases start from: what the unit holds. Returns (its keeper, its path, a
+    record). A selection of cases takes it from the build store when one is kept for the same
+    inputs, and makes and keeps it on a miss. A full suite always makes it, and fails if the
+    kept one differs: the tools then write other bytes than when it was kept, and the key must
+    move (START_CHIP_SCHEME)."""
     for name, value in (("[rollout] present", args.run.present_build), ("[rollout] installed_system_volume", args.run.installed_system_volume)):
         require(value is not None, f"the run file names no {name}")
-    present = args.run.present_build
-    recovery = ensure(args.run.image("recovery"), args.build)
     # Packaged with the build under test's tools, as the rollout packages what the present loader boots:
     # a published build keeps its ROM image and tools, not the files packaging reads.
     slots = {"a": ensure(args.run.image("installed-release"), args.build), "b": ensure(args.run.image("installed-recovery"), args.build)}
+    inputs, store = start_inputs(args, slots), build_store()
     keep = RunDir()
     nand = keep.path / "start.img"
+    record = kept.fetch(store, START_CHIP, inputs, nand) if args.only else None
+    if record is not None:
+        require(sha256(nand) == record["chip_sha256"], "the kept start chip is not the one its record names")
+        return keep, nand, record | dict(kept=kept.key(START_CHIP, inputs), made=False)
+    record = make_start_chip(framework, args, out, slots, nand) | dict(written_by=written_by())
+    held, before = kept.kept_sha256(store, START_CHIP, inputs)
+    require(held is None or held == record["chip_sha256"],
+            f"the start chip made now ({record['chip_sha256'][:12]}) is not the kept one ({(held or '')[:12]}, written by "
+            f"{(before or {}).get('written_by')}): the programs that write it changed their bytes. Raise START_CHIP_SCHEME so "
+            "a new entry is kept, and run again the targeted checks made on the kept chip since that change")
+    kept.keep(store, START_CHIP, inputs, nand, record)
+    return keep, nand, record | dict(kept=kept.key(START_CHIP, inputs), made=True)
+
+
+def written_by():
+    """What wrote a kept chip, for its manifest: this tree's commit and whether it was modified,
+    the emulator build's commit and the services checkout's."""
+    def commit(directory):
+        done = subprocess.run(["git", "-C", str(directory), "rev-parse", "HEAD"], capture_output=True, text=True)
+        return done.stdout.strip() or None
+    modified = bool(subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no"],
+                                   capture_output=True, text=True).stdout.strip())
+    return dict(loader_commit=commit(ROOT), loader_modified=modified, emulator_commit=emulator_build()["commit"],
+                services_commit=commit(XS.parents[2]))
+
+
+def make_start_chip(framework, args, out, slots, nand):
+    """The start chip made by a machine: the present loader in both copies, the installed system
+    volume written from recovery by the services' flash-root writer, the installed images in
+    the kernel slots. Returns its record."""
+    present = args.run.present_build
+    recovery = ensure(args.run.image("recovery"), args.build)
     chip(framework, args, {"image": published_image(present)}, recovery[0], nand, build=present)
-    tftp = keep.path / "tftp"
+    tftp = nand.parent / "tftp"
     (tftp / "xdj").mkdir(parents=True)
     port = free_port()
     store = out / "start-xs-store"
@@ -122,10 +172,9 @@ def start_chip(framework, args, out):
         qmp.cmd("stop")
     for name, fit in slots.items():
         put_payload(framework["nandpack"], nand, *SLOTS[name], fit[0].read_bytes())
-    record = dict(present=json.loads((present / "manifest.json").read_text())["build_id"], system_volume=volume.name,
-                  kernel_a_fit_sha256=sha256(slots["a"][0]), kernel_b_fit_sha256=sha256(slots["b"][0]),
-                  kernel_a_image=slots["a"][1]["image_id"], chip_sha256=sha256(nand))
-    return keep, nand, record
+    return dict(present=json.loads((present / "manifest.json").read_text())["build_id"], system_volume=volume.name,
+                kernel_a_fit_sha256=sha256(slots["a"][0]), kernel_b_fit_sha256=sha256(slots["b"][0]),
+                kernel_a_image=slots["a"][1]["image_id"], chip_sha256=sha256(nand))
 
 
 def outside_ubi(path, build):
