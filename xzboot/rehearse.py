@@ -404,8 +404,8 @@ def run_case(framework, args, info, package, out, case):
     if case == 'rollout':
         from .rollout import rollout
         return rollout(framework, args, info, package, out)
-    if case.startswith('release-write') or case == 'loader-install-lost':
-        from . import release_write
+    from . import release_write
+    if case.startswith('release-write') or case == release_write.LOST:
         if not hasattr(args, 'release_write_start'):       # the chip the unit holds, made once for these cases
             args.release_write_start = release_write.start_chip(framework, args, out)
             (out / 'release-write-start.json').write_text(json.dumps(args.release_write_start[2], indent=2) + '\n')

@@ -49,8 +49,10 @@ import os
 import shutil
 import signal
 import subprocess
+import threading
 import time
 import traceback
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import kept
@@ -64,7 +66,6 @@ from .release import INIT, LOADER_BANNER, MOUNTED, chip
 from .rollout import flashroot, partition, sha256_bytes
 from .slot import forward_state
 
-CASES = ("release-write", "release-write-cut-firmware", "release-write-cut-fcb", "release-write-admitted", "release-write-refused")
 # The same start with recovery served: the write of copy 1 from recovery, its connection lost.
 LOST = "loader-install-lost"
 HOLD_FILE = "/run/deck.hold"
@@ -230,6 +231,43 @@ def hold_deck(machine):
     return time.monotonic()
 
 
+# How long a wait on this host may last before what it waits for is taken as hung: a bound for
+# a machine that stopped, never a measure of one that is slow beside other work.
+HUNG_SECONDS = 600
+
+
+@contextmanager
+def runner_lines(argv, log, seconds=HUNG_SECONDS, **popen):
+    """A services runner started in a group of its own, its output given line by line as it
+    says it. On leaving, however that happens, the group is ended at once (the host's writer
+    and its connection), the runner reaped and what it said written to `log`. A runner still
+    silent after `seconds` is ended, which ends the lines."""
+    process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True, **popen)
+    seen = []
+
+    def end():
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            pass                                    # the group is already gone: the runner ended by itself
+
+    def lines():
+        for line in process.stdout:
+            seen.append(line)
+            yield line
+
+    timer = threading.Timer(seconds, end)
+    timer.start()
+    try:
+        yield lines()
+    finally:
+        timer.cancel()
+        end()
+        process.wait(10)
+        process.stdout.close()
+        Path(log).write_text("".join(seen))
+
+
 def lost_connection(machine, port, loader, directory, steps, writer=None):
     """The host's writer killed with its connection inside copy 1's second step, the machine's
     block writer held there; the next plan must wait for that writer, which then writes its
@@ -241,26 +279,19 @@ def lost_connection(machine, port, loader, directory, steps, writer=None):
     # bytes are let through. The connection is lost with that step under way.
     staged = f"/tmp/xs-loader/step-{first + 1}"
     argv = delivery_argv(port, "install", loader, directory / "install-lost.json", writer=writer)
-    process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
-                               env=runner_env(directory / "install-lost.json"))
-    seen = []
-    try:
-        for line in process.stdout:
-            seen.append(line)
-            if line.startswith("Verified step 0:"):
+    with runner_lines(argv, directory / "install-lost.log", cwd=XS.parents[2], env=runner_env(directory / "install-lost.json")) as lines:
+        last = ""
+        for last in lines:
+            if last.startswith("Verified step 0:"):
                 rc, said = machine.ssh(f"(mv {staged}.raw {staged}.real && busybox mkfifo {staged}.raw && echo held) 2>&1")
                 require(said.strip() == "held", f"the staged block could not be held: {said}")
-            if line.startswith(f"Verified step {first}:"):
+            if last.startswith(f"Verified step {first}:"):
                 break
-        require(seen and seen[-1].startswith(f"Verified step {first}:"), "the write did not reach copy 1's first block")
-        deadline = time.monotonic() + 120
+        require(last.startswith(f"Verified step {first}:"), f"the write did not reach copy 1's first block: {last.strip()[-300:]}")
+        deadline = time.monotonic() + HUNG_SECONDS
         while machine.ssh(f"p=$(pidof mtd-block-write) && busybox grep -c step-{first + 1}.raw /proc/$p/cmdline")[1].strip() != "1":
             require(time.monotonic() < deadline, "no block writer started for copy 1's second block")
             time.sleep(1)
-    finally:
-        os.killpg(process.pid, signal.SIGKILL)          # the host's writer and its connection, at once
-        process.wait(10)
-        (directory / "install-lost.log").write_text("".join(seen))
     require(machine.ssh("pidof mtd-block-write || echo none")[1].strip() != "none", "the writer on the machine ended with the connection before it was let go")
     plan = subprocess.Popen(delivery_argv(port, "plan", loader, directory / "plan-after-lost.json", writer=writer), cwd=XS.parents[2],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
@@ -268,7 +299,7 @@ def lost_connection(machine, port, loader, directory, steps, writer=None):
     try:
         # The plan's wait is a loop on the machine that ends when no writer runs: seen
         # there, with the writer still held, it is the plan waiting and nothing else.
-        deadline = time.monotonic() + 180
+        deadline = time.monotonic() + HUNG_SECONDS
         while machine.ssh("busybox ps | busybox grep -c '[w]hile pidof'")[1].strip() == "0":
             require(plan.poll() is None and time.monotonic() < deadline, "the plan did not wait for the writer still on the machine")
             time.sleep(1)
@@ -379,20 +410,11 @@ def release_write(framework, args, info, base, out, case):
                 # The host's writer is ended at its first verified step. Before each step it reads the
                 # whole boot partition from the machine, so the second step's block writer has not
                 # started when the line is read here; the chip, compared below, says so.
-                process = subprocess.Popen(delivery_argv(port, "install", loader, directory / "install-first.json", writer=writer), cwd=XS.parents[2],
-                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
-                                           env=runner_env(directory / "install-first.json"))
-                seen = []
-                try:
-                    for line in process.stdout:
-                        seen.append(line)
-                        if line.startswith("Verified step 0:"):
-                            break
-                finally:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait(10)
-                    (directory / "install-first.log").write_text("".join(seen))
-                require(seen and seen[-1].startswith("Verified step 0:"), f"the release's write did not verify its first step: {''.join(seen)[-300:]}")
+                log = directory / "install-first.log"
+                with runner_lines(delivery_argv(port, "install", loader, directory / "install-first.json", writer=writer), log, cwd=XS.parents[2],
+                                  env=runner_env(directory / "install-first.json")) as lines:
+                    verified = any(line.startswith("Verified step 0:") for line in lines)
+                require(verified, f"the release's write did not verify its first step: {log.read_text()[-300:]}")
                 review = delivery(port, "plan", loader, directory / "plan-after-first.json", writer=writer, timeout=600)
                 require(review["admission"] == "release" and not review["installed"] and review["resumed"] and (review["done"], review["partial"]) == (1, False),
                         f"after its first step the write is not at step 1, to be resumed: {review}")
@@ -522,12 +544,13 @@ def restarted(framework, args, console, qmp, void, port, tftp, recovery, banner,
     note("an ordinary restart of the release: the new loader, entered as the first copy, said its build and fetched recovery from the boot host")
 
 
-def new_loader(framework, args, console, qmp, void, port, tftp, recovery, banner, machine):
+def new_loader(framework, args, console, qmp, void, port, tftp, recovery, banner, machine, locked=None):
     """An ordinary restart of the machine with the boot server answering: the build under test
     starts as the first copy, says its build and fetches recovery by itself; nothing is written
-    to the loader or the kernel slots on the way. Returns the machine, in recovery."""
+    on the way to what `locked` names: by default the loader and the kernel slots, which is what
+    a release with its volumes mounted leaves alone. Returns the machine, in recovery."""
     tftp_put(tftp, B_BOOT_FILE, recovery[0])
-    qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value="clear;" + ";".join(
+    qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=locked or "clear;" + ";".join(
         f"fail {op} {a}-{b} times=always" for a, b in ((0, SLOTS['b'][0] // PAGE + SLOTS['b'][1] // PAGE - 1),) for op in ("program", "erase")))
     start = len(console.data)
     machine.ssh("nohup sh -c 'sleep 1; reboot' >/dev/null 2>&1 &")
@@ -536,7 +559,7 @@ def new_loader(framework, args, console, qmp, void, port, tftp, recovery, banner
     require(banner in text and text.count(LOADER_BANNER) == 1, "the restart did not run the build under test")
     require("failure stops at the console" in text, "the new loader was not entered as the first copy")
     require("zlktr.source=tftp" in text and text.count("sha256+ OK") == 3, "the new loader did not fetch and verify recovery by itself")
-    require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the restart wrote to the loader or the kernel slots")
+    require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the restart wrote to what it must leave alone")
     recovered = wait_ssh(framework, void.parent, port, args.seconds)
     rc, line = recovered.ssh("cat /proc/cmdline")
     require(rc == 0 and "recovery" in line.split() and "zlktr.image=" + recovery[1]["image_id"] in line.split(), "the new loader started another image than recovery")
@@ -569,7 +592,7 @@ def install_lost(framework, args, info, base, out, case):
             print(f"  {case}: {text}", flush=True)
 
         with guest(framework, args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
-            qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=release_guard([], nxt))
+            qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)
             machine = to_recovery(framework, args, console, void.parent, port, tftp, recovery)
             require(banner not in console.data.decode(errors="replace"), "the starting loader is already the build under test")
             note("power-on with the boot server answering: the present loader fetched recovery")
@@ -578,7 +601,7 @@ def install_lost(framework, args, info, base, out, case):
             steps = bootcopy.install(framework, nxt, 1, snapshot, loader, "emulator")["steps"]
             require(steps, "copy 1 already holds the build under test")
             after = package_sources(loader)["after"]
-            qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=release_guard(steps, nxt))
+            qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=guard_rows(steps, 0))
             lost = result["lost"] = lost_connection(machine, port, loader, directory, steps)
             note(f"the host's writer killed inside step {lost['killed_inside_step']}, the machine's block writer held: the plan waited for it, and the machine is at step "
                  f"{lost['done']}, {lost['remaining']} steps left")
@@ -586,12 +609,13 @@ def install_lost(framework, args, info, base, out, case):
             require(done.get("complete") and done.get("protected_unchanged"), "the same package did not finish the lost write")
             require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the write touched a block its package did not declare")
             note("the same package, from recovery, finished the write")
-            new_loader(framework, args, console, qmp, void, port, tftp, recovery, banner, machine)
+            new_loader(framework, args, console, qmp, void, port, tftp, recovery, banner, machine, locked=LOCKED)
             note("a restart: the new loader, entered as the first copy, said its build and fetched recovery from the boot host")
             qmp.cmd("stop")
+            # Recovery mounts nothing from the chip, so the whole chip is compared, the ubi partition with it.
             expected = bytearray(begin.read_bytes())
             expected[:len(after)] = after
-            require(outside_ubi(nand, nxt) == outside_ubi(expected, nxt), "the chip is not the start with the package's boot partition")
+            require(nand.read_bytes() == bytes(expected), "the chip is not the start with the package's boot partition")
         result["status"] = "passed"
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"

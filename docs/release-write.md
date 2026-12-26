@@ -131,22 +131,27 @@ or the block writer in the recovery root) reruns these, and nothing longer:
 | Check | Shows | Measured |
 |---|---|---|
 | the services project's host tests | the plan, the position, every refusal | seconds |
-| `loader-install` | the whole write of a copy from recovery, the restart into it, the restore | 276 s (counted-clock trial, alone) |
-| `loader-faults` | one power cut resumed and one refused write | 6 min 3 s with its install (2026-12-25) |
-| `loader-install-lost` | the connection lost inside a step, from recovery: the writer waited for, the same package finishing, the new loader started | 235 s (2026-12-26) |
-| `release-write-refused` | each refusal of the release admission, nothing written | 143 s on the kept chip (2026-12-26) |
-| `release-write-admitted` | the release admits the write: the deck held, the capture, the package, the recovery writer staged to `/tmp` and run on the installed kernel, the first step erased, programmed and read back; the chip then the start with that one block changed; the plan finds the write at step 1 | 209 s, the machine's life (2026-12-26) |
+| `loader-install` | the whole write of a copy from recovery, the restart into it, the restore | not measured by itself on the host's clock |
+| `loader-faults` | one power cut resumed and one refused write | 6 min 3 s with its `loader-install` (2026-12-25) |
+| `loader-install-lost` | the connection lost inside a step, from recovery: the writer waited for, the same package finishing, the new loader started, the whole chip then the start with the package's boot partition | 226 s, of which 56 s waiting for a place |
+| `release-write-refused` | each refusal of the release admission, nothing written | 143 s |
+| `release-write-admitted` | the release admits the write: the deck held, the capture, the package, the recovery writer staged to `/tmp` and run on the installed kernel, the first step erased, programmed and read back; the chip then the start with that one block changed; the plan finds the write at step 1 | 488 s, of which 276 s waiting for the timed start; the machine lived 204 s |
 
-The times are on the host's clock, one machine at a time, the start chip taken from the
-build store. A timed start can wait for the emulator's places and a quiet host before its
-machine starts: `release-write-admitted` waited 5 min 19 s that way in its run, 536 s in
-all. On the emulator's counted clock (`--counted`: the machine's time counted in
-instructions, tried on 2026-12-26 and not yet what the cases start with) it has not run; the trial's readings for the same
-steps (the capture 193 s, a plan 70 s on the host's clock) put it under ten minutes, and
-without the plan after the first step it is about 70 s shorter.
+Each time is one whole command on the host's clock, one machine at a time, the three last on
+2026-12-26 with the start chip taken from the build store. A timed start waits for both of
+the emulator's places and a quiet host before its machine starts, and that wait is inside
+the figure: without it `release-write-admitted` is about 3 min 30 s.
+
+On the emulator's counted clock (`--counted`: the machine's time counted in instructions)
+no case starts yet. It was tried on 2026-12-26 from a trial branch; those runs are not in
+`reference/validation.json`. They read, for one machine alone, 276 s for `loader-install`
+and 1,684 s for `release-write` end to end, in which the capture from the release took
+193 s and a plan 70 s of the host's clock. `release-write-admitted` has not run on it. From
+those readings it is expected under ten minutes there; if it is not, leaving out the plan
+after the first step takes about 70 s off, and the chip comparison still shows the step.
 
 These run only in the full recovery suite, before a flash: `release-write` end to end
-(1,684 s on the counted-clock trial, 14 min 39 s on the host's clock), `release-write-cut-firmware`,
+(14 min 39 s on the host's clock, 2026-12-25), `release-write-cut-firmware`,
 `release-write-cut-fcb` and `rollout`. They are what shows the eleven remaining steps written
 from the release, the restart into the new loader with the deck held past the watchdog's
 period, and a write resumed from the release after a power loss.
