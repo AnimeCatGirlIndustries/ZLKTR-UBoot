@@ -19,14 +19,22 @@ def fake_xs(directory, body):
 
 
 class TimedCases(unittest.TestCase):
+    def test_every_timed_case_is_a_case_and_the_lost_connection_is_recovery_s(self):
+        from xzboot import rehearse
+        for case in emulator.TIMED_CASES:
+            self.assertIn(case, rehearse.CASES, case)
+        self.assertIn("loader-install-lost", rehearse.RECOVERY_CASES)
+        self.assertIn("release-write-admitted", rehearse.RECOVERY_CASES)
+        self.assertNotIn("release-write-lost", rehearse.CASES)
+
     def test_the_power_cut_families_and_the_release_image_captures_are_timed(self):
         for case in ("loader-faults", "loader-a-faults", "kernel-faults", "loader-states", "loader-a-states",
                      "release-write", "release-write-cut-firmware", "release-write-cut-fcb",
-                     "release-write-lost", "release-write-refused"):
+                     "release-write-admitted", "release-write-refused"):
             self.assertTrue(emulator.timed(case), case)
 
     def test_the_rest_are_not(self):
-        for case in ("rollout", "loader-install", "kernel-install", "recovery-tftp", "auto-slot-a", "slot-a",
+        for case in ("rollout", "loader-install", "loader-install-lost", "kernel-install", "recovery-tftp", "auto-slot-a", "slot-a",
                      "release-tftp", "release-slot-a", "utility-tftp"):
             self.assertFalse(emulator.timed(case), case)
 

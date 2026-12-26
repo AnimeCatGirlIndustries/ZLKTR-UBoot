@@ -108,6 +108,8 @@ installed system volume):
    inside an FCB block: each must leave a unit that starts, and the write must resume.
 5. The connection killed inside a step of copy 1, then the same package again: the writer
    on the unit is waited for, no second one starts, and the write resumes and completes.
+   Rehearsed from the release until 2026-12-26 (`release-write-lost`); since then from
+   recovery (`loader-install-lost`), see [What a change reruns](#what-a-change-reruns).
 6. The refusals: rows 2, 3 and 5 and a named restart on the emulator; rows 1, 4 and 6 by the services project's host tests.
 
 What the rehearsal does not show. The emulator's chip is a file of raw pages behind a model
@@ -120,6 +122,43 @@ kernel's driver has read this chip at every boot and has written the UBI volumes
 wrote the boot partition on the unit for the first time on 2026-12-24 (the release of kernel
 b895ea0c). Each block's raw read-back and the copy's read through ECC after the write are
 what cover that on the unit itself, for that kernel then and for any later release's.
+
+## What a change reruns
+
+A change to the writer (zlktr-services `delivery/bootloader.py`, `nand_io.py`, `remote.py`,
+or the block writer in the recovery root) reruns these, and nothing longer:
+
+| Check | Shows | Measured |
+|---|---|---|
+| the services project's host tests | the plan, the position, every refusal | seconds |
+| `loader-install` | the whole write of a copy from recovery, the restart into it, the restore | 276 s (counted-clock trial, alone) |
+| `loader-faults` | one power cut resumed and one refused write | 6 min 3 s with its install (2026-12-25) |
+| `loader-install-lost` | the connection lost inside a step, from recovery: the writer waited for, the same package finishing, the new loader started | 235 s (2026-12-26) |
+| `release-write-refused` | each refusal of the release admission, nothing written | 143 s on the kept chip (2026-12-26) |
+| `release-write-admitted` | the release admits the write: the deck held, the capture, the package, the recovery writer staged to `/tmp` and run on the installed kernel, the first step erased, programmed and read back; the chip then the start with that one block changed; the plan finds the write at step 1 | 209 s, the machine's life (2026-12-26) |
+
+The times are on the host's clock, one machine at a time, the start chip taken from the
+build store. A timed start can wait for the emulator's places and a quiet host before its
+machine starts: `release-write-admitted` waited 5 min 19 s that way in its run, 536 s in
+all. On the emulator's counted clock (`--counted`: the machine's time counted in
+instructions, tried on 2026-12-26 and not yet what the cases start with) it has not run; the trial's readings for the same
+steps (the capture 193 s, a plan 70 s on the host's clock) put it under ten minutes, and
+without the plan after the first step it is about 70 s shorter.
+
+These run only in the full recovery suite, before a flash: `release-write` end to end
+(1,684 s on the counted-clock trial, 14 min 39 s on the host's clock), `release-write-cut-firmware`,
+`release-write-cut-fcb` and `rollout`. They are what shows the eleven remaining steps written
+from the release, the restart into the new loader with the deck held past the watchdog's
+period, and a write resumed from the release after a power loss.
+
+What the lost connection no longer shows since it left the release image. The host's code
+is one for both admissions: the wait for a writer (`nand_io.writer_done`), the position read
+from the chip, the remaining steps. What differs is the image the block writer runs on, and
+no case now shows on the release image that the writer staged to `/tmp` outlives its
+connection under that image's supervisor, BusyBox and SSH server, nor that the plan waits
+for it there. On the unit, the write of 2026-12-24 lost no connection, so the unit has not
+shown it either. The resume from the release is still shown by the two cut cases, in the
+suite before a flash.
 
 ## Rehearsed
 
@@ -145,6 +184,9 @@ Run again on 2026-12-25 from what the unit holds since the sitting (loader 0c45d
 copies, the release and recovery of kernel 5673a1b1, system volume 2521eee2), writing build
 64ac92ac: the same five cases passed, and so did the rollout from that start. The run file
 names that state as its start.
+
+Since 2026-12-26 `release-write-lost` is `loader-install-lost`, from recovery, and
+`release-write-admitted` is new; both passed on 64ac92ac that day.
 
 ## On the unit
 

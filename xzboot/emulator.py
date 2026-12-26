@@ -26,12 +26,12 @@ B_BOOT_FILE = 'xdj/boot.itb'
 
 
 # The cases that take the emulator timed (the lease's --timed: the host to the machine and quiet,
-# a wide build stopped for its life): the power-cut families, whose cut is placed by time, and
-# the release-write cases, which capture from the running release image, whose guest runs the
-# deck program and does not hold the capture's guard on a busy host (docs/testing.md).
+# a wide build stopped for its life): the power-cut families, and the release-write cases,
+# which capture from the running release image, whose guest runs the deck program and does not
+# hold the capture's guard on a busy host (docs/testing.md).
 TIMED_CASES = ("loader-faults", "loader-a-faults", "kernel-faults", "loader-states", "loader-a-states",
                "release-write", "release-write-cut-firmware", "release-write-cut-fcb",
-               "release-write-lost", "release-write-refused")
+               "release-write-admitted", "release-write-refused")
 # How long the lease may hold a timed start for a quiet host, when the lease command gives no figure.
 TIMED_WAIT_SECONDS = 120
 # What a start is allowed beyond the lease's two waits before its sockets must exist: the
