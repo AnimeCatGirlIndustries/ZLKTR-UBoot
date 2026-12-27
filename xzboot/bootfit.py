@@ -24,7 +24,7 @@ from argparse import Namespace
 from pathlib import Path
 
 from .contract import ROOT, require, sha256
-from .emulator import B_BOOT_FILE, RunDir, free_port, guest, hub_state, load_framework, machine_seconds, machine_wait, tftp_put
+from .emulator import B_BOOT_FILE, RunDir, free_port, guest, hub_state, load_framework, Guard, machine_seconds, machine_wait, tftp_put
 from .installation import ssh_banner, unit_fixture
 
 class Stub:
@@ -129,6 +129,7 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
                 result['breakpoint'] = break_at(Stub(gdb), qmp, breakpoint, 300)
             console.until(b'Starting kernel', 240)
             jump = machine_seconds()
+            watched = Guard(watch)
             if link_after is not None:
                 # The loader has used the link; drop it so the kernel's link-up restarts happen
                 # before any frame arrives, then raise it (the 3.0 FEC driver's cur_rx race).
@@ -158,7 +159,7 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
             # No probe in the first 20 s after the jump: nothing should be on the wire toward the guest
             # before its driver has enabled receive (an emulator once held such frames; the board drops them).
             quiet = 20
-            while machine_seconds() - jump < watch:
+            while watched.short():
                 if machine_seconds() - jump >= quiet and not (banner or '').startswith('SSH-'):
                     banner = ssh_banner(port, 3)
                     if banner.startswith('SSH-'):

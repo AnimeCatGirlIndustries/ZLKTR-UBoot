@@ -1,5 +1,6 @@
 """The machine's clock: what a guard counts on, what a start asks of the launcher, and a case's
 result when its machine was refused."""
+import socket
 import tempfile
 import unittest
 from argparse import Namespace
@@ -40,6 +41,19 @@ class Guards(unittest.TestCase):
         self.assertTrue(self.guard.passed())
         self.assertIn("stopped or hung", self.guard.said())
 
+    def test_a_hold_ends_when_the_machine_s_clock_is_there_and_not_before(self):
+        self.clocks.host_now += 1000
+        self.clocks.machine_now += 29
+        self.assertTrue(self.guard.short())
+        self.clocks.machine_now += 1
+        self.assertFalse(self.guard.short())
+
+    def test_a_hold_on_a_machine_whose_clock_stands_is_an_error_at_the_host_bound(self):
+        self.clocks.machine_now += 12
+        self.clocks.host_now += emulator.HUNG_HOST_SECONDS
+        with self.assertRaisesRegex(ValueError, "moved 12.0 s of 30 .*stopped or hung"):
+            self.guard.short()
+
     def test_with_no_machine_running_the_seconds_are_the_host_s(self):
         self.assertIsNone(emulator._clock)
         guard = emulator.Guard(30, host=self.clocks.host)
@@ -61,22 +75,42 @@ class MonitorClock(unittest.TestCase):
                 raise OSError("monitor closed")
             return self.ns
 
-    def test_the_clock_is_the_machine_s_clock_ns_read_no_oftener_than_its_period(self):
-        qmp, clocks = self.Qmp(), Clocks()
-        read = emulator.monitor_clock(qmp, host=clocks.host)
-        self.assertEqual(read(), 2.0)
-        qmp.ns = 3_000_000_000
-        self.assertEqual((read(), qmp.reads), (2.0, 1))
-        clocks.host_now += emulator.CLOCK_READ_SECONDS
-        self.assertEqual((read(), qmp.reads), (3.0, 2))
+    class Process:
+        returncode = None
 
-    def test_a_monitor_that_stops_answering_leaves_the_last_reading(self):
-        qmp, clocks = self.Qmp(), Clocks()
-        read = emulator.monitor_clock(qmp, host=clocks.host)
-        read()
-        qmp.broken = True
-        clocks.host_now += 1
-        self.assertEqual(read(), 2.0)
+        def poll(self):
+            return self.returncode
+
+    def setUp(self):
+        self.qmp, self.process, self.clocks = self.Qmp(), self.Process(), Clocks()
+        self.read = emulator.monitor_clock(self.qmp, self.process, host=self.clocks.host)
+
+    def test_the_clock_is_the_machine_s_clock_ns_read_no_oftener_than_its_period(self):
+        self.assertEqual(self.read(), 2.0)
+        self.qmp.ns = 3_000_000_000
+        self.assertEqual((self.read(), self.qmp.reads), (2.0, 1))
+        self.clocks.host_now += emulator.CLOCK_READ_SECONDS
+        self.assertEqual((self.read(), self.qmp.reads), (3.0, 2))
+
+    def test_an_emulator_that_exited_ends_a_wait_at_once_by_name(self):
+        guard = emulator.Guard(30, clock=self.read, host=self.clocks.host)
+        self.process.returncode = -9
+        for look in (guard.passed, guard.short):
+            with self.assertRaisesRegex(emulator.MachineGone, "the emulator exited with -9"):
+                look()
+
+    def test_a_monitor_that_fails_is_an_error_and_not_a_clock_that_stands(self):
+        self.read()
+        self.qmp.broken = True
+        self.clocks.host_now += 1
+        with self.assertRaisesRegex(emulator.MachineGone, "no clock: OSError: monitor closed"):
+            self.read()
+
+    def test_an_answer_is_waited_for_up_to_the_host_bound(self):
+        before = socket.getdefaulttimeout()
+        framework = {"monitor": Namespace(Qmp=lambda path: socket.getdefaulttimeout())}
+        self.assertEqual(emulator.qmp_connect(framework, "qmp"), emulator.HUNG_HOST_SECONDS)
+        self.assertEqual(socket.getdefaulttimeout(), before)
 
 
 class Start(unittest.TestCase):

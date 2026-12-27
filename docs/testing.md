@@ -185,6 +185,9 @@ runs and stands while the machine is stopped. No case asserts a time on the host
 | The hung kernel returned by the watchdog no sooner than 55 s (`auto-linux-hang`) | the machine's clock, which runs through the reset | `network_failure` |
 | A time a result reports (`seconds_to_root`, `write_seconds`, `stock_prompt_seconds`) | the machine's clock | |
 
+An emulator that has exited, or whose monitor fails, ends every such wait at its next look,
+by name (`MachineGone`).
+
 What stays on the host's clock: the wait for the emulator's lease and for a started
 machine's sockets (no machine runs yet); the bound for a stopped machine; a services
 runner that says nothing for 3,600 s; and the stamps in `console.times`, which say when this
@@ -196,9 +199,17 @@ its suite: not run, never a failure. A case a fault campaign needs first and run
 (`loader-install` for `loader-faults`) is recorded as a case of its own.
 
 On the counted clock the guest's four processors take turns on one host thread, so a guest
-that works is slower against the host than before, and one that idles is not. Measured on
-2026-12-26 (emulator v20261226-2), whole machine life on the host's clock: see
-[what a change reruns](release-write.md#what-a-change-reruns) for the writer's cases.
+that works is slower against the host than before, and one that idles is not. The writer's
+cases and their times are in [what a change reruns](release-write.md#what-a-change-reruns).
+Of the cases measured on 2026-12-26 (emulator v20261226-2; the life of a case's machines on
+the host's clock), these are over ten minutes and so are not targeted checks as they are:
+
+| Case | Time | Instead |
+|---|---|---|
+| `release-write` and its two cut cases | 1,467, 1,339 and 941 s | the full suite, before a flash; a writer change runs `release-write-admitted` and `release-write-refused` |
+| `rollout` | 2,809 s | the full suite, before a flash |
+| `release-write-admitted` | 761 s | its remedy, not built, is in [what a change reruns](release-write.md#what-a-change-reruns) |
+| `kernel-faults`, its cut trial | 651 s: the resumed write rewrites the slot from a second machine | not built: a campaign's trials selectable by name, so a change to the slot writer runs `kernel-install` (378 s) and the refused erase (225 s), and the cut stays in the full suite |
 
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's
 choices on the captured ROM image, and the order of the writers' steps. They do not

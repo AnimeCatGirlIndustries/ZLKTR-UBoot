@@ -33,6 +33,9 @@ START_MARGIN_SECONDS = 30
 # The one bound on the host's clock a guard has: past it the machine is taken as stopped or
 # hung. It is never a measure of a machine that is slow beside other work.
 HUNG_HOST_SECONDS = 3600
+# How long the monitor has, on the host's clock, to stop a machine whose case is over and give
+# its registers; past it they are left out and the emulator is ended.
+STOP_SECONDS = 30
 # How often, on the host's clock, a guard reads the machine's clock again.
 CLOCK_READ_SECONDS = 0.1
 
@@ -49,20 +52,25 @@ def machine_seconds():
     return _clock()
 
 
-def monitor_clock(qmp, host=time.monotonic):
+class MachineGone(RuntimeError):
+    """The emulator has exited or its monitor no longer answers: there is no machine to wait for."""
+
+
+def monitor_clock(qmp, process, host=time.monotonic):
     """A machine's clock read over its monitor, at most once every CLOCK_READ_SECONDS of the
-    host's; a monitor that no longer answers leaves the last reading, and the guard's host
-    bound then ends the wait."""
+    host's. An emulator that has exited, or whose monitor fails, is an error at the next look
+    and never a clock that stands."""
     last = [None, None]
 
     def read():
+        if process.poll() is not None:
+            raise MachineGone(f"the emulator exited with {process.returncode}")
         now = host()
         if last[0] is None or now - last[0] >= CLOCK_READ_SECONDS:
             try:
                 last[1] = qmp.cmd("qom-get", path="/machine", property="clock-ns") / 1e9
-            except (OSError, EOFError, ValueError, RuntimeError):
-                if last[1] is None:
-                    raise
+            except (OSError, EOFError, ValueError, RuntimeError) as exc:
+                raise MachineGone(f"the emulator's monitor gave no clock: {type(exc).__name__}: {exc}") from exc
             last[0] = now
         return last[1]
     return read
@@ -87,6 +95,16 @@ class Guard:
     def passed(self):
         return self.spent() >= self.seconds or self.host_spent() >= HUNG_HOST_SECONDS
 
+    def short(self):
+        """Whether the machine's clock has still to reach the seconds: for a hold, which must
+        see them pass. A machine that does not get there within the host bound is an error."""
+        spent = self.spent()
+        if spent >= self.seconds:
+            return False
+        require(self.host_spent() < HUNG_HOST_SECONDS,
+                f"the machine's clock moved {spent:.1f} s of {self.seconds} in {HUNG_HOST_SECONDS} s of the host's: stopped or hung")
+        return True
+
     def said(self):
         return (f"{self.seconds} s of the machine's clock" if self.spent() >= self.seconds else
                 f"{HUNG_HOST_SECONDS} s of the host's clock with the machine's at {self.spent():.1f} of {self.seconds} s: stopped or hung")
@@ -101,9 +119,8 @@ def machine_wait(seconds, check=None, poll=0.2):
     while True:
         if check:
             check()
-        if guard.spent() >= seconds:
+        if not guard.short():
             return
-        require(guard.host_spent() < HUNG_HOST_SECONDS, f"the machine's clock moved {guard.spent():.1f} s of {seconds} in {HUNG_HOST_SECONDS} s of the host's: stopped or hung")
         time.sleep(poll)
 
 
@@ -407,8 +424,10 @@ class Console:
 
 
 def qmp_connect(framework, path):
+    """The machine's monitor. An answer is waited for as long as a machine may be stalled before
+    it is taken as hung: after one time-out the connection can never be read again."""
     previous = socket.getdefaulttimeout()
-    socket.setdefaulttimeout(3)
+    socket.setdefaulttimeout(HUNG_HOST_SECONDS)
     try:
         return framework["monitor"].Qmp(str(path))
     finally:
@@ -493,7 +512,7 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
         uart.connect(str(run / "uart"))
         console = Console(uart, process, directory / "console.log")
         qmp = qmp_connect(framework, run / "qmp")
-        _clock = monitor_clock(qmp)
+        _clock = monitor_clock(qmp, process)
         # The LINK cable is in, as on the unit, so the loaders' hub link waits end at
         # once; hub-no-link leaves it out to run both 20 s waits.
         qmp.cmd("qom-set", path="/machine/rtl8309", property="link-0", value=link)
@@ -503,6 +522,7 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
         _clock = None
         if qmp:
             try:
+                qmp.s.settimeout(STOP_SECONDS)
                 qmp.cmd("stop")
                 (directory / "registers.txt").write_text(qmp.cmd("human-monitor-command", **{"command-line": "info registers"}))
             except (OSError, EOFError, ValueError, RuntimeError):
