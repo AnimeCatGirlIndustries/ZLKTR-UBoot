@@ -5,9 +5,7 @@ import json
 import os
 import re
 import shutil
-import signal
 import struct
-import subprocess
 import tempfile
 import time
 import traceback
@@ -18,7 +16,7 @@ from .contract import PAGE
 from .nand import BOOT_SIZE, RAW_PAGE, physical
 
 from .contract import ROOT, require, sha256
-from .emulator import (B_BOOT_FILE, DHCP_BOOT_FILE, Guard, RunDir, answered, free_port, guarded, guest, machine_wait, recorded, tftp_put,
+from .emulator import (B_BOOT_FILE, DHCP_BOOT_FILE, Guard, RunDir, answered, free_port, guarded, guest, machine_wait, recorded, runner, tftp_put,
                        prerequisite as needed)
 from .fit import XS, ensure
 from .nand import put_payload
@@ -51,12 +49,24 @@ def delivery_argv(port, operation, path, out, mode='secondary', writer=None):
             + (['--writer', str(writer)] if writer else []) + [operation, str(path)])
 
 
+def run_through(argv, out, seconds, what, stop, check):
+    """A services runner run to its end, or ended with its connection when `stop` says so:
+    what it wrote to `out`, or its status alone without `check`. What it said is in the log
+    beside `out`, however it ended."""
+    log = out.with_suffix('.log')
+    with runner(argv, log, cwd=XS.parents[2], env=runner_env(out)) as run:
+        guarded(run.process, seconds, what, stop=stop)
+    if not check:
+        return dict(returncode=run.process.returncode)
+    require(run.process.returncode == 0, f'{what} failed: see {log}')
+    return json.loads(out.read_text())
+
+
 def delivery(port, operation, path, out, mode='secondary', timeout=240, check=True, cut_console=None, writer=None):
     """The services project's loader runner, run to its end. `timeout`: seconds of the machine's clock."""
     argv = delivery_argv(port, operation, path, out, mode, writer)
     start = len(cut_console.data) if cut_console else 0
-    process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
-                               env=runner_env(out))
+
     def cut():
         # A model power cut has already killed Linux. Stop the host client once
         # a loader is up again: stock A's prompt, or (loader A headerless) modern
@@ -64,20 +74,7 @@ def delivery(port, operation, path, out, mode='secondary', timeout=240, check=Tr
         seen = cut_console.data[start:] if cut_console else b''
         return b'U-Boot(NAND) > ' in seen or b'XZ_PRIMARY_STOPPED' in seen
 
-    try:
-        guarded(process, timeout, f'loader {operation}', stop=cut)
-        if process.poll() is None:
-            os.killpg(process.pid, signal.SIGTERM)
-        stdout, stderr = process.communicate(timeout=5)
-    finally:
-        if process.poll() is None:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait(5)
-    out.with_suffix('.log').write_text(stdout + stderr)
-    if not check:
-        return dict(returncode=process.returncode)
-    require(process.returncode == 0, f'loader {operation} failed: see {out.with_suffix(".log")}')
-    return json.loads(out.read_text())
+    return run_through(argv, out, timeout, f'loader {operation}', cut, check)
 
 
 def ssh_banner(port, seconds=5):
@@ -592,22 +589,8 @@ def slot_delivery(port, operation, path, out, timeout=600, check=True, cut_conso
     """xs's real kernel-slot verbs against QEMU recovery, through its emulator runner."""
     argv = [str(XS.parent / 'python'), str(XS.parents[2] / SLOT_RUNNER), '--port', str(port), '--out', str(out), operation, str(path)]
     start = len(cut_console.data) if cut_console else 0
-    process = subprocess.Popen(argv, cwd=XS.parents[2], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
-                               env=runner_env(out))
-    try:
-        guarded(process, timeout, f'slot {operation}', stop=lambda: cut_console and b'U-Boot(NAND) > ' in cut_console.data[start:])
-        if process.poll() is None:
-            os.killpg(process.pid, signal.SIGTERM)
-        stdout, stderr = process.communicate(timeout=5)
-    finally:
-        if process.poll() is None:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait(5)
-    out.with_suffix('.log').write_text(stdout + stderr)
-    if not check:
-        return dict(returncode=process.returncode)
-    require(process.returncode == 0, f'slot {operation} failed: see {out.with_suffix(".log")}')
-    return json.loads(out.read_text())
+    return run_through(argv, out, timeout, f'slot {operation}',
+                       lambda: cut_console and b'U-Boot(NAND) > ' in cut_console.data[start:], check)
 
 
 def guard_rows(actions, start):

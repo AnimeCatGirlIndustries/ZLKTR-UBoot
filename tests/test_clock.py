@@ -10,7 +10,7 @@ from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
-from xzboot import bootfit, emulator, rehearse
+from xzboot import bootfit, emulator, installation, rehearse
 
 
 class Clocks:
@@ -245,6 +245,37 @@ class Runners(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, "the runner's program is still running")
             time.sleep(0.05)
         self.assertFalse(run.reader.is_alive())
+
+
+class RunThrough(unittest.TestCase):
+    """A loader or kernel-slot write by its services runner."""
+    def setUp(self):
+        self.out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "install.json"
+        self.enterContext(patch.object(emulator, "_clock", lambda: 100.0))
+        self.enterContext(patch.object(installation, "runner_env", lambda out: None))
+
+    def run_through(self, script, stop=lambda: False, check=True):
+        with patch.object(installation, "XS", self.out.parent / "a/b/xs"):
+            return installation.run_through(["sh", "-c", script], self.out, 30, "loader install", stop, check)
+
+    def test_its_result_is_what_it_wrote_and_its_words_are_in_the_log(self):
+        self.assertEqual(self.run_through(f"echo written; echo '{{\"done\": 13}}' >{self.out}"), {"done": 13})
+        self.assertEqual(self.out.with_suffix(".log").read_text(), "written\n")
+
+    def test_a_failure_names_the_log_and_is_a_status_without_check(self):
+        with self.assertRaisesRegex(ValueError, "loader install failed: see .*install.log"):
+            self.run_through("echo refused >&2; exit 3")
+        self.assertEqual(self.run_through("echo refused >&2; exit 3", check=False), {"returncode": 3})
+        self.assertEqual(self.out.with_suffix(".log").read_text(), "refused\n")
+
+    def test_more_words_than_a_pipe_holds_do_not_stop_it(self):
+        self.assertEqual(self.run_through("head -c 300000 /dev/zero | tr '\\0' x", check=False), {"returncode": 0})
+        self.assertEqual(self.out.with_suffix(".log").stat().st_size, 300000)
+
+    def test_a_stop_ends_it_with_its_connection(self):
+        looks = iter([False, False])
+        done = self.run_through("echo one; sleep 60; echo two", stop=lambda: next(looks, True), check=False)
+        self.assertEqual((done["returncode"], self.out.with_suffix(".log").read_text()), (-9, "one\n"))
 
 
 class BootFit(unittest.TestCase):
