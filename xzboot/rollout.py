@@ -357,7 +357,7 @@ def flashroot(port, operation, path, out, store, timeout=600):
     """The services project's flash-root verbs against the running recovery, through its emulator runner."""
     services = XS.parents[2]
     log = out.with_suffix(".log")
-    with runner([str(XS.parent / "python"), str(services / "tests/emulator/flashroot.py"), "--port", str(port), "--out", str(out), operation, str(path)],
+    with runner([str(XS.parent / "python"), "-u", str(services / "tests/emulator/flashroot.py"), "--port", str(port), "--out", str(out), operation, str(path)],
                 log, cwd=services, env=dict(os.environ, XS_STORE=str(store))) as verb:
         guarded(verb.process, timeout, f"flash-root {operation}")
     require(verb.process.returncode == 0, f"flash-root {operation} failed: see {log}")

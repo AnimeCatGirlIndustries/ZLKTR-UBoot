@@ -587,7 +587,7 @@ SLOT_RUNNER = 'tests/emulator/slot.py'
 
 def slot_delivery(port, operation, path, out, timeout=600, check=True, cut_console=None):
     """xs's real kernel-slot verbs against QEMU recovery, through its emulator runner."""
-    argv = [str(XS.parent / 'python'), str(XS.parents[2] / SLOT_RUNNER), '--port', str(port), '--out', str(out), operation, str(path)]
+    argv = [str(XS.parent / 'python'), '-u', str(XS.parents[2] / SLOT_RUNNER), '--port', str(port), '--out', str(out), operation, str(path)]
     start = len(cut_console.data) if cut_console else 0
     return run_through(argv, out, timeout, f'slot {operation}',
                        lambda: cut_console and b'U-Boot(NAND) > ' in cut_console.data[start:], check)
