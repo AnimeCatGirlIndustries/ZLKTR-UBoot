@@ -257,6 +257,14 @@ def plans_waiting(machine):
     return int(said)
 
 
+def hold_block(staged):
+    """The command that keeps a staged block's bytes as `.real` and puts a pipe in its place,
+    which its writer then waits on. Run again after any part of itself, it ends the same: the
+    bytes get their second name once and the pipe takes the first in one step."""
+    return (f"[ -p {staged}.raw ] || {{ busybox mkfifo {staged}.pipe; busybox ln {staged}.raw {staged}.real; mv -f {staged}.pipe {staged}.raw; }} 2>&1; "
+            f"[ -p {staged}.raw ] && [ -f {staged}.real ] && echo held")
+
+
 def lost_connection(machine, port, loader, directory, steps, writer=None):
     """The host's writer killed with its connection inside copy 1's second step, the machine's
     block writer held there; the next plan must wait for that writer, which then writes its
@@ -272,8 +280,8 @@ def lost_connection(machine, port, loader, directory, steps, writer=None):
         last = ""
         for last in install.lines(SILENT_SECONDS, "the write"):
             if last.startswith("Verified step 0:"):
-                rc, said = answered(machine, f"([ -p {staged}.raw ] || (mv {staged}.raw {staged}.real && busybox mkfifo {staged}.raw)) 2>&1 && echo held")
-                require(said == "held", f"the staged block could not be held: {said}")
+                rc, said = answered(machine, hold_block(staged))
+                require(said.endswith("held"), f"the staged block could not be held: {said}")
             if last.startswith(f"Verified step {first}:"):
                 break
         require(last.startswith(f"Verified step {first}:"), f"the write did not reach copy 1's first block: {last.strip()[-300:]}")

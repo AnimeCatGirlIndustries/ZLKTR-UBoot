@@ -38,6 +38,8 @@ HUNG_HOST_SECONDS = 3600
 # How long the monitor has, on the host's clock, to stop a machine whose case is over and give
 # its registers; past it they are left out and the emulator is ended.
 STOP_SECONDS = 30
+# How long, on the host's clock, a runner that is over has to be reaped and its last words read.
+REAP_SECONDS = 10
 # How often, on the host's clock, a guard reads the machine's clock again.
 CLOCK_READ_SECONDS = 0.1
 
@@ -177,6 +179,20 @@ class Runner:
         return "".join(self.said)
 
 
+def end_group(process):
+    """End a process and every program of its group. The signal is sent until no group is left:
+    a program being started as it is sent can miss it."""
+    deadline = time.monotonic() + REAP_SECONDS
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            break                                   # nothing left that can be signalled
+        process.poll()                              # reaped, the leader no longer keeps the group
+        time.sleep(0.02)
+    process.wait(REAP_SECONDS)
+
+
 @contextmanager
 def runner(argv, log, **popen):
     """A Runner for the block's life. On leaving, however that happens, its group is ended at
@@ -185,14 +201,10 @@ def runner(argv, log, **popen):
     try:
         yield started
         if started.process.poll() is not None:
-            started.reader.join(10)
+            started.reader.join(REAP_SECONDS)
     finally:
-        try:
-            os.killpg(started.process.pid, signal.SIGKILL)
-        except OSError:
-            pass                                    # the group is already gone: the runner ended by itself
-        started.process.wait(10)
-        started.reader.join(10)
+        end_group(started.process)
+        started.reader.join(REAP_SECONDS)
         if not started.reader.is_alive():           # a reader still in its read holds the pipe: closing it would wait for that
             started.process.stdout.close()
         Path(log).write_text(started.text())

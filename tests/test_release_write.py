@@ -1,3 +1,4 @@
+import subprocess
 import tempfile
 import types
 import unittest
@@ -40,6 +41,33 @@ class Answers:
     def ssh(self, command):
         self.commands.append(command)
         return self.answers.pop(0)
+
+
+class HeldBlock(unittest.TestCase):
+    """The hold's command in a shell, begun again after each part of itself a lost connection
+    can leave done."""
+    def hold(self, before):
+        with tempfile.TemporaryDirectory() as directory:
+            staged = Path(directory) / "step-3"
+            Path(f"{staged}.raw").write_bytes(b"block")
+            command = release_write.hold_block(staged).replace("busybox ", "")
+            for part in before:
+                subprocess.run(["sh", "-c", part.format(s=staged)], check=True)
+            said = subprocess.run(["sh", "-c", command], capture_output=True, text=True).stdout.strip()
+            self.assertTrue(said.endswith("held"), said)
+            self.assertTrue(Path(f"{staged}.raw").is_fifo())
+            self.assertEqual(Path(f"{staged}.real").read_bytes(), b"block")
+
+    def test_the_block_is_held_from_the_start_and_from_each_part_done(self):
+        parts = ["mkfifo {s}.pipe", "ln {s}.raw {s}.real", "mv -f {s}.pipe {s}.raw"]
+        for done in range(len(parts) + 1):
+            with self.subTest(done=done):
+                self.hold(parts[:done])
+
+    def test_a_block_that_is_not_there_is_not_held(self):
+        with tempfile.TemporaryDirectory() as directory:
+            command = release_write.hold_block(Path(directory) / "step-3").replace("busybox ", "")
+            self.assertFalse(subprocess.run(["sh", "-c", command], capture_output=True, text=True).stdout.strip().endswith("held"))
 
 
 class OnTheMachine(unittest.TestCase):

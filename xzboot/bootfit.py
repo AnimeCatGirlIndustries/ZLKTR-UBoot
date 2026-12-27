@@ -27,6 +27,10 @@ from .contract import ROOT, require, sha256
 from .emulator import B_BOOT_FILE, RunDir, free_port, guest, hub_state, load_framework, Guard, machine_seconds, machine_wait, tftp_put
 from .installation import ssh_banner, unit_fixture
 
+# How long a wait for the stub or a command blocks, on the host's clock, between looks at its guard.
+POLL_SECONDS = 0.5
+
+
 class Stub:
     """The few GDB remote-protocol packets a breakpoint needs, over QEMU's stub socket."""
 
@@ -44,7 +48,7 @@ class Stub:
         self.buffer = b''
 
     def _read_packet(self, seconds):
-        self.s.settimeout(1)
+        self.s.settimeout(POLL_SECONDS)
         guard = Guard(seconds)          # the machine's clock: a breakpoint is waited for while the loader runs
         while True:
             start = self.buffer.find(b'$')
@@ -109,9 +113,10 @@ def in_guest(argv, seconds=60, data=None):
     try:
         while True:
             try:
-                out, err = process.communicate(data, timeout=0.5)
+                out, err = process.communicate(data, timeout=POLL_SECONDS)
                 return subprocess.CompletedProcess(argv, process.returncode, out.decode(errors='replace'), err.decode(errors='replace'))
             except subprocess.TimeoutExpired:
+                data = None             # given once: communicate() keeps what is not yet sent
                 require(not guard.passed(), f'a command in the guest was not done in {guard.said()}: {argv[-1][:120]}')
     finally:
         if process.poll() is None:

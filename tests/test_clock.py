@@ -3,13 +3,14 @@ result when its machine was refused."""
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
-from xzboot import emulator, rehearse
+from xzboot import bootfit, emulator, rehearse
 
 
 class Clocks:
@@ -226,8 +227,16 @@ class Runners(unittest.TestCase):
                 raise ValueError("not held")
         self.assertEqual((run.process.returncode, self.log.read_text()), (-9, "one\n"))
 
+    def test_a_program_being_started_as_the_runner_is_ended_does_not_live_on(self):
+        for _ in range(20):         # left right after a line, as the shell starts its next program
+            with emulator.runner(["sh", "-c", "echo one; sleep 60; echo two"], self.log) as run:
+                next(run.lines(5, "the write"))
+            self.assertFalse(run.reader.is_alive())
+            with self.assertRaises(OSError):
+                emulator.os.killpg(run.process.pid, 0)
+
     def test_a_program_of_the_runner_s_that_outlives_it_is_ended_with_the_group(self):
-        with emulator.runner(["sh", "-c", "sleep 60 & echo $!; exit 0"], self.log) as run:
+        with patch.object(emulator, "REAP_SECONDS", 1), emulator.runner(["sh", "-c", "sleep 60 & echo $!; exit 0"], self.log) as run:
             child = next(run.lines(5, "the write")).strip()
             run.process.wait()
             run.reader.join(0)
@@ -238,15 +247,58 @@ class Runners(unittest.TestCase):
         self.assertFalse(run.reader.is_alive())
 
 
+class BootFit(unittest.TestCase):
+    """boot-fit's own waits: each look at the machine's clock moves it by `step`."""
+    def setUp(self):
+        self.now, self.step = 100.0, 0.0
+        self.enterContext(patch.object(emulator, "_clock", self.look))
+        self.enterContext(patch.object(bootfit, "POLL_SECONDS", 0.05))
+
+    def look(self):
+        self.now += self.step
+        return self.now
+
+    def test_a_file_is_sent_whole_to_a_command_slower_than_a_look(self):
+        data = bytes(range(256)) * 4096         # more than a pipe holds: part of it is unsent at the first look
+        done = bootfit.in_guest(["sh", "-c", "sleep 0.3; wc -c; echo late >&2; exit 3"], data=data)
+        self.assertEqual((done.returncode, done.stdout.strip(), done.stderr), (3, str(len(data)), "late\n"))
+
+    def test_a_command_past_its_seconds_is_ended_and_named(self):
+        self.step = 2.0
+        with self.assertRaisesRegex(ValueError, "not done in 5 s of the machine's clock: sleep 60"):
+            bootfit.in_guest(["sh", "-c", "sleep 60"], seconds=5)
+
+    def stub(self):
+        ours, theirs = socket.socketpair()
+        self.addCleanup(ours.close)
+        self.addCleanup(theirs.close)
+        stub = bootfit.Stub.__new__(bootfit.Stub)
+        stub.s, stub.buffer = ours, b""
+        return stub, theirs
+
+    def test_a_breakpoint_s_stop_may_come_after_many_looks_and_in_pieces(self):
+        stub, theirs = self.stub()
+        theirs.sendall(b"+$T05")
+        later = threading.Timer(0.3, theirs.sendall, [b"thread:1;#00"])
+        later.start()
+        self.addCleanup(later.join)
+        self.assertEqual(stub._read_packet(30), "T05thread:1;")
+
+    def test_a_stub_that_does_not_answer_is_an_error_at_the_machine_s_seconds(self):
+        self.step = 2.0
+        with self.assertRaisesRegex(ValueError, "the debugger stub did not answer in 5 s of the machine's clock"):
+            self.stub()[0]._read_packet(5)
+
+
 class Start(unittest.TestCase):
     def test_a_machine_the_lease_refused_leaves_no_clock(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(emulator, "start_argv", lambda *a: ["sh", "-c", "exit 75"]), \
                 patch.object(emulator, "emu_command", lambda: "unused"), \
-                self.assertRaises(BlockingIOError):
-            with emulator.guest({}, Namespace(lease_wait=0), None, Path(directory) / "case"):
+                patch.object(emulator, "_clock", lambda: 1.0):      # as an earlier machine that was not cleaned up would leave
+            with self.assertRaises(BlockingIOError), emulator.guest({}, Namespace(lease_wait=0), None, Path(directory) / "case"):
                 pass
-        self.assertIsNone(emulator._clock)
+            self.assertIsNone(emulator._clock)
 
     def test_every_machine_starts_counted_and_none_timed_or_sole(self):
         args = Namespace(rom="rom.bin", lease_wait=600)
