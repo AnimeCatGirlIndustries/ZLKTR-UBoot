@@ -45,20 +45,16 @@ time to erase or program.
 """
 import gzip
 import json
-import os
 import shutil
-import signal
 import subprocess
-import threading
 import time
 import traceback
-from contextlib import contextmanager
 from pathlib import Path
 
 from . import kept
-from .contract import PAGE, ROOT, build_store, published_image, require, sha256, verify_build
-from .emulator import (HUNG_HOST_SECONDS, B_BOOT_FILE, Guard, RunDir, emulator_build, free_port, guarded, guest, machine_seconds, machine_wait,
-                       tftp_put)
+from .contract import PAGE, ROOT, build_store, published_image, require, sha256
+from .emulator import (B_BOOT_FILE, Guard, RunDir, answered, emulator_build, free_port, guarded, guest, machine_seconds, machine_wait,
+                       runner, tftp_put)
 from .fit import XS, ensure
 from .installation import (LOCKED, apply_steps, delivery, delivery_argv, guard_rows, names_source, package_sources, runner_env,
                            to_recovery, wait_ssh)
@@ -217,7 +213,7 @@ def from_flash(framework, args, console, void, port, start, image, loader=None):
     require("XZ_NETWORK_BOOT_FAILED" in text and "read from kernel_a" in text, "the loader did not go on to kernel_a with nothing served")
     require(loader is None or loader in text, f"the loader that started is not the one expected: no {loader!r}")
     machine = wait_ssh(framework, void.parent, port, args.seconds)
-    rc, line = machine.ssh("cat /proc/cmdline")
+    rc, line = answered(machine, "cat /proc/cmdline")
     words = line.split()
     require(rc == 0 and "zlktr.image=" + image in words and names_source(words, "nand-a") and "dev" in words and "root=ubi0:system" in words,
             f"the machine is not running the installed release from kernel_a: {line.strip()}")
@@ -226,7 +222,7 @@ def from_flash(framework, args, console, void, port, start, image, loader=None):
 
 def held_uptime(machine):
     """The guest's uptime in seconds, read with no deck program running."""
-    rc, out = machine.ssh("pidof deck || echo none; cat /proc/uptime")
+    rc, out = answered(machine, "pidof deck || echo none; cat /proc/uptime")
     lines = out.strip().splitlines()
     require(rc == 0 and len(lines) == 2 and lines[0] == "none", f"the deck did not stay held: {out.strip()[-200:]}")
     return float(lines[1].split()[0])
@@ -235,53 +231,30 @@ def held_uptime(machine):
 def hold_deck(machine):
     """The supervisor told to hold its program, and the program stopped: as the sitting does.
     Returns the guest's uptime then."""
-    rc, out = machine.ssh(f"touch {HOLD_FILE} && (kill $(pidof deck) 2>/dev/null; true) && "
-                          "i=0; while pidof deck >/dev/null && [ $i -lt 30 ]; do i=$((i + 1)); sleep 1; done; pidof deck || echo none")
+    rc, out = answered(machine, f"touch {HOLD_FILE} && (kill $(pidof deck) 2>/dev/null; true) && "
+                       "i=0; while pidof deck >/dev/null && [ $i -lt 30 ]; do i=$((i + 1)); sleep 1; done; pidof deck || echo none")
     require(rc == 0 and out.strip().splitlines()[-1] == "none", f"the deck did not stay stopped under the hold: {out.strip()[-200:]}")
     return held_uptime(machine)
 
 
-# The guard on a wait for the machine's writer or the plan's wait to show: seconds of the
-# machine's clock.
+# The guards, in seconds of the machine's clock: a wait for the machine's writer or the plan's
+# wait to show, and a runner that says nothing between two lines.
 SHOWN_SECONDS = 600
+SILENT_SECONDS = 600
 
 
-@contextmanager
-def runner_lines(argv, log, seconds=HUNG_HOST_SECONDS, **popen):
-    """A services runner started in a group of its own, its output given line by line as it
-    says it. On leaving, however that happens, the group is ended at once (the host's writer
-    and its connection), the runner reaped and what it said written to `log`. A runner that
-    says nothing for `seconds` of the host's clock while a line is waited for is ended, which
-    ends the lines: the bound for a machine that has stopped."""
-    process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True, **popen)
-    seen = []
+def running(machine, program):
+    """Whether `program` runs on the machine."""
+    rc, said = answered(machine, f"pidof {program} || echo none")
+    require(rc == 0 and said, f"the machine did not say whether {program} runs: {rc} {said!r}")
+    return said != "none"
 
-    def end():
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except OSError:
-            pass                                    # the group is already gone: the runner ended by itself
 
-    def lines():
-        while True:
-            silent = threading.Timer(seconds, end)
-            silent.start()
-            try:
-                line = process.stdout.readline()
-            finally:
-                silent.cancel()
-            if not line:
-                return
-            seen.append(line)
-            yield line
-
-    try:
-        yield lines()
-    finally:
-        end()
-        process.wait(10)
-        process.stdout.close()
-        Path(log).write_text("".join(seen))
+def plans_waiting(machine):
+    """How many plans wait on the machine for a block writer to end: their loop, seen there."""
+    rc, said = answered(machine, "busybox ps | busybox grep -c '[w]hile pidof'")
+    require(rc in (0, 1) and said.isdigit(), f"the machine's processes could not be read: {rc} {said!r}")
+    return int(said)
 
 
 def lost_connection(machine, port, loader, directory, steps, writer=None):
@@ -295,42 +268,36 @@ def lost_connection(machine, port, loader, directory, steps, writer=None):
     # bytes are let through. The connection is lost with that step under way.
     staged = f"/tmp/xs-loader/step-{first + 1}"
     argv = delivery_argv(port, "install", loader, directory / "install-lost.json", writer=writer)
-    with runner_lines(argv, directory / "install-lost.log", cwd=XS.parents[2], env=runner_env(directory / "install-lost.json")) as lines:
+    with runner(argv, directory / "install-lost.log", cwd=XS.parents[2], env=runner_env(directory / "install-lost.json")) as install:
         last = ""
-        for last in lines:
+        for last in install.lines(SILENT_SECONDS, "the write"):
             if last.startswith("Verified step 0:"):
-                rc, said = machine.ssh(f"(mv {staged}.raw {staged}.real && busybox mkfifo {staged}.raw && echo held) 2>&1")
-                require(said.strip() == "held", f"the staged block could not be held: {said}")
+                rc, said = answered(machine, f"([ -p {staged}.raw ] || (mv {staged}.raw {staged}.real && busybox mkfifo {staged}.raw)) 2>&1 && echo held")
+                require(said == "held", f"the staged block could not be held: {said}")
             if last.startswith(f"Verified step {first}:"):
                 break
         require(last.startswith(f"Verified step {first}:"), f"the write did not reach copy 1's first block: {last.strip()[-300:]}")
         guard = Guard(SHOWN_SECONDS)
-        while machine.ssh(f"p=$(pidof mtd-block-write) && busybox grep -c step-{first + 1}.raw /proc/$p/cmdline")[1].strip() != "1":
+        while answered(machine, f"p=$(pidof mtd-block-write) && busybox grep -c step-{first + 1}.raw /proc/$p/cmdline")[1] != "1":
             require(not guard.passed(), f"no block writer started for copy 1's second block in {guard.said()}")
             time.sleep(1)
-    require(machine.ssh("pidof mtd-block-write || echo none")[1].strip() != "none", "the writer on the machine ended with the connection before it was let go")
-    plan = subprocess.Popen(delivery_argv(port, "plan", loader, directory / "plan-after-lost.json", writer=writer), cwd=XS.parents[2],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
-                            env=runner_env(directory / "plan-after-lost.json"))
-    try:
+    require(running(machine, "mtd-block-write"), "the writer on the machine ended with the connection before it was let go")
+    log = directory / "plan-after-lost.log"
+    with runner(delivery_argv(port, "plan", loader, directory / "plan-after-lost.json", writer=writer), log, cwd=XS.parents[2],
+                env=runner_env(directory / "plan-after-lost.json")) as plan:
         # The plan's wait is a loop on the machine that ends when no writer runs: seen
         # there, with the writer still held, it is the plan waiting and nothing else.
         guard = Guard(SHOWN_SECONDS)
-        while machine.ssh("busybox ps | busybox grep -c '[w]hile pidof'")[1].strip() == "0":
-            require(plan.poll() is None and not guard.passed(), "the plan did not wait for the writer still on the machine")
+        while not plans_waiting(machine):
+            require(plan.process.poll() is None and not guard.passed(), "the plan did not wait for the writer still on the machine")
             time.sleep(1)
         machine_wait(10)                                    # the plan is watched still waiting, for 10 s of the machine's clock
-        require(plan.poll() is None and machine.ssh("busybox ps | busybox grep -c '[w]hile pidof'")[1].strip() != "0", "the plan stopped waiting with the writer still on the machine")
-        machine.ssh(f"nohup sh -c 'cat {staged}.real >{staged}.raw' >/dev/null 2>&1 &")
-        guarded(plan, 600, "the plan after the lost connection")
-        log = plan.communicate(timeout=10)[0]
-    finally:
-        if plan.poll() is None:
-            os.killpg(plan.pid, signal.SIGKILL)
-    (directory / "plan-after-lost.log").write_text(log)
-    require(plan.returncode == 0, f"the plan after the lost connection failed: {log[-300:]}")
+        require(plan.process.poll() is None and plans_waiting(machine), "the plan stopped waiting with the writer still on the machine")
+        answered(machine, f"[ -e {staged}.let ] || {{ touch {staged}.let; nohup sh -c 'cat {staged}.real >{staged}.raw' >/dev/null 2>&1 & }}")
+        guarded(plan.process, 600, "the plan after the lost connection")
+    require(plan.process.returncode == 0, f"the plan after the lost connection failed: {log.read_text()[-300:]}")
     review = json.loads((directory / "plan-after-lost.json").read_text())
-    require(machine.ssh("pidof mtd-block-write || echo none")[1].strip() == "none", "a block writer is still running on the machine after the plan waited for it")
+    require(not running(machine, "mtd-block-write"), "a block writer is still running on the machine after the plan waited for it")
     require(not review["installed"] and review["resumed"], f"the lost write is not where it can be resumed: {review}")
     # Held in step first + 1 and let go, the writer wrote that block: first + 2 steps done.
     require((review["done"], review["partial"]) == (first + 2, False), f"the held writer did not finish step {first + 1}: {review}")
@@ -396,12 +363,12 @@ def release_write(framework, args, info, base, out, case):
 
                 def refusal(name, why, path=loader, operation="install", tool=writer, before=None, after=None):
                     if before:
-                        machine.ssh(before)
+                        answered(machine, before)
                     qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=guard)
                     done = delivery(port, operation, path, directory / f"refused-{name}.json", check=False, writer=tool, timeout=600)
                     log = (directory / f"refused-{name}.log").read_text()
                     if after:
-                        machine.ssh(after)
+                        answered(machine, after)
                     require(done["returncode"] != 0 and why in log, f"{name}: not refused with {why!r}: {log[-300:]}")
                     refusals[name] = why
 
@@ -428,14 +395,14 @@ def release_write(framework, args, info, base, out, case):
                 # whole boot partition from the machine, so the second step's block writer has not
                 # started when the line is read here; the chip, compared below, says so.
                 log = directory / "install-first.log"
-                with runner_lines(delivery_argv(port, "install", loader, directory / "install-first.json", writer=writer), log, cwd=XS.parents[2],
-                                  env=runner_env(directory / "install-first.json")) as lines:
-                    verified = any(line.startswith("Verified step 0:") for line in lines)
+                with runner(delivery_argv(port, "install", loader, directory / "install-first.json", writer=writer), log, cwd=XS.parents[2],
+                            env=runner_env(directory / "install-first.json")) as install:
+                    verified = any(line.startswith("Verified step 0:") for line in install.lines(SILENT_SECONDS, "the release's write"))
                 require(verified, f"the release's write did not verify its first step: {log.read_text()[-300:]}")
                 review = delivery(port, "plan", loader, directory / "plan-after-first.json", writer=writer, timeout=600)
                 require(review["admission"] == "release" and not review["installed"] and review["resumed"] and (review["done"], review["partial"]) == (1, False),
                         f"after its first step the write is not at step 1, to be resumed: {review}")
-                rc, said = machine.ssh("pidof mtd-block-write || echo none; pidof deck || echo none")
+                rc, said = answered(machine, "pidof mtd-block-write || echo none; pidof deck || echo none")
                 require(rc == 0 and said.split() == ["none", "none"], f"a block writer or the deck is running after the first step: {said.strip()[-200:]}")
                 text = console.data.decode(errors="replace")
                 require(text.count(LOADER_BANNER) == 1 and "Kernel panic" not in text, "the release reset or panicked during the write")
@@ -569,8 +536,11 @@ def new_loader(framework, args, console, qmp, void, port, tftp, recovery, banner
     tftp_put(tftp, B_BOOT_FILE, recovery[0])
     qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=locked or "clear;" + ";".join(
         f"fail {op} {a}-{b} times=always" for a, b in ((0, SLOTS['b'][0] // PAGE + SLOTS['b'][1] // PAGE - 1),) for op in ("program", "erase")))
+    rc, boot = answered(machine, "cat /proc/sys/kernel/random/boot_id")
+    require(rc == 0 and boot, "the machine's boot could not be read")
     start = len(console.data)
-    machine.ssh("nohup sh -c 'sleep 1; reboot' >/dev/null 2>&1 &")
+    # Asked of this boot only: asked again after a lost answer, the system the restart started leaves it.
+    answered(machine, f"[ $(cat /proc/sys/kernel/random/boot_id) = {boot} ] && {{ nohup sh -c 'sleep 1; reboot' >/dev/null 2>&1 & }}")
     console.until(b"Not backgrounding", args.seconds + 90, start)
     text = console.data[start:].decode(errors="replace")
     require(banner in text and text.count(LOADER_BANNER) == 1, "the restart did not run the build under test")
@@ -578,7 +548,7 @@ def new_loader(framework, args, console, qmp, void, port, tftp, recovery, banner
     require("zlktr.source=tftp" in text and text.count("sha256+ OK") == 3, "the new loader did not fetch and verify recovery by itself")
     require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the restart wrote to what it must leave alone")
     recovered = wait_ssh(framework, void.parent, port, args.seconds)
-    rc, line = recovered.ssh("cat /proc/cmdline")
+    rc, line = answered(recovered, "cat /proc/cmdline")
     require(rc == 0 and "recovery" in line.split() and "zlktr.image=" + recovery[1]["image_id"] in line.split(), "the new loader started another image than recovery")
     return recovered
 

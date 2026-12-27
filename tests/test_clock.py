@@ -1,10 +1,13 @@
 """The machine's clock: what a guard counts on, what a start asks of the launcher, and a case's
 result when its machine was refused."""
 import socket
+import subprocess
 import tempfile
+import time
 import unittest
 from argparse import Namespace
 from pathlib import Path
+from unittest.mock import patch
 
 from xzboot import emulator, rehearse
 
@@ -113,7 +116,138 @@ class MonitorClock(unittest.TestCase):
         self.assertEqual(socket.getdefaulttimeout(), before)
 
 
+class Running(unittest.TestCase):
+    """A machine is running: its clock is the one set by hand, and each sleep moves it."""
+    def setUp(self):
+        self.now, self.step = 100.0, 1.0
+        self.enterContext(patch.object(emulator, "_clock", lambda: self.now))
+        self.enterContext(patch.object(emulator.time, "sleep", self.sleep))
+
+    def sleep(self, seconds):
+        self.now += self.step
+
+
+class Waits(Running):
+    def test_a_hold_checks_as_it_waits_and_once_more_when_the_seconds_are_up(self):
+        looks = []
+        emulator.machine_wait(3, check=lambda: looks.append(self.now))
+        self.assertEqual(looks, [100.0, 101.0, 102.0, 103.0])
+
+    def test_a_failed_check_at_the_end_of_a_hold_is_not_missed(self):
+        def check():
+            if self.now >= 103:
+                raise ValueError("reset")
+        with self.assertRaisesRegex(ValueError, "reset"):
+            emulator.machine_wait(3, check=check)
+
+    def test_a_hold_with_no_machine_is_an_error(self):
+        with patch.object(emulator, "_clock", None), self.assertRaisesRegex(ValueError, "no machine is running"):
+            emulator.machine_wait(3)
+
+    def test_a_hold_on_a_standing_clock_ends_at_the_host_bound(self):
+        self.step = 0
+        with patch.object(emulator, "HUNG_HOST_SECONDS", 0), self.assertRaisesRegex(ValueError, "stopped or hung"):
+            emulator.machine_wait(3)
+
+    def process(self, polls):
+        left = [None] * polls + [0]
+        return Namespace(poll=lambda: left.pop(0) if len(left) > 1 else left[0])
+
+    def test_a_host_process_is_waited_for_until_it_ends(self):
+        self.assertEqual(emulator.guarded(self.process(4), 30, "the write").spent(), 4)
+
+    def test_a_host_process_past_its_seconds_is_an_error_by_name(self):
+        with self.assertRaisesRegex(ValueError, "the write: not done in 3 s of the machine's clock"):
+            emulator.guarded(self.process(100), 3, "the write")
+
+    def test_a_stop_ends_the_wait_with_the_process_running(self):
+        process = self.process(100)
+        emulator.guarded(process, 30, "the write", stop=lambda: self.now >= 102)
+        self.assertEqual((self.now, process.poll()), (102.0, None))
+
+    def test_a_wait_for_a_machine_that_is_gone_ends_at_once(self):
+        def gone():
+            raise emulator.MachineGone("the emulator exited with -9")
+        with patch.object(emulator, "_clock", gone), self.assertRaises(emulator.MachineGone):
+            emulator.guarded(self.process(100), 30, "the write")
+
+
+class Answered(Running):
+    def machine(self, *answers):
+        left = list(answers)
+        return Namespace(ssh=lambda command: left.pop(0) if len(left) > 1 else left[0])
+
+    def test_a_connection_that_failed_is_made_again(self):
+        self.assertEqual(emulator.answered(self.machine((255, ""), (255, ""), (0, "up\n")), "true"), (0, "up"))
+        self.assertEqual(self.now, 102)
+
+    def test_a_command_s_own_failure_is_its_answer(self):
+        self.assertEqual(emulator.answered(self.machine((1, "no such file")), "cat x"), (1, "no such file"))
+
+    def test_a_guest_that_never_answers_is_an_error_at_the_guard(self):
+        with self.assertRaisesRegex(ValueError, "no answer over SSH in 5 s of the machine's clock: cat x"):
+            emulator.answered(self.machine((255, "")), "cat x", seconds=5)
+
+
+class Runners(unittest.TestCase):
+    """Real host processes, the machine's clock standing for them unless a test moves it."""
+    def setUp(self):
+        self.now = 100.0
+        self.enterContext(patch.object(emulator, "_clock", lambda: self.now))
+        self.log = Path(self.enterContext(tempfile.TemporaryDirectory())) / "runner.log"
+
+    def test_a_runner_left_at_a_line_is_ended_and_leaves_what_it_said(self):
+        with emulator.runner(["sh", "-c", "echo staged; echo 'Verified step 0: x'; sleep 60"], self.log) as run:
+            self.assertTrue(any(line.startswith("Verified step 0:") for line in run.lines(5, "the write")))
+        self.assertEqual(run.process.returncode, -9)
+        self.assertEqual(self.log.read_text(), "staged\nVerified step 0: x\n")
+
+    def test_a_runner_that_ends_by_itself_keeps_its_reason_and_status(self):
+        with emulator.runner(["sh", "-c", "echo refused: the deck runs; exit 1"], self.log) as run:
+            self.assertEqual(list(run.lines(5, "the write")), ["refused: the deck runs\n"])
+            run.process.wait()
+        self.assertEqual((run.process.returncode, self.log.read_text()), (1, "refused: the deck runs\n"))
+
+    def test_a_silent_runner_is_an_error_at_the_machine_s_seconds_and_keeps_its_log(self):
+        with self.assertRaisesRegex(ValueError, "the write: silent for 5 s of the machine's clock"):
+            with emulator.runner(["sh", "-c", "echo one; sleep 60"], self.log) as run:
+                for _ in run.lines(5, "the write"):
+                    self.clock_moves_on_the_next_look()
+        self.assertEqual(self.log.read_text(), "one\n")
+
+    def clock_moves_on_the_next_look(self):
+        looks = iter([100.0])
+        self.enterContext(patch.object(emulator, "_clock", lambda: next(looks, 105.0)))
+
+    def test_a_failure_in_the_block_ends_the_runner_and_keeps_the_log(self):
+        with self.assertRaisesRegex(ValueError, "not held"):
+            with emulator.runner(["sh", "-c", "echo one; sleep 60"], self.log) as run:
+                next(run.lines(5, "the write"))
+                raise ValueError("not held")
+        self.assertEqual((run.process.returncode, self.log.read_text()), (-9, "one\n"))
+
+    def test_a_program_of_the_runner_s_that_outlives_it_is_ended_with_the_group(self):
+        with emulator.runner(["sh", "-c", "sleep 60 & echo $!; exit 0"], self.log) as run:
+            child = next(run.lines(5, "the write")).strip()
+            run.process.wait()
+            run.reader.join(0)
+        deadline = time.monotonic() + 30
+        while subprocess.run(["ps", "-o", "stat=", "-p", child], capture_output=True, text=True).stdout.strip()[:1] not in ("", "Z"):
+            self.assertLess(time.monotonic(), deadline, "the runner's program is still running")
+            time.sleep(0.05)
+        self.assertFalse(run.reader.is_alive())
+
+
 class Start(unittest.TestCase):
+    def test_a_machine_the_lease_refused_leaves_no_clock(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(emulator, "start_argv", lambda *a: ["sh", "-c", "exit 75"]), \
+                patch.object(emulator, "emu_command", lambda: "unused"), \
+                self.assertRaises(BlockingIOError):
+            with emulator.guest({}, Namespace(lease_wait=0), None, Path(directory) / "case"):
+                pass
+        self.assertIsNone(emulator._clock)
+
     def test_every_machine_starts_counted_and_none_timed_or_sole(self):
         args = Namespace(rom="rom.bin", lease_wait=600)
         argv = emulator.start_argv(args, "zlktr-emu", "run", "nand.img")

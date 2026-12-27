@@ -18,7 +18,7 @@ from .contract import PAGE
 from .nand import BOOT_SIZE, RAW_PAGE, physical
 
 from .contract import ROOT, require, sha256
-from .emulator import (B_BOOT_FILE, DHCP_BOOT_FILE, Guard, RunDir, free_port, guarded, guest, machine_seconds, machine_wait, recorded, tftp_put,
+from .emulator import (B_BOOT_FILE, DHCP_BOOT_FILE, Guard, RunDir, answered, free_port, guarded, guest, machine_wait, recorded, tftp_put,
                        prerequisite as needed)
 from .fit import XS, ensure
 from .nand import put_payload
@@ -123,7 +123,7 @@ def to_recovery(framework, args, console, run, port, tftp, recovery, start=0):
         console.send('reset')
         console.until(b'Not backgrounding', args.seconds, start)
     machine = wait_ssh(framework, run, port, args.seconds)
-    rc, command_line = machine.ssh('cat /proc/cmdline')
+    rc, command_line = answered(machine, 'cat /proc/cmdline')
     words = command_line.split()
     require(rc == 0 and 'zlktr.image=' + recovery[1]['image_id'] in words and names_source(words, 'tftp'),
             'the modern loader booted another recovery')
@@ -226,7 +226,7 @@ def run_case(framework, args, info, recovery, out, case, fault=None):
                 require('U-Boot 2026.10-xdj-xz' in boot and 'DHCP client bound' in boot and boot.count('sha256+ OK') == 3, 'unattended B/DHCP/FIT path failed')
                 require(f"Filename '{B_BOOT_FILE}'" in boot, 'B did not request its own boot file')
                 machine = wait_ssh(framework, void.parent, port, args.seconds)
-                rc, line = machine.ssh('cat /proc/cmdline')
+                rc, line = answered(machine, 'cat /proc/cmdline')
                 require(rc == 0 and names_source(line.split(), 'tftp'), 'automatic delivery source absent')
                 start = len(console.data)
                 result['restart_primary'] = delivery(port, 'restart', update, directory / 'restart-primary.json', mode='normal')
@@ -506,11 +506,15 @@ def network_failure(framework, args, info, package, out, case):
             console.command(f'mw.l 20d8044 {initial | SECONDARY_BIT:x} 1')
             start = len(console.data)
             resets_before = qmp.cmd('qom-get', path='/machine', property='resets')
-            reset_at = machine_seconds()
             console.send('reset')
             if case in SLOT_BOOTS:
                 console.until(b'Not backgrounding', args.seconds, start)
             else:
+                if case == 'auto-linux-hang':
+                    # Read once the line is here, so at or after the watchdog's start: the
+                    # period below is never read longer than it was.
+                    console.until(b'Watchdog: WDOG1 started', args.seconds, start)
+                    watched_from = qmp.cmd('qom-get', path='/machine', property='clock-ns') / 1e9
                 stock_prompt(console, args.seconds, start)
             text = console.data[start:].decode(errors='replace')
             size = package[0].stat().st_size
@@ -536,10 +540,11 @@ def network_failure(framework, args, info, package, out, case):
                         'the hung kernel did not run the fault init')
                 require(text.count('U-Boot 2026.10-xdj-xz') == 1 and text.rfind('U-Boot 2009.08') > text.find(f'rdinit={HANG_INIT}'),
                         'hung Linux did not return through WDOG1 to stock A')
-                # On the machine's clock, which runs through the reset: the loader's 60 s watchdog,
-                # never kicked, less what the loader itself took before it started it.
-                result['seconds_to_stock_prompt'] = round(machine_seconds() - reset_at, 1)
-                require(result['seconds_to_stock_prompt'] >= 55, 'stock A returned before the watchdog period')
+                # From the loader's start of the 60 s watchdog, which nothing kicks, to the reset
+                # it makes, both on the machine's clock.
+                fired = qmp.cmd('qom-get', path='/machine', property='reset-ns') / 1e9
+                result['watchdog_seconds'] = round(fired - watched_from, 1)
+                require(result['watchdog_seconds'] >= 55, f"the machine was reset {result['watchdog_seconds']} s after the watchdog's start, before its period")
             else:
                 require('U-Boot 2026.10-xdj-xz' in text and 'XZ_NETWORK_BOOT_FAILED' in text,
                         'unattended network failure did not return through stock A')
@@ -709,7 +714,7 @@ def slot_case(framework, args, info, recovery, out, case, fault=None):
                 require('XZ_NETWORK_BOOT_FAILED' in text and all(e in text for e in expected) and
                         text.count('sha256+ OK') == 3, 'B did not boot the installed slot')
                 machine = wait_ssh(framework, void.parent, port, args.seconds)
-                rc, line = machine.ssh('cat /proc/cmdline')
+                rc, line = answered(machine, 'cat /proc/cmdline')
                 require(rc == 0 and names_source(line.split(), f'nand-{which}'), f'Linux does not report slot {which.upper()} as its source')
                 # Restore: the same writer back to the stock capture, bound to a fresh capture.
                 snapshot2 = directory / 'snapshot-installed'

@@ -1,5 +1,4 @@
 import tempfile
-import time
 import types
 import unittest
 from pathlib import Path
@@ -8,7 +7,7 @@ from unittest.mock import patch
 from xzboot import rehearse, release_write
 from xzboot.contract import PAGE
 from xzboot.nand import RAW_PAGE
-from xzboot.release_write import cpio_member, outside_ubi, runner_lines
+from xzboot.release_write import cpio_member, outside_ubi
 
 
 def entry(name, data):
@@ -33,40 +32,49 @@ class RecoveryWriter(unittest.TestCase):
             cpio_member(entry("sbin/other", b"x") + entry("TRAILER!!!", b""), "sbin/mtd-block-write")
 
 
-class RunnerLines(unittest.TestCase):
-    def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
-        self.addCleanup(self.directory.cleanup)
-        self.log = Path(self.directory.name) / "runner.log"
+class Answers:
+    """A machine that gives each command the next answer of a list."""
+    def __init__(self, *answers):
+        self.answers, self.commands = list(answers), []
 
-    def test_a_runner_ended_at_a_line_leaves_what_it_said(self):
-        began = time.monotonic()
-        with runner_lines(["sh", "-c", "echo staged; echo 'Verified step 0: x'; sleep 60"], self.log) as lines:
-            self.assertTrue(any(line.startswith("Verified step 0:") for line in lines))
-        self.assertLess(time.monotonic() - began, 30)
-        self.assertEqual(self.log.read_text(), "staged\nVerified step 0: x\n")
+    def ssh(self, command):
+        self.commands.append(command)
+        return self.answers.pop(0)
 
-    def test_a_runner_that_ends_by_itself_before_the_line_keeps_its_reason(self):
-        with runner_lines(["sh", "-c", "echo refused: the deck runs; exit 1"], self.log) as lines:
-            self.assertFalse(any(line.startswith("Verified step 0:") for line in lines))
-        self.assertEqual(self.log.read_text(), "refused: the deck runs\n")
 
-    def test_a_silent_runner_is_ended_at_the_bound(self):
-        began = time.monotonic()
-        with runner_lines(["sh", "-c", "sleep 60"], self.log, seconds=1) as lines:
-            self.assertEqual(list(lines), [])
-        self.assertLess(time.monotonic() - began, 30)
+class OnTheMachine(unittest.TestCase):
+    def test_a_program_runs_or_does_not_and_no_answer_is_neither(self):
+        self.assertTrue(release_write.running(Answers((0, "412")), "deck"))
+        self.assertFalse(release_write.running(Answers((0, "none")), "deck"))
+        with self.assertRaisesRegex(ValueError, "did not say whether deck runs"):
+            release_write.running(Answers((0, "")), "deck")
 
-    def test_the_bound_is_on_silence_not_on_the_runner_s_life(self):
-        with runner_lines(["sh", "-c", "for i in 1 2 3 4; do sleep 0.6; echo $i; done"], self.log, seconds=2) as lines:
-            self.assertEqual(list(lines), ["1\n", "2\n", "3\n", "4\n"])
+    def test_the_plans_that_wait_are_counted_and_a_failed_read_is_no_plan_waiting(self):
+        self.assertEqual(release_write.plans_waiting(Answers((0, "1"))), 1)
+        self.assertEqual(release_write.plans_waiting(Answers((1, "0"))), 0)
+        with self.assertRaisesRegex(ValueError, "could not be read"):
+            release_write.plans_waiting(Answers((127, "")))
 
-    def test_a_failure_while_reading_still_ends_the_runner_and_keeps_the_log(self):
-        with self.assertRaisesRegex(ValueError, "not held"):
-            with runner_lines(["sh", "-c", "echo one; sleep 60"], self.log) as lines:
-                next(lines)
-                raise ValueError("not held")
-        self.assertEqual(self.log.read_text(), "one\n")
+    def test_the_held_uptime_is_read_only_with_the_deck_stopped(self):
+        self.assertEqual(release_write.held_uptime(Answers((0, "none\n88.25 300.10"))), 88.25)
+        with self.assertRaisesRegex(ValueError, "did not stay held"):
+            release_write.held_uptime(Answers((0, "412\n88.25 300.10")))
+
+    def restart(self, *uptimes):
+        waited, result = [], {}
+        machine = Answers(*((0, f"none\n{up} 1.0") for up in uptimes))
+        console = types.SimpleNamespace(data=release_write.LOADER_BANNER.encode())
+        with patch.object(release_write, "machine_wait", waited.append), patch.object(release_write, "new_loader", lambda *a: None):
+            release_write.restarted(None, None, console, None, None, None, None, None, "", machine, 20.0, result, lambda text: None)
+        return waited, result["held_seconds"]
+
+    def test_the_hold_is_waited_for_again_while_the_guest_s_uptime_is_short(self):
+        held = release_write.HELD_SECONDS
+        self.assertEqual(self.restart(30.0, 20.0 + held - 1, 21.0 + held), ([held - 10, 1], held + 1))
+
+    def test_an_uptime_that_went_back_is_a_restart_under_the_hold(self):
+        with self.assertRaisesRegex(ValueError, "went back"):
+            self.restart(30.0, 5.0)
 
 
 class Chip(unittest.TestCase):

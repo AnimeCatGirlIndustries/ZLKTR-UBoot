@@ -39,7 +39,7 @@ def parser():
                                   "key, reads from inside. Each machine takes the emulator lease itself.")
     bootfit.add_argument("--fit", type=Path, required=True, help="an emulator-target FIT (boot.itb)")
     bootfit.add_argument("--stick", action="store_true", help="plug a copy of the shared exFAT stick in at 1-1.1 after the kernel starts")
-    bootfit.add_argument("--watch", type=int, default=90, help="seconds to watch after the kernel starts (default 90)")
+    bootfit.add_argument("--watch", type=int, default=90, help="seconds of the machine's clock to watch after the kernel starts (default 90)")
     bootfit.add_argument("--lease-wait", type=int, default=600)
     bootfit.add_argument("--stage", action="append", default=[], type=Path, metavar="FILE",
                          help="copy FILE to the guest's /tmp over SSH and check its sha256 there (repeat)")
@@ -75,7 +75,7 @@ def parser():
     from .rehearse import CASES
     t.add_argument("--case", dest="only", choices=CASES, action="append", help="repeat to select cases; default all")
     t.add_argument("--out", type=Path, help="new results directory; default build/test/<timestamp>")
-    t.add_argument("--seconds", type=int, default=90, help="per boot deadline (5..300 seconds)")
+    t.add_argument("--seconds", type=int, default=90, help="per boot deadline, in seconds of the machine's clock (5..300)")
     t.add_argument("--lease-wait", type=int, default=30, help="seconds to wait for the shared emulator (0..600)")
     for sub in (b, c, image, pub):
         sub.add_argument("--build", type=Path, default=ROOT / "build/xdj-xz", help="U-Boot build directory")

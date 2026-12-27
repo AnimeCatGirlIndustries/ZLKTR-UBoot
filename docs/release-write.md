@@ -133,17 +133,17 @@ or the block writer in the recovery root) reruns these, and nothing longer:
 | the services project's host tests | the plan, the position, every refusal | seconds |
 | `loader-install` | the whole write of a copy from recovery, the restart into it, the restore | 254 s |
 | `loader-faults` | one power cut resumed and one refused write | 267 s and 164 s, after its `loader-install` |
-| `loader-install-lost` | the connection lost inside a step, from recovery: the writer waited for, the same package finishing, the new loader started, the whole chip then the start with the package's boot partition | 302 s |
+| `loader-install-lost` | the connection lost inside a step, from recovery: the writer waited for, the same package finishing, the new loader started, the whole chip then the start with the package's boot partition | 295 s |
 | `release-write-refused` | each refusal of the release admission, nothing written | 359 s |
-| `release-write-admitted` | the release admits the write: the deck held, the capture, the package, the recovery writer staged to `/tmp` and run on the installed kernel, the first step erased, programmed and read back; the chip then the start with that one block changed; the plan finds the write at step 1 | 761 s |
+| `release-write-admitted` | the release admits the write: the deck held, the capture, the package, the recovery writer staged to `/tmp` and run on the installed kernel, the first step erased, programmed and read back; the chip then the start with that one block changed; the plan finds the write at step 1 | 755 s |
 
 Each time is the life of the case's machines on the host's clock, the wait for the
 emulator left out, on the counted clock (emulator v20261226-2, 2026-12-26), one machine of
 this project's at a time with other projects' machines beside it, the start chip taken from
 the build store. The cases are independent and may run beside each other.
 
-`release-write-admitted` is over ten minutes: the capture from the release takes 5.4 minutes
-of it, the first step 5 and the plan after it 2, for 113 s of the guest's own time (the
+`release-write-admitted` is over ten minutes: the capture from the release takes about
+4.8 minutes of it, the first step 5 and the plan after it 2, for 113 s of the guest's own time (the
 release image works at about 0.15 of the host's pace on the counted clock). Its remedy, not
 built: the capture kept in the build store with the start chip it was read from, as the
 chip is; the writer still compares the live partition with the package before its first

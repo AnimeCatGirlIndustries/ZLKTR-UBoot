@@ -44,7 +44,8 @@ class Stub:
         self.buffer = b''
 
     def _read_packet(self, seconds):
-        self.s.settimeout(seconds)
+        self.s.settimeout(1)
+        guard = Guard(seconds)          # the machine's clock: a breakpoint is waited for while the loader runs
         while True:
             start = self.buffer.find(b'$')
             end = self.buffer.find(b'#', start + 1) if start >= 0 else -1
@@ -53,7 +54,11 @@ class Stub:
                 self.buffer = self.buffer[end + 3:]
                 self.s.sendall(b'+')
                 return body.decode(errors='replace')
-            chunk = self.s.recv(4096)
+            try:
+                chunk = self.s.recv(4096)
+            except TimeoutError:
+                require(not guard.passed(), f'the debugger stub did not answer in {guard.said()}')
+                continue
             require(chunk, 'debugger stub closed')
             self.buffer += chunk
 
@@ -95,6 +100,23 @@ def fec_state(qmp, entries=16):
     if ring and entries:
         state['ring'] = qmp.cmd('human-monitor-command', **{'command-line': f'xp /{2 * entries}wx {ring:#x}'})
     return state
+
+
+def in_guest(argv, seconds=60, data=None):
+    """One SSH command to the guest, under a guard of `seconds` of the machine's clock."""
+    process = subprocess.Popen(argv, stdin=subprocess.PIPE if data is not None else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    guard = Guard(seconds)
+    try:
+        while True:
+            try:
+                out, err = process.communicate(data, timeout=0.5)
+                return subprocess.CompletedProcess(argv, process.returncode, out.decode(errors='replace'), err.decode(errors='replace'))
+            except subprocess.TimeoutExpired:
+                require(not guard.passed(), f'a command in the guest was not done in {guard.said()}: {argv[-1][:120]}')
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
 
 
 INSIDE = ('cat /proc/cmdline; ip -4 addr show 2>/dev/null | grep inet; echo deck_pid=$(pidof deck); cat /proc/uptime; '
@@ -203,9 +225,9 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
             result['ssh_banner'] = (banner or '').split('\r')[0]
             if result['ssh_banner'].startswith('SSH-'):
                 # The login's own key: the image's authorised key is its owner's, not a test key.
-                reply = subprocess.run(['ssh', '-p', str(port), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no',
+                reply = in_guest(['ssh', '-p', str(port), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no',
                                         '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10',
-                                        'root@127.0.0.1', INSIDE], capture_output=True, text=True, timeout=60)
+                                        'root@127.0.0.1', INSIDE])
                 result['inside'] = dict(rc=reply.returncode, out=reply.stdout.strip().splitlines(), err=reply.stderr.strip()[-300:])
                 ssh = ['ssh', '-p', str(port), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
                        '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10', 'root@127.0.0.1']
@@ -213,11 +235,11 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
                 for path in map(Path, stage):
                     data = path.read_bytes()
                     # An old BusyBox (the stock image's 1.20) has md5sum but no sha256sum: check with what it has.
-                    put = subprocess.run(ssh + [f'cat > /tmp/{path.name} && chmod 755 /tmp/{path.name} && '
+                    put = in_guest(ssh + [f'cat > /tmp/{path.name} && chmod 755 /tmp/{path.name} && '
                                                 f'if which sha256sum >/dev/null 2>&1; then echo sha256:$(sha256sum /tmp/{path.name}); '
                                                 f'else echo md5:$(md5sum /tmp/{path.name}); fi'],
-                                         input=data, capture_output=True, timeout=60)
-                    seen = put.stdout.decode(errors='replace').strip()
+                                         data=data)
+                    seen = put.stdout.strip()
                     kind, _, digest = seen.partition(':')
                     digest = digest.split()[0] if digest else ''
                     want = sha256(path) if kind == 'sha256' else hashlib.md5(data).hexdigest()
@@ -229,7 +251,7 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
                     require(all(s['matches'] for s in staged), 'a staged file arrived altered; nothing run')
                     runs = []
                     for command in then:
-                        r = subprocess.run(ssh + [command], capture_output=True, text=True, timeout=60)
+                        r = in_guest(ssh + [command])
                         runs.append(dict(command=command, rc=r.returncode, out=r.stdout.strip().splitlines(), err=r.stderr.strip()[-300:]))
                     result['then'] = runs
             result['resets_during_watch'] = qmp.cmd('qom-get', path='/machine', property='resets') - resets

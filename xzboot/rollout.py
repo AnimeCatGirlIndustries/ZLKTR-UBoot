@@ -35,14 +35,11 @@ import json
 import os
 import re
 import shutil
-import signal
-import subprocess
-import threading
 import traceback
 from hashlib import sha256 as _sha256
 
 from .contract import PAGE, ROOT, published_image, require, sha256, verify_build
-from .emulator import B_BOOT_FILE, RunDir, free_port, guarded, guest, machine_seconds, machine_wait, tftp_put
+from .emulator import B_BOOT_FILE, RunDir, answered, free_port, guarded, guest, machine_seconds, machine_wait, runner, tftp_put
 from .fit import XS, ensure
 from .installation import LOCKED, delivery, guard_rows, names_source, slot_delivery, to_recovery, wait_ssh
 from .nand import MARKER_PAGES, RAW_PAGE, SLOTS, physical
@@ -316,10 +313,10 @@ def rollout(framework, args, info, package, out, case="rollout"):
             note("power-on: the starting loader runs again and fetches recovery by TFTP")
             if args.run.laid_out:
                 machine = wait_ssh(framework, void.parent, port, args.seconds)
-                _, table = machine.ssh("cat /proc/mtd")
+                _, table = answered(machine, "cat /proc/mtd")
                 number = next(int(line.split(":")[0][3:]) for line in table.splitlines() if line.rstrip().endswith('"ubi"'))
-                machine.ssh("dmesg -c >/dev/null")
-                rc, log = machine.ssh(f"ubiattach -m {number} -d 0 2>&1 && dmesg; ubidetach -d 0 2>&1")
+                rc, log = answered(machine, f"ubidetach -d 0 >/dev/null 2>&1; dmesg -c >/dev/null; "
+                                            f"ubiattach -m {number} -d 0 2>&1 && dmesg; ubidetach -d 0 2>&1")
                 (directory / "attach.log").write_text(log)
                 require(rc == 0, "the restored UBI partition did not attach")
                 counts = re.search(r"good PEBs: (\d+), bad PEBs: (\d+), corrupted PEBs: (\d+)", log)
@@ -359,23 +356,11 @@ def partition(name, build):
 def flashroot(port, operation, path, out, store, timeout=600):
     """The services project's flash-root verbs against the running recovery, through its emulator runner."""
     services = XS.parents[2]
-    process = subprocess.Popen([str(XS.parent / "python"), str(services / "tests/emulator/flashroot.py"), "--port", str(port),
-                                "--out", str(out), operation, str(path)], cwd=services, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                               start_new_session=True, env=dict(os.environ, XS_STORE=str(store)))
-    said = []
-    reader = threading.Thread(target=lambda: said.extend(process.stdout), daemon=True)   # the pipe is drained while the guard waits
-    reader.start()
-    try:
-        guarded(process, timeout, f"flash-root {operation}")
-    finally:
-        if process.poll() is None:
-            os.killpg(process.pid, signal.SIGKILL)
-        process.wait(10)
-        reader.join(10)
-        process.stdout.close()
-        out.with_suffix(".log").write_text("".join(said))
-    result = process
-    require(result.returncode == 0, f"flash-root {operation} failed: see {out.with_suffix('.log')}")
+    log = out.with_suffix(".log")
+    with runner([str(XS.parent / "python"), str(services / "tests/emulator/flashroot.py"), "--port", str(port), "--out", str(out), operation, str(path)],
+                log, cwd=services, env=dict(os.environ, XS_STORE=str(store))) as verb:
+        guarded(verb.process, timeout, f"flash-root {operation}")
+    require(verb.process.returncode == 0, f"flash-root {operation} failed: see {log}")
     return json.loads(out.read_text())
 
 

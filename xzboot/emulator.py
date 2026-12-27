@@ -3,8 +3,10 @@ import hashlib
 import importlib
 import json
 import os
+import queue
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -31,7 +33,7 @@ REFUSED = "BlockingIOError:"
 # and the lease command's own start-up and the lease's polling. Host time: no machine runs yet.
 START_MARGIN_SECONDS = 30
 # The one bound on the host's clock a guard has: past it the machine is taken as stopped or
-# hung. It is never a measure of a machine that is slow beside other work.
+# hung.
 HUNG_HOST_SECONDS = 3600
 # How long the monitor has, on the host's clock, to stop a machine whose case is over and give
 # its registers; past it they are left out and the emulator is ended.
@@ -78,7 +80,10 @@ def monitor_clock(qmp, process, host=time.monotonic):
 
 class Guard:
     """A wait's bound: `seconds` of the running machine's clock, and HUNG_HOST_SECONDS of the
-    host's for a machine that has stopped. It means hung, never slow. With no machine running
+    host's for a machine that has stopped. What the guest computes is counted, so a machine
+    slowed by other work has the same seconds for it. An idle guest's clock runs at the host's
+    pace, so a wait for a host program is bounded only as well as that program gets to run:
+    the seconds of such a wait are far above what it takes. With no machine running
     (`clock` None and none set) the seconds are the host's."""
     def __init__(self, seconds, clock=None, host=time.monotonic):
         self.seconds, self.clock, self.host = seconds, clock or _clock, host
@@ -112,16 +117,17 @@ class Guard:
 
 def machine_wait(seconds, check=None, poll=0.2):
     """Wait until the running machine's clock has moved on by `seconds`: a hold in the guest's
-    time (with no reset in it, the guest's uptime moves by the same). `check` is called before
-    each look at the clock, the last one after the time is up. A machine that does not get
-    there within the host bound is hung."""
+    time (with no reset in it, the guest's uptime moves by the same). `check` is called after
+    each look at the clock, the last time when the seconds are up. A machine that does not get
+    there within the host bound is hung, and with no machine running there is nothing to hold."""
+    machine_seconds()
     guard = Guard(seconds)
-    while True:
+    while guard.short():
         if check:
             check()
-        if not guard.short():
-            return
         time.sleep(poll)
+    if check:
+        check()
 
 
 def guarded(process, seconds, what, stop=None, poll=0.2):
@@ -135,6 +141,74 @@ def guarded(process, seconds, what, stop=None, poll=0.2):
         require(not guard.passed(), f"{what}: not done in {guard.said()}")
         time.sleep(poll)
     return guard
+
+
+class Runner:
+    """A services runner that works on the running machine, in a process group of its own; what
+    it says is read as it says it (`runner`)."""
+    def __init__(self, argv, **popen):
+        self.process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True, **popen)
+        self.said, self.waiting = [], queue.Queue()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+
+    def _read(self):
+        for line in self.process.stdout:
+            self.said.append(line)
+            self.waiting.put(line)
+        self.waiting.put(None)
+
+    def lines(self, seconds, what):
+        """Each line as it comes, until the runner has said its last. A runner that says nothing
+        for `seconds` of the machine's clock while a line is waited for is an error."""
+        while True:
+            guard = Guard(seconds)
+            while True:
+                try:
+                    line = self.waiting.get(timeout=0.2)
+                    break
+                except queue.Empty:
+                    require(not guard.passed(), f"{what}: silent for {guard.said()}")
+            if line is None:
+                return
+            yield line
+
+    def text(self):
+        return "".join(self.said)
+
+
+@contextmanager
+def runner(argv, log, **popen):
+    """A Runner for the block's life. On leaving, however that happens, its group is ended at
+    once (the host's program and its connection), it is reaped, and what it said is in `log`."""
+    started = Runner(argv, **popen)
+    try:
+        yield started
+        if started.process.poll() is not None:
+            started.reader.join(10)
+    finally:
+        try:
+            os.killpg(started.process.pid, signal.SIGKILL)
+        except OSError:
+            pass                                    # the group is already gone: the runner ended by itself
+        started.process.wait(10)
+        started.reader.join(10)
+        if not started.reader.is_alive():           # a reader still in its read holds the pipe: closing it would wait for that
+            started.process.stdout.close()
+        Path(log).write_text(started.text())
+
+
+def answered(machine, command, seconds=240):
+    """A command's answer from the guest: (its status, what it said). A connection that fails or
+    times out, which a machine beside other work can do to one that is right, is made again
+    until the guest answers, under a guard. So `command` must be one that can run twice."""
+    guard = Guard(seconds)
+    while True:
+        rc, said = machine.ssh(command)
+        if rc != 255:
+            return rc, said.strip()
+        require(not guard.passed(), f"no answer over SSH in {guard.said()}: {command[:120]}")
+        time.sleep(1)
 
 
 def recorded(out, case, run):

@@ -179,20 +179,32 @@ runs and stands while the machine is stopped. No case asserts a time on the host
 
 | What | Counted on | Where |
 |---|---|---|
-| A guard: a wait for a console line, an SSH answer, a services runner | the machine's clock (`/machine` `clock-ns`), for the seconds the case names; and 3,600 s of the host's clock for a machine that has stopped. It means hung, never slow | `Guard`, `guarded`, `Console.until` |
+| A guard: a wait for a console line, an SSH answer, a services runner | the machine's clock (`/machine` `clock-ns`), for the seconds the case names; and 3,600 s of the host's clock for a machine that has stopped | `Guard`, `guarded`, `Console.until`, `answered` |
+| A services runner that says nothing while a line of its is waited for | 600 s of the machine's clock | `Runner.lines` |
 | A hold: the release up 180 s with no reset (`release-*`, `rollout`); 5 s for a stopped loader that must not restart | the machine's clock, with no reset in the hold, which makes it the guest's uptime | `machine_wait` |
 | The deck held past the watchdog's period before the restart (`release-write` and its cut cases, 150 s) | the guest's own uptime, read over SSH at the hold's start and end | `restarted` in `xzboot/release_write.py` |
-| The hung kernel returned by the watchdog no sooner than 55 s (`auto-linux-hang`) | the machine's clock, which runs through the reset | `network_failure` |
+| The hung kernel returned by the watchdog no sooner than 55 s after the loader started it (`auto-linux-hang`) | the machine's clock, from the loader's `WDOG1 started` line to the reset (`/machine` `reset-ns`) | `network_failure` |
 | A time a result reports (`seconds_to_root`, `write_seconds`, `stock_prompt_seconds`) | the machine's clock | |
 
 An emulator that has exited, or whose monitor fails, ends every such wait at its next look,
 by name (`MachineGone`).
 
-What stays on the host's clock: the wait for the emulator's lease and for a started
-machine's sockets (no machine runs yet); the bound for a stopped machine; a services
-runner that says nothing for 3,600 s; and the stamps in `console.times`, which say when this
-host read a line. The services runners' own limits for a command over SSH are theirs, in
-the host's time.
+What the guest computes is counted, so a guest slowed by the host's other work has the same
+seconds for it. An idle guest's clock runs at the host's pace. A wait in which the guest
+idles while a host program works is therefore bounded only as well as that program gets to
+run, and its seconds are set far above what the program takes.
+
+What stays on the host's clock:
+
+- the wait for the emulator's lease and for a started machine's sockets (no machine runs yet);
+- the bound for a stopped machine;
+- one SSH connection of a case: 5 s to connect and 40 s to answer. A connection that ends
+  so is made again until the guest answers, under a guard (`answered`), and the commands
+  sent that way can run twice;
+- the services runners' own limits: 8 s to connect (`unit.py`), and a time for each command.
+  They are the ones the unit is written with and are not retried, so a machine slowed far
+  enough can still fail a case there, with the runner's error in the case's log;
+- the stamps in `console.times`, which say when this host read a line.
 
 A case whose machine the lease refused within `--lease-wait` ends `blocked` (exit 75) with
 its suite: not run, never a failure. A case a fault campaign needs first and runs itself
@@ -208,7 +220,7 @@ the host's clock), these are over ten minutes and so are not targeted checks as 
 |---|---|---|
 | `release-write` and its two cut cases | 1,467, 1,339 and 941 s | the full suite, before a flash; a writer change runs `release-write-admitted` and `release-write-refused` |
 | `rollout` | 2,809 s | the full suite, before a flash |
-| `release-write-admitted` | 761 s | its remedy, not built, is in [what a change reruns](release-write.md#what-a-change-reruns) |
+| `release-write-admitted` | 755 s | its remedy, not built, is in [what a change reruns](release-write.md#what-a-change-reruns) |
 | `kernel-faults`, its cut trial | 651 s: the resumed write rewrites the slot from a second machine | not built: a campaign's trials selectable by name, so a change to the slot writer runs `kernel-install` (378 s) and the refused erase (225 s), and the cut stays in the full suite |
 
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's

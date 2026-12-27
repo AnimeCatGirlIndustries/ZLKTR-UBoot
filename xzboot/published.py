@@ -8,7 +8,6 @@ Bump SCHEMA when a field's meaning changes.
 import json
 import os
 import re
-from pathlib import Path
 
 from .contract import FDT, FIT, INITRD, KERNEL, RAM_END, RAM_START, ROOT, SCRATCH, PAGE, build_store, check_ranges, require, sha256
 from .nand import (BCH, BOOT_SIZE, COPY_SIZE, COPY_STARTS, DBBT_PAGES, ERASE, FCB_COUNT_WORDS, FCB_FIELDS,

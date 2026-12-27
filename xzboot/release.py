@@ -8,7 +8,6 @@ build's loader into both copies and an identity record into env, then lets the l
 its own DHCP/TFTP of xdj/boot.itb, no typed commands. Passing proves `boot.ramdisk = optional`.
 """
 import json
-from pathlib import Path
 import re
 import shutil
 import struct
@@ -16,7 +15,7 @@ import traceback
 import zlib
 
 from .contract import PAGE, ROOT, require, sha256, verify_build
-from .emulator import B_BOOT_FILE, emu, RunDir, guest, load_framework, machine_seconds, machine_wait, recorded, tftp_put, framework_snapshot
+from .emulator import B_BOOT_FILE, emu, RunDir, answered, guest, load_framework, machine_seconds, machine_wait, recorded, tftp_put, framework_snapshot
 from .nand import BOOT_SIZE, RAW_PAGE, SLOTS, make_fixture, put_payload
 from .fit import load_spec, package, verify_package
 from .fit import package_dir as fit_package_dir
@@ -134,7 +133,7 @@ def release_boot(framework, args, info, package, out, case, base=None):
             # read and restarted over the network. Log in and read the line it booted with.
             from .installation import wait_ssh
             machine = wait_ssh(framework, void.parent, port, 60)
-            rc, out = machine.ssh("cat /proc/cmdline; ls /var/lib/config/dropbear")
+            rc, out = answered(machine, "cat /proc/cmdline; ls /var/lib/config/dropbear")
             require(rc == 0 and " dev " in f" {out.splitlines()[0]} " and "dropbear_ed25519_host_key" in out,
                     f"no SSH login on the release with its host key on config: {out[:200]!r}")
             result["ssh"] = dict(command_line=out.splitlines()[0].strip(), host_key="on config")
