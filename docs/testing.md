@@ -158,7 +158,8 @@ A full run of a suite writes its entry in [validation.json](../reference/validat
 with the hashes of everything it ran. A passed run of selected cases (`--case`) is added
 to the suite's list under `selected`, beside the suite's last full pass and never in its place: it is for a
 change to an input only those cases read, such as another kernel in the run file's images,
-and the next full pass of the suite removes it. A passed case keeps its logs and records but not
+and the next full pass of the suite removes it. One whose every case has a newer pass on the
+same loader build may be taken out before that, in a commit that says so. A passed case keeps its logs and records but not
 its bulk (captures, package images, network captures); a failed case keeps everything.
 
 The entries in that file are the latest full campaign, each naming the loader, kernel,

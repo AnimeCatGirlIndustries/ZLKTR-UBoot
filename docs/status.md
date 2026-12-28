@@ -33,17 +33,20 @@ panel timing or the unit's network ([testing](testing.md#evidence-and-its-limits
 ## Evidence by loader build
 
 The four full suites (diagnostic, utility, recovery, release) passed on build 0c45dcf8, the
-build on the unit (2026-12-23; the release suite's entry in validation.json has since been
-replaced by its pass on 64ac92ac, as a suite's entry is its last full pass). The recovery suite's 33 cases are held as three selected runs (21, 10 and 2
+build on the unit (2026-12-23; the entries of the release and utility suites in
+validation.json have since been replaced by their passes on 64ac92ac, as a suite's entry is
+its last full pass). The recovery suite's 33 cases are held as three selected runs (21, 10 and 2
 cases) beside an older full pass, because one run of all of them exceeds the two hours a
 background run is allowed here. On build 64ac92ac, which differs in the board's display code
 and one video driver option, these have run and passed: the release suite; diagnostic
 `slot-a`, `tftp-cycle`, `secondary-cycle`, `hub-no-link`; recovery `loader-install`,
 `kernel-install`, `loader-faults`, the sixteen `auto-*` cases, the five `release-write` cases and `rollout`.
 Since 2026-12-26 the machines run on the emulator's counted clock ([testing](testing.md#the-machines-clock)).
-The change that moved them reached the harness, its tests and these documents, not the loader.
+The change that moved them reached the harness, its tests, the run file's emulator and these
+documents, not the loader.
 Where each case last passed on that clock, by the commit whose `xzboot` sources its record in
-validation.json names:
+validation.json names (a case another needs first, such as `loader-install`, is in that one's
+evidence):
 
 | Sources | Cases |
 |---|---|
@@ -52,6 +55,11 @@ validation.json names:
 | none: they last passed on the host's clock | the other 12 `auto-*` cases, `kernel-install-a`, `loader-states`, `loader-a-states` and the other 17 cases of diagnostic |
 
 The full suite runs before a loader build goes to the unit.
+
+`rollout` attaches the restored UBI partition only when the run file's start is a laid-out
+chip, which no run file here names, so its pass above does not show that step. The step's own
+lines were run by hand on 2026-12-27, twice over, in recovery on a copy of the kept start
+chip: 1840 blocks good, none bad or corrupted, no UBI warning and no write.
 
 `boot-fit --stage` fails on the recovery image, before this change as after it: the file
 arrives, and the check of it in the guest asks for its hash program with `which`. The image's
