@@ -40,9 +40,22 @@ background run is allowed here. On build 64ac92ac, which differs in the board's 
 and one video driver option, these have run and passed: the release suite; diagnostic
 `slot-a`, `tftp-cycle`, `secondary-cycle`, `hub-no-link`; recovery `loader-install`,
 `kernel-install`, `loader-faults`, the sixteen `auto-*` cases, the five `release-write` cases and `rollout`.
-Since 2026-12-26 the machines run on the emulator's counted clock ([testing](testing.md#the-machines-clock));
-which cases have passed on it is in validation.json, by the emulator each record names.
-The utility suite and the rest of diagnostic and recovery have not run on it.
+Since 2026-12-26 the machines run on the emulator's counted clock ([testing](testing.md#the-machines-clock)).
+The change that moved them reached the harness, its tests and these documents, not the loader.
+Where each case last passed on that clock, by the commit whose `xzboot` sources its record in
+validation.json names:
+
+| Sources | Cases |
+|---|---|
+| e7002047, the last of the change | `auto-linux-hang`, `loader-install`, `loader-faults`, `loader-install-lost`, `kernel-install`, `kernel-faults`, `release-write-admitted`, `release-write-refused`, `rollout` |
+| 1e9a56e4, before the waits on SSH and on services runners took their last form | `release-write` and its two cut cases, `loader-a-install`, `loader-a-faults`, `recovery-tftp`, `auto-slot-b`, `auto-tftp-missing`, `auto-server-missing`, `primary-stop`, `slot-a`, `secondary-cycle`, `hub-no-link`; the utility and release suites |
+| none: they last passed on the host's clock | the other 12 `auto-*` cases, `kernel-install-a`, `loader-states`, `loader-a-states` and the other 17 cases of diagnostic |
+
+The full suite runs before a loader build goes to the unit.
+
+`boot-fit --stage` fails on the recovery image, before this change as after it: the file
+arrives, and the check of it in the guest asks for its hash program with `which`. The image's
+file list has `sha256sum` and neither `which` nor `md5sum`.
 
 ## Measured on the unit on 2026-12-24, and not
 
