@@ -37,10 +37,9 @@ build on the unit (2026-12-23; the entries of the release and utility suites in
 validation.json have since been replaced by their passes on 64ac92ac, as a suite's entry is
 its last full pass). The recovery suite's 33 cases are held as three selected runs (21, 10 and 2
 cases) beside an older full pass, because one run of all of them exceeds the two hours a
-background run is allowed here. On build 64ac92ac, which differs in the board's display code
-and one video driver option, these have run and passed: the release suite; diagnostic
-`slot-a`, `tftp-cycle`, `secondary-cycle`, `hub-no-link`; recovery `loader-install`,
-`kernel-install`, `loader-faults`, the sixteen `auto-*` cases, the five `release-write` cases and `rollout`.
+background run is allowed here.
+Build 64ac92ac differs in the board's display code and one video driver option; every case has
+passed on it, as below.
 Since 2026-12-26 the machines run on the emulator's counted clock ([testing](testing.md#the-machines-clock)).
 The change that moved them reached the harness, its tests, the run file's emulator and these
 documents, not the loader.
@@ -55,7 +54,7 @@ evidence):
 | e7002047, the last of the clock's change | `auto-linux-hang`, `loader-install`, `loader-faults`, `loader-install-lost`, `kernel-install`, `kernel-faults`, `release-write-admitted`, `release-write-refused` |
 | 1e9a56e4, before the waits on SSH and on services runners took their last form | the two cut cases of `release-write`, `recovery-tftp`, `auto-slot-b`, `auto-tftp-missing`, `auto-server-missing`, `primary-stop`, `slot-a`, `secondary-cycle`, `hub-no-link`; the utility and release suites |
 
-Every case has passed on that clock, on loader build 64ac92ac.
+Every case has passed on that clock, on loader build 64ac92ac (emulator v20261226-2).
 
 The full suite runs before a loader build goes to the unit.
 
