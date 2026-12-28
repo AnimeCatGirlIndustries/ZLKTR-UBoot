@@ -50,17 +50,18 @@ evidence):
 
 | Sources | Cases |
 |---|---|
-| e7002047, the last of the change | `auto-linux-hang`, `loader-install`, `loader-faults`, `loader-install-lost`, `kernel-install`, `kernel-faults`, `release-write-admitted`, `release-write-refused`, `rollout` |
-| 1e9a56e4, before the waits on SSH and on services runners took their last form | `release-write` and its two cut cases, `loader-a-install`, `loader-a-faults`, `recovery-tftp`, `auto-slot-b`, `auto-tftp-missing`, `auto-server-missing`, `primary-stop`, `slot-a`, `secondary-cycle`, `hub-no-link`; the utility and release suites |
-| none: they last passed on the host's clock | the other 12 `auto-*` cases, `kernel-install-a`, `loader-states`, `loader-a-states` and the other 17 cases of diagnostic |
+| df5bd475, with zlktr-services cb2c1cb (2026-12-27 and 28) | `rollout`, `loader-a-install`, `loader-a-faults` (the way back after a cut, whole), 12 `auto-*` cases, `kernel-install-a`, `loader-states`, `loader-a-states`, 17 cases of diagnostic |
+| a3e406ab | `release-write` |
+| e7002047, the last of the clock's change | `auto-linux-hang`, `loader-install`, `loader-faults`, `loader-install-lost`, `kernel-install`, `kernel-faults`, `release-write-admitted`, `release-write-refused` |
+| 1e9a56e4, before the waits on SSH and on services runners took their last form | the two cut cases of `release-write`, `recovery-tftp`, `auto-slot-b`, `auto-tftp-missing`, `auto-server-missing`, `primary-stop`, `slot-a`, `secondary-cycle`, `hub-no-link`; the utility and release suites |
+
+Every case has passed on that clock, on loader build 64ac92ac.
 
 The full suite runs before a loader build goes to the unit.
 
-`rollout`'s last step attaches the restored UBI partition. The pass above skipped it: the
-case then took only a unit's snapshot for a laid-out start, and now takes the chip it builds
-for one too. The step's lines were run by hand on 2026-12-27, twice over, in recovery on a
-copy of the kept start chip, which had been neither updated nor restored: 1840 blocks good,
-none bad or corrupted, no UBI warning and no write. No run of the case has shown the step yet.
+`rollout` on df5bd475 ran its last step, which the passes before it had skipped: the UBI
+partition, updated and then restored from the update's save, attaches with 1840 blocks good,
+none bad or corrupted, no UBI warning and no write.
 
 ## Measured on the unit on 2026-12-24, and not
 
