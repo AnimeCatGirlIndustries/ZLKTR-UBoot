@@ -16,6 +16,7 @@ import socket
 import hashlib
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import time
@@ -132,14 +133,69 @@ def store_file(guest_path):
     """The guest's command that stores its input as `guest_path` and says the hash of what it
     stored: `sha256:` or `md5:` and the digest. An old BusyBox (the stock image's 1.20) has only
     md5sum, and the recovery image has no `which` to ask with, so each is tried by running it."""
-    return (f'cat > {guest_path} && chmod 755 {guest_path} && '
-            f'if h=$(sha256sum {guest_path} 2>/dev/null); then echo "sha256:$h"; '
-            f'elif h=$(md5sum {guest_path} 2>/dev/null); then echo "md5:$h"; else echo "no hash program" >&2; exit 1; fi')
+    at = shlex.quote(str(guest_path))
+    return (f'cat > {at} && chmod 755 {at} && '
+            f'if h=$(sha256sum {at} 2>/dev/null); then echo "sha256:$h"; '
+            f'elif h=$(md5sum {at} 2>/dev/null); then echo "md5:$h"; else echo "no hash program" >&2; exit 1; fi')
+
+
+def guest_ssh(port):
+    """ssh to the guest, by the login's own key: the image's authorised key is its owner's, not
+    a test key. A connection of its own for each command: a shared one would outlive the machine."""
+    return ['ssh', '-S', 'none', '-p', str(port), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
+            '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10', 'root@127.0.0.1']
+
+
+# ssh's own status for a connection or a login that failed. A guest command that ends with it
+# reads the same.
+SSH_FAILED = 255
+
+
+def ask_guest(ssh, stage, then, result):
+    """The reads from inside, the files staged and the commands run, each recorded in `result`.
+    A read that fails is only recorded; a file that is not stored whole, or a command that was
+    not run, is an error."""
+    reply = in_guest(ssh + [INSIDE])
+    result['inside'] = dict(rc=reply.returncode, out=reply.stdout.strip().splitlines(), err=reply.stderr.strip()[-300:])
+    if stage:
+        result['staged'] = []
+    for path in map(Path, stage):
+        data = path.read_bytes()
+        put = in_guest(ssh + [store_file(f'/tmp/{path.name}')], data=data)
+        require(put.returncode == 0, f'{path.name} was not stored and hashed in the guest: {put.stderr.strip()[-300:]}')
+        kind, _, digest = put.stdout.strip().partition(':')
+        digest = digest.split()[0] if digest else ''
+        same = digest == (sha256(path) if kind == 'sha256' else hashlib.md5(data).hexdigest())
+        result['staged'].append(dict(file=str(path), sha256=sha256(path), guest=f'/tmp/{path.name}', guest_check=f'{kind}:{digest}', matches=same))
+        require(same, f'{path.name} arrived altered: {kind}:{digest} in the guest; no command run')
+    if then:
+        result['then'] = []
+    for command in then:
+        r = in_guest(ssh + [command])
+        result['then'].append(dict(command=command, rc=r.returncode, out=r.stdout.strip().splitlines(), err=r.stderr.strip()[-300:]))
+        require(r.returncode != SSH_FAILED, f'the command was not run in the guest: {command}: {r.stderr.strip()[-300:]}')
+
+
+def unmet_inside(port, stage, then, watch, result):
+    """What was asked of the guest and not done, as the error to raise, or None."""
+    try:
+        if result['ssh_banner'].startswith('SSH-'):
+            ask_guest(guest_ssh(port), stage, then, result)
+        else:
+            require(not (stage or then), f'SSH did not answer in the {watch} s watched: no file staged and no command run')
+    except ValueError as exc:
+        return exc
+    return None
+
+
+# How long after the kernel's start, on the machine's clock, SSH is first tried.
+QUIET_SECONDS = 20
 
 
 def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=600, breakpoint=None, stage=(), then=(), marker=None, fec=False, fec_entries=16, burst=0, link_after=None, burst_on=None):
     fit = Path(fit).resolve()
     require(fit.is_file() and fit.read_bytes()[:4] == b'\xd0\x0d\xfe\xed', f'not a FIT: {fit}')
+    require(watch > QUIET_SECONDS or not (stage or then), f'SSH is first tried {QUIET_SECONDS} s after the kernel starts: --stage and --then need a longer --watch than {watch} s')
     out = Path(out) if out else ROOT / 'build/test' / ('fit-' + time.strftime('%Y%m%d-%H%M%S'))
     out.mkdir(parents=True, exist_ok=False)
     run_file.check()
@@ -192,11 +248,10 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
             seen = len(console.data)
             if fec:
                 result['fec'] = []
-            # No probe in the first 20 s after the jump: nothing should be on the wire toward the guest
+            # No probe in the first QUIET_SECONDS after the jump: nothing should be on the wire toward the guest
             # before its driver has enabled receive (an emulator once held such frames; the board drops them).
-            quiet = 20
             while watched.short():
-                if machine_seconds() - jump >= quiet and not (banner or '').startswith('SSH-'):
+                if machine_seconds() - jump >= QUIET_SECONDS and not (banner or '').startswith('SSH-'):
                     banner = ssh_banner(port, 3)
                     if banner.startswith('SSH-'):
                         result['ssh_first_answer_after_jump'] = round(machine_seconds() - jump, 1)
@@ -237,35 +292,7 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
             if fec:
                 result['fec'].append(dict(after_jump=round(machine_seconds() - jump, 1), **fec_state(qmp, fec_entries)))
             result['ssh_banner'] = (banner or '').split('\r')[0]
-            require(result['ssh_banner'].startswith('SSH-') or not (stage or then),
-                    f'SSH did not answer in the {watch} s watched: no file staged and no command run')
-            if result['ssh_banner'].startswith('SSH-'):
-                # The login's own key: the image's authorised key is its owner's, not a test key.
-                # A connection of its own for each command: a shared one would outlive this machine.
-                ssh = ['ssh', '-S', 'none', '-p', str(port), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
-                       '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10', 'root@127.0.0.1']
-                reply = in_guest(ssh + [INSIDE])
-                result['inside'] = dict(rc=reply.returncode, out=reply.stdout.strip().splitlines(), err=reply.stderr.strip()[-300:])
-                staged = []
-                for path in map(Path, stage):
-                    data = path.read_bytes()
-                    put = in_guest(ssh + [store_file(f'/tmp/{path.name}')], data=data)
-                    require(put.returncode == 0, f'{path.name} was not stored and hashed in the guest: {put.stderr.strip()[-300:]}')
-                    seen = put.stdout.strip()
-                    kind, _, digest = seen.partition(':')
-                    digest = digest.split()[0] if digest else ''
-                    want = sha256(path) if kind == 'sha256' else hashlib.md5(data).hexdigest()
-                    staged.append(dict(file=str(path), sha256=sha256(path), guest=f'/tmp/{path.name}',
-                                       guest_check=f'{kind}:{digest}' if digest else None, matches=bool(digest) and digest == want))
-                if staged:
-                    result['staged'] = staged
-                require(all(s['matches'] for s in staged), 'a staged file arrived altered; nothing run')
-                if then:
-                    runs = []
-                    for command in then:
-                        r = in_guest(ssh + [command])
-                        runs.append(dict(command=command, rc=r.returncode, out=r.stdout.strip().splitlines(), err=r.stderr.strip()[-300:]))
-                    result['then'] = runs
+            unmet = unmet_inside(port, stage, then, watch, result)
             result['resets_during_watch'] = qmp.cmd('qom-get', path='/machine', property='resets') - resets
             result['lan_switch'] = hub_state(qmp)  # the rtl8309 model's registers and counters
             text = console.data.decode(errors='replace')
@@ -297,6 +324,8 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
         if pcap.exists() and shutil.which('tcpdump'):
             dump = subprocess.run(['tcpdump', '-nvr', str(pcap), 'udp port 67 or udp port 68'], capture_output=True, text=True).stdout
             result['dhcp_hostnames'] = sorted(set(re.findall(r'Hostname[^:\n]*: "([^"]+)"', dump)))
+        if unmet:           # raised once everything read of the boot is recorded
+            raise unmet
         result['status'] = 'done'
     except BlockingIOError as exc:
         result.update(status='blocked', error=str(exc))

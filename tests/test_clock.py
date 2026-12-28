@@ -1,5 +1,6 @@
 """The machine's clock: what a guard counts on, what a start asks of the launcher, and a case's
 result when its machine was refused."""
+import contextlib
 import socket
 import subprocess
 import tempfile
@@ -318,6 +319,67 @@ class BootFit(unittest.TestCase):
         self.assertEqual(self.store("sha256sum", "md5sum"), (0, "sha256:sha256sum-digest", ""))
         self.assertEqual(self.store("md5sum"), (0, "md5:md5sum-digest", ""))
         self.assertEqual(self.store(), (1, "", "no hash program"))
+
+    def ask(self, ssh, stage=(), then=()):
+        """ask_guest with `ssh`, a shell program standing for ssh that gets the guest's command as $1."""
+        result = {}
+        try:
+            bootfit.ask_guest(["sh", "-c", ssh, "ssh"], stage, then, result)
+        except ValueError as exc:
+            return result, str(exc)
+        return result, None
+
+    # The guest's shell: its /tmp is the test's, and it has only cat, chmod and a real SHA-256.
+    GUEST = 'sha256sum() { shasum -a 256 "$@"; }; eval "$(printf %s "$1" | sed "s|/tmp/|$PWD/|g")"'
+
+    def staged(self, name, data=b"bytes"):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(contextlib.chdir(directory))
+        (directory / "from").mkdir()
+        (directory / "from" / name).write_bytes(data)
+        return directory / "from" / name
+
+    def test_a_file_is_staged_whole_and_the_command_then_run(self):
+        path = self.staged("a b")
+        result, unmet = self.ask(self.GUEST, [path], ["cat '/tmp/a b'"])
+        self.assertIsNone(unmet)
+        self.assertEqual((result["staged"][0]["matches"], result["then"][0]["out"]), (True, ["bytes"]))
+
+    def test_an_altered_file_is_named_and_no_command_run(self):
+        path = self.staged("a")
+        result, unmet = self.ask(self.GUEST.replace("sha256sum() {", "sha256sum() { echo x >>$1;"), [path], ["true"])
+        self.assertIn("a arrived altered: sha256:", unmet)
+        self.assertEqual((result["staged"][0]["matches"], "then" in result), (False, False))
+
+    def test_a_file_that_cannot_be_stored_or_a_login_refused_fails_with_the_reason(self):
+        path = self.staged("a")
+        for ssh in ("echo 'No space left' >&2; exit 1", "echo 'No space left' >&2; exit 255"):
+            result, unmet = self.ask(ssh, [path], ["true"])
+            self.assertEqual((unmet, "then" in result), ("a was not stored and hashed in the guest: No space left", False))
+
+    def test_a_command_that_was_not_run_is_an_error_and_its_own_failure_is_not(self):
+        self.assertIsNone(self.ask("exit 3", then=["true"])[1])
+        result, unmet = self.ask("echo 'Permission denied' >&2; exit 255", then=["reboot"])
+        self.assertEqual((unmet, result["then"][0]["rc"]), ("the command was not run in the guest: reboot: Permission denied", 255))
+
+    def test_reads_that_fail_with_nothing_asked_are_only_recorded(self):
+        self.assertEqual(self.ask("exit 255"), ({"inside": {"rc": 255, "out": [], "err": ""}}, None))
+
+    def test_ssh_that_never_answers_fails_only_a_run_that_asked_something_of_it(self):
+        result = {"ssh_banner": ""}
+        self.assertIsNone(bootfit.unmet_inside(1, (), (), 90, result))
+        for asked in ((["file"], ()), ((), ["true"])):
+            self.assertIn("SSH did not answer in the 90 s watched", str(bootfit.unmet_inside(1, *asked, 90, result)))
+        self.assertEqual(result, {"ssh_banner": ""})
+
+    def test_a_watch_too_short_for_ssh_is_refused_before_anything_starts(self):
+        path = self.staged("a.itb", b"\xd0\x0d\xfe\xed")
+        with self.assertRaisesRegex(ValueError, "need a longer --watch than 20 s"):
+            bootfit.boot_fit(path, None, None, out=path.parent / "out", watch=20, then=["true"])
+        self.assertFalse((path.parent / "out").exists())
+
+    def test_a_connection_is_never_shared(self):
+        self.assertEqual(bootfit.guest_ssh(2222)[:5], ["ssh", "-S", "none", "-p", "2222"])
 
     def stub(self):
         ours, theirs = socket.socketpair()

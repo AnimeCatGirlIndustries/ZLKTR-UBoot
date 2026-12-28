@@ -122,11 +122,11 @@ def main(argv=None):
             from .checks import check
             check(args.build)
         elif args.command == "boot-fit":
-            from .bootfit import boot_fit
+            from .bootfit import SSH_FAILED, boot_fit
             path, result = boot_fit(args.fit, args.run, args.build, stick=args.stick, watch=args.watch, lease_wait=args.lease_wait, breakpoint=args.breakpoint, stage=args.stage, then=args.then, marker=args.marker, fec=args.fec, fec_entries=args.fec_entries, burst=args.burst, link_after=args.link_after, burst_on=args.burst_on)
             inside = result.get("inside", {})
             print(f"BOOT-FIT {result['status']}: {path}; fetched={result.get('loader', {}).get('fetched')} "
-                  f"ssh={'yes' if inside.get('rc') == 0 else 'no'} resets={result.get('resets_during_watch')} "
+                  f"ssh={'yes' if inside.get('rc', SSH_FAILED) != SSH_FAILED else 'no'} resets={result.get('resets_during_watch')} "
                   f"hostnames={result.get('dhcp_hostnames')}" + (f"; {result['error']}" if 'error' in result else ""))
             return 0 if result["status"] == "done" else 75 if result["status"] == "blocked" else 1
         elif args.command == "nand-image":
