@@ -40,6 +40,12 @@ Every write keeps its rule: the package is made from a fresh capture, its restor
 before it, the plan is read-only and says what will change, each block is read back, and a
 write that stops is resumed from the same package.
 
+The tool refuses to write without a checked restore. Before the first erase it reads the
+restore package or save whole against its manifest and finds that it puts back exactly what
+the flash holds at that moment; without one, or with one that does not, nothing is written.
+Today's writers do not ask: `xs bootloader install` starts with no restore package made, and
+the check is a step of the sitting.
+
 ## One update, one command
 
 Today a sitting is about twenty commands typed in order from [cutover](cutover.md). Proposed:
