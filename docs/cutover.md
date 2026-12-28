@@ -49,8 +49,10 @@ after 10 s.
 
 In every step that writes a loader copy or a kernel slot, S is a new capture (`xs bootloader
 capture --out S`) taken after the write before it, and I and R are made from that S. A package
-is bound to the loader copies its capture held, so one made from an older capture is refused at
-its plan, with nothing written.
+is bound to the loader copies its capture held, so one made before a later loader write is
+refused at its plan, with nothing written. The plan does not catch every old capture: when only
+the slot itself was written since, it can accept the package, and that R puts back the slot's
+older contents. Take the new capture every time; do not rely on the plan to ask for it.
 
 | # | Step | Command (from the host) | Writes | Proves |
 |---|---|---|---|---|
@@ -60,10 +62,10 @@ its plan, with nothing written.
 | 3 | Copy 2: a capture S (step 2's, if nothing was written since), the install package, then its restore package against the state it leaves; plan, install; a restart selecting copy 2 | `xzboot boot-package --copy 2 --snapshot S --target hardware --out I`; `xzboot boot-package --copy 2 --snapshot S --target hardware --restore S/boot.raw --after I --out R`; the two checks of R ([the way back](#the-way-back)); `xs bootloader plan I`; `xs bootloader install I`; `xs bootloader restart --mode secondary I` | copy 2's declared blocks | the new loader runs on the unit and fetches recovery |
 | 4 | Copy 1 the same way, from a new capture taken after copy 2 is written (FCBs name copy 2 during the write); a normal restart | as 3 with `--copy 1`, `--mode normal` | copy 1, the FCBs | entered as primary |
 | 5 | kernel_b: a new capture, the install package, restore package against its after-state; plan, install | `xzboot slot-package --slot b --snapshot S --fit-package <recovery> --out I`; `xzboot slot-package --slot b --snapshot S --restore S/kernel_b.raw --after I --target hardware --out R`; `xs kernel plan b I`; `xs kernel install b I` | kernel_b | |
-| 5a | A restart with nothing served: kernel_a's uImage rejected, kernel_b's recovery starts from flash | `xs select --clear`; restart | none | the slot read and verify on the unit |
+| 5a | Only while kernel_a holds no FIT (the first cut-over): a restart with nothing served: kernel_a's uImage rejected, kernel_b's recovery starts from flash. On a unit whose kernel_a holds a release FIT the same restart starts that release, so it proves nothing about kernel_b: skip it | `xs select --clear`; restart | none | the slot read and verify on the unit |
 | 6 | The system volume: plan (must say update), update; its save kept with the unit's records | `xs flashroot plan V`; `xs flashroot update V` | ubi only | config and data proved kept |
 | 7 | The release FIT by TFTP once, before it goes into a slot: root mounted, supervisor up, held 3 minutes with no reset | `xs select <release>`; restart | config and data (the supervisor's mounts) | the release on the unit |
-| 8 | kernel_a: a new capture, the install and restore packages; plan, install | as 5 with `--slot a`, the release package | kernel_a | |
+| 8 | Back to recovery first (step 7 leaves the release running, and the slot writer runs only from recovery): `xs select <recovery>`, a restart on the owner's word. Then kernel_a: a new capture, the install and restore packages; plan, install | as 5 with `--slot a`, the release package | kernel_a | |
 | 9 | Nothing served; a restart, then the owner's power-on | `xs select --clear`; restart; power-on | config and data | the release from kernel_a, warm and cold |
 | 10 | Every capture, package, restore package, the flash-root save and the logs kept with the unit's records; a whole-NAND snapshot after; the run file's `[rollout] present` moved to the loader now on the unit, and [status](status.md) to what each region holds | | none | the unit can be put back to any point, and the next rehearsal starts from what the unit holds |
 
