@@ -128,6 +128,15 @@ INSIDE = ('cat /proc/cmdline; ip -4 addr show 2>/dev/null | grep inet; echo deck
           'grep /run/stick /proc/mounts; free; grep -E "VmRSS|VmSize" /proc/$(pidof deck)/status 2>/dev/null')
 
 
+def store_file(guest_path):
+    """The guest's command that stores its input as `guest_path` and says the hash of what it
+    stored: `sha256:` or `md5:` and the digest. An old BusyBox (the stock image's 1.20) has only
+    md5sum, and the recovery image has no `which` to ask with, so each is tried by running it."""
+    return (f'cat > {guest_path} && chmod 755 {guest_path} && '
+            f'if h=$(sha256sum {guest_path} 2>/dev/null); then echo "sha256:$h"; '
+            f'elif h=$(md5sum {guest_path} 2>/dev/null); then echo "md5:$h"; else echo "no hash program" >&2; exit 1; fi')
+
+
 def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=600, breakpoint=None, stage=(), then=(), marker=None, fec=False, fec_entries=16, burst=0, link_after=None, burst_on=None):
     fit = Path(fit).resolve()
     require(fit.is_file() and fit.read_bytes()[:4] == b'\xd0\x0d\xfe\xed', f'not a FIT: {fit}')
@@ -228,22 +237,20 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
             if fec:
                 result['fec'].append(dict(after_jump=round(machine_seconds() - jump, 1), **fec_state(qmp, fec_entries)))
             result['ssh_banner'] = (banner or '').split('\r')[0]
+            require(result['ssh_banner'].startswith('SSH-') or not (stage or then),
+                    f'SSH did not answer in the {watch} s watched: no file staged and no command run')
             if result['ssh_banner'].startswith('SSH-'):
                 # The login's own key: the image's authorised key is its owner's, not a test key.
-                reply = in_guest(['ssh', '-p', str(port), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no',
-                                        '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10',
-                                        'root@127.0.0.1', INSIDE])
-                result['inside'] = dict(rc=reply.returncode, out=reply.stdout.strip().splitlines(), err=reply.stderr.strip()[-300:])
-                ssh = ['ssh', '-p', str(port), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
+                # A connection of its own for each command: a shared one would outlive this machine.
+                ssh = ['ssh', '-S', 'none', '-p', str(port), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
                        '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10', 'root@127.0.0.1']
+                reply = in_guest(ssh + [INSIDE])
+                result['inside'] = dict(rc=reply.returncode, out=reply.stdout.strip().splitlines(), err=reply.stderr.strip()[-300:])
                 staged = []
                 for path in map(Path, stage):
                     data = path.read_bytes()
-                    # An old BusyBox (the stock image's 1.20) has md5sum but no sha256sum: check with what it has.
-                    put = in_guest(ssh + [f'cat > /tmp/{path.name} && chmod 755 /tmp/{path.name} && '
-                                                f'if which sha256sum >/dev/null 2>&1; then echo sha256:$(sha256sum /tmp/{path.name}); '
-                                                f'else echo md5:$(md5sum /tmp/{path.name}); fi'],
-                                         data=data)
+                    put = in_guest(ssh + [store_file(f'/tmp/{path.name}')], data=data)
+                    require(put.returncode == 0, f'{path.name} was not stored and hashed in the guest: {put.stderr.strip()[-300:]}')
                     seen = put.stdout.strip()
                     kind, _, digest = seen.partition(':')
                     digest = digest.split()[0] if digest else ''
@@ -252,8 +259,8 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
                                        guest_check=f'{kind}:{digest}' if digest else None, matches=bool(digest) and digest == want))
                 if staged:
                     result['staged'] = staged
+                require(all(s['matches'] for s in staged), 'a staged file arrived altered; nothing run')
                 if then:
-                    require(all(s['matches'] for s in staged), 'a staged file arrived altered; nothing run')
                     runs = []
                     for command in then:
                         r = in_guest(ssh + [command])

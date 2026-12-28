@@ -61,10 +61,6 @@ chip, which no run file here names, so its pass above does not show that step. T
 lines were run by hand on 2026-12-27, twice over, in recovery on a copy of the kept start
 chip: 1840 blocks good, none bad or corrupted, no UBI warning and no write.
 
-`boot-fit --stage` fails on the recovery image, before this change as after it: the file
-arrives, and the check of it in the guest asks for its hash program with `which`. The image's
-file list has `sha256sum` and neither `which` nor `md5sum`.
-
 ## Measured on the unit on 2026-12-24, and not
 
 Seen by the owner: a cold start, standby (everything dark but the standby key's light), the

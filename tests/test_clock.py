@@ -299,6 +299,26 @@ class BootFit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not done in 5 s of the machine's clock: sleep 60"):
             bootfit.in_guest(["sh", "-c", "sleep 60"], seconds=5)
 
+    def store(self, *programs):
+        """store_file run by a shell that has only `programs`."""
+        with tempfile.TemporaryDirectory() as directory:
+            tools = Path(directory) / "bin"
+            tools.mkdir()
+            for name in ("cat", "chmod", *programs):
+                tool = tools / name
+                tool.write_text(f'#!/bin/sh\necho "{name}-digest  $1"\n') if name in programs else tool.symlink_to(f"/bin/{name}")
+                if name in programs:
+                    tool.chmod(0o755)
+            stored = Path(directory) / "file"
+            done = subprocess.run(["/bin/sh", "-c", bootfit.store_file(stored)], input=b"bytes", capture_output=True, env={"PATH": str(tools)})
+            self.assertEqual(stored.read_bytes(), b"bytes")
+            return done.returncode, done.stdout.decode().split(" ")[0].strip(), done.stderr.decode().strip()
+
+    def test_a_stored_file_is_hashed_with_what_the_image_has_and_no_which(self):
+        self.assertEqual(self.store("sha256sum", "md5sum"), (0, "sha256:sha256sum-digest", ""))
+        self.assertEqual(self.store("md5sum"), (0, "md5:md5sum-digest", ""))
+        self.assertEqual(self.store(), (1, "", "no hash program"))
+
     def stub(self):
         ours, theirs = socket.socketpair()
         self.addCleanup(ours.close)
