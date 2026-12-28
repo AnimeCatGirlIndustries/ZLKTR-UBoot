@@ -36,7 +36,7 @@ from .contract import ROOT, require, sha256, verify_build, whole_directory
 from .nand import RAW_BLOCK, check_fcb, driver_view, firmware_pages, firmware_payload, update_fcb
 
 RAW_BOOT = BOOT_SIZE // PAGE * RAW_PAGE
-from .slot import digest
+from .slot import NOTHING_TO_RESTORE, digest
 
 FILES = {"before": "boot-before.raw", "after": "boot-after.raw", "env": "env-before.raw", "ecc": "copy-ecc.bin",
          "redirect": "boot-redirect.raw"}
@@ -160,6 +160,7 @@ def write(out, build, operation, copy, target, before, after, env, ecc, record, 
     require(not out.exists(), "boot package directory already exists")
     redirect = driver_view(redirected(physical(before))) if copy == 1 else None
     plan = steps(before, after, copy, redirect)
+    require(plan or operation != "restore", NOTHING_TO_RESTORE)
     blobs = dict(before=before, after=after, env=env, ecc=ecc)
     if copy == 1 and plan:
         blobs["redirect"] = redirect

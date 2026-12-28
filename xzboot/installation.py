@@ -907,7 +907,7 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
                                               forward_state(snapshot, package, 'boot', directory / 'after'), back, 'emulator')['steps']
                 # The check before the write: its files are its manifest's, and the flash still holds what it puts back.
                 result['restore_plan'] = delivery(port, 'plan', back, directory / 'plan-restore.json', timeout=600)
-                require(result['restore_plan']['installed'], 'the restore package does not put back what the flash holds before the write')
+                require(result['restore_plan']['installed'] and result['restore_plan']['done'] == len(back_steps) > 0, 'the restore package does not put back what the flash holds before the write')
             qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard + (';' + fault['rule'] if fault else ''))
             result['plan'] = delivery(port, 'plan', package, directory / 'plan.json', timeout=600)
             result['install'] = delivery(port, 'install', package, directory / 'install.json', timeout=600, check=not fault,

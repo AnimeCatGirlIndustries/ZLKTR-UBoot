@@ -274,6 +274,17 @@ class WholeDirectory(unittest.TestCase):
                     self.assertTrue(list(out.glob("*.json")))
                     shutil.rmtree(out)
 
+    def test_a_restore_that_would_write_nothing_is_not_made(self):
+        """Made without the install it undoes, from the capture that already holds what it puts back:
+        the plan would call it installed, and the writer would refuse it once the install is there."""
+        boot, raw, out = bytes(bootcopy.RAW_BOOT), bytes(slot.RAW_SLOT), self.parent / "restore"
+        with mock.patch.object(bootcopy, "binding", return_value={}), mock.patch.object(slot, "binding", return_value={}):
+            for write in (lambda: bootcopy.write(out, "build", "restore", 2, "emulator", boot, boot, b"env", b"ecc", {}, {}),
+                          lambda: slot.write(out, "build", "b", "restore", "emulator", raw, raw, bytes(slot.SIZE), {}, {})):
+                with self.assertRaisesRegex(ValueError, "--after"):
+                    write()
+                self.assertFalse(out.exists())
+
     def test_a_file_and_a_directory_can_be_synced(self):
         (self.parent / "a").write_bytes(b"a")
         contract.synced(self.parent / "a")

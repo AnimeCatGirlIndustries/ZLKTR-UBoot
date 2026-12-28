@@ -30,6 +30,11 @@ MTD = {"a": 3, "b": 4}
 
 def files(slot):
     return {"before": f"kernel_{slot}-before.raw", "after": f"kernel_{slot}-after.raw", "ecc": "slot-ecc.bin"}
+
+
+# Such a package reads as installed before the write it was meant to undo, and is refused after it.
+NOTHING_TO_RESTORE = ("the snapshot already holds what this restore puts back: name the install package it undoes "
+                      "with --after, or there is nothing to restore")
 # One erase block of reserve at least: the reader skips bad blocks only inside the slot.
 FIT_LIMIT = SIZE - ERASE
 
@@ -118,12 +123,14 @@ def write(out, build, slot, kind, target, before, after, ecc, record, extra):
     require(not out.exists(), "slot package directory already exists")
     require(len(before) == len(after) == RAW_SLOT and len(ecc) == SIZE, "slot package lengths differ")
     blobs, names, start = dict(before=before, after=after, ecc=ecc), files(slot), SLOTS[slot][0]
+    changes = actions(before, after, start)
+    require(changes or kind != "restore", NOTHING_TO_RESTORE)
     manifest = dict(schema=3, kind="nand-slot", operation=kind, target=target, platform="pioneerdj,xdj-xz",
                     partition=dict(name=f"kernel_{slot}", mtd=MTD[slot], nand_offset=start, size=SIZE, erasesize=ERASE,
                                    writesize=PAGE, oobsize=RAW_PAGE - PAGE, bad_blocks=0),
                     snapshot={k: record[k] for k in ("boot_sha256", "env_sha256", "kernel_a_sha256", "kernel_b_sha256") if k in record},
                     files={name: dict(file=names[name], bytes=len(data), sha256=digest(data)) for name, data in blobs.items()},
-                    actions=actions(before, after, start), producer_sha256={p.name: sha256(p) for p in sorted(Path(__file__).parent.glob("*.py"))},
+                    actions=changes, producer_sha256={p.name: sha256(p) for p in sorted(Path(__file__).parent.glob("*.py"))},
                     contract=binding(Path(build)), **extra)
     with whole_directory(out) as making:
         for name, data in blobs.items():
