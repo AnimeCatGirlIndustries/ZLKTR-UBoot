@@ -1,3 +1,6 @@
+import errno
+import fcntl
+import shutil
 import struct
 import re
 import unittest
@@ -8,7 +11,7 @@ import tempfile
 import os
 from unittest import mock
 
-from xzboot import contract, runfile
+from xzboot import bootcopy, contract, runfile, slot
 from xzboot.contract import check_ranges, elf_entry, parse_imx, published_image
 from xzboot.ddr import BOARD, VENDOR, rendered, vendor_writes
 
@@ -193,7 +196,8 @@ class WholeDirectory(unittest.TestCase):
             (making / "a.raw").write_bytes(b"a")
             (making / "manifest.json").write_text("{}")
             self.assertFalse(self.out.exists())
-        self.assertEqual({name for name, there in seen if not there}, {"a.raw", "manifest.json", making.name})
+        self.assertEqual({name for name, there in seen if not there},
+                         {self.parent.name, "a.raw", "manifest.json", making.name})
         self.assertEqual(seen[-1], ("made", True))
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["a.raw", "manifest.json"])
         self.assertEqual([p.name for p in self.out.parent.iterdir()], ["restore"])
@@ -210,6 +214,65 @@ class WholeDirectory(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already exists"), contract.whole_directory(self.out):
             self.fail("made over an existing directory")
         self.assertEqual((self.out / "kept").read_text(), "kept")
+
+    def test_every_directory_made_for_it_is_on_the_disk(self):
+        out, seen = self.parent / "x" / "y" / "restore", []
+        with mock.patch.object(contract, "synced", seen.append), contract.whole_directory(out):
+            pass
+        for path in (self.parent, self.parent / "x", self.parent / "x" / "y"):
+            self.assertIn(path, seen)
+
+    def test_a_name_that_may_not_be_on_the_disk_is_taken_back(self):
+        def synced(path):
+            if self.out.exists():
+                raise OSError("disk gone")
+        with mock.patch.object(contract, "synced", synced), self.assertRaisesRegex(OSError, "disk gone"):
+            with contract.whole_directory(self.out) as making:
+                (making / "a.raw").write_bytes(b"a")
+        self.assertEqual(list(self.out.parent.iterdir()), [])
+
+    @unittest.skipUnless(hasattr(fcntl, "F_FULLFSYNC"), "the host has no full sync")
+    def test_a_volume_without_the_full_sync_gets_the_plain_one(self):
+        for code, plain in ((errno.ENOTSUP, True), (errno.EIO, False)):
+            with self.subTest(code=code), mock.patch.object(contract.fcntl, "fcntl", side_effect=OSError(code, "full")), \
+                    mock.patch.object(contract.os, "fsync") as fsync:
+                if plain:
+                    contract.synced(self.parent)
+                else:
+                    with self.assertRaises(OSError):
+                        contract.synced(self.parent)
+                self.assertEqual(fsync.called, plain)
+
+    def writers(self):
+        """Each producer of what a restore needs, on the smallest input it takes."""
+        capture = self.parent / "capture"
+        capture.mkdir()
+        (capture / "capture.json").write_text("{}")
+        (capture / "boot.raw").write_bytes(b"old")
+        after = self.parent / "after.raw"
+        after.write_bytes(b"new")
+        for path in (*capture.iterdir(), capture):
+            path.chmod(0o555 if path.is_dir() else 0o444)
+        self.addCleanup(capture.chmod, 0o755)
+        boot, raw = bytes(bootcopy.RAW_BOOT), bytes(slot.RAW_SLOT)
+        return (lambda out: bootcopy.write(out, "build", "install", 2, "emulator", boot, boot, b"env", b"ecc", {}, {}),
+                lambda out: slot.write(out, "build", "b", "install", "emulator", raw, raw, bytes(slot.SIZE), {}, {}),
+                lambda out: slot.after_state(capture, out, "boot", after))
+
+    def test_every_package_and_the_state_after_it_are_whole_or_absent(self):
+        def cut(path):
+            if Path(path).suffix == ".json":
+                raise OSError("cut")
+        with mock.patch.object(bootcopy, "binding", return_value={}), mock.patch.object(slot, "binding", return_value={}):
+            for number, write in enumerate(self.writers()):
+                with self.subTest(writer=number):
+                    out = self.parent / "made" / str(number)
+                    with mock.patch.object(contract, "synced", cut), self.assertRaisesRegex(OSError, "cut"):
+                        write(out)
+                    self.assertEqual(list(out.parent.iterdir()), [])
+                    write(out)
+                    self.assertTrue(list(out.glob("*.json")))
+                    shutil.rmtree(out)
 
     def test_a_file_and_a_directory_can_be_synced(self):
         (self.parent / "a").write_bytes(b"a")

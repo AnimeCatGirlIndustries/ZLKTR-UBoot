@@ -1,4 +1,5 @@
 """The XZ ROM image and memory contract shared by build, packaging and tests."""
+import errno
 import fcntl
 import hashlib
 import json
@@ -47,10 +48,15 @@ def build_store():
 
 def synced(path):
     """A file's or a directory's contents on the disk itself, past the drive's own cache where the
-    host can ask for that (macOS: fsync alone does not)."""
+    host and the volume can do that (macOS: fsync alone does not)."""
     handle = os.open(path, os.O_RDONLY)
     try:
-        fcntl.fcntl(handle, fcntl.F_FULLFSYNC) if hasattr(fcntl, "F_FULLFSYNC") else os.fsync(handle)
+        try:
+            fcntl.fcntl(handle, fcntl.F_FULLFSYNC) if hasattr(fcntl, "F_FULLFSYNC") else os.fsync(handle)
+        except OSError as error:
+            if error.errno not in (errno.ENOTSUP, errno.EINVAL, errno.ENOTTY):
+                raise
+            os.fsync(handle)
     finally:
         os.close(handle)
 
@@ -61,8 +67,12 @@ def whole_directory(out):
     what a restore needs is there whole before the write it undoes begins, or not there at all."""
     out = Path(out)
     require(not out.exists(), f"{out} already exists")
+    made = [p for p in (out.parent, *out.parent.parents) if not p.exists()]
     out.parent.mkdir(parents=True, exist_ok=True)
+    for path in reversed(made):
+        synced(path.parent)
     making = Path(tempfile.mkdtemp(prefix=f".{out.name}.", dir=out.parent))
+    named = False
     try:
         making.chmod(0o755)
         yield making
@@ -71,8 +81,11 @@ def whole_directory(out):
         synced(making)
         require(not out.exists(), f"{out} already exists")
         making.rename(out)
+        named = True
         synced(out.parent)
     except BaseException:
+        if named:
+            out.rename(making)
         shutil.rmtree(making, ignore_errors=True)
         raise
 

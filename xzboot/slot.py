@@ -43,7 +43,8 @@ def after_state(capture, directory, name, after):
     """A capture directory as it will read once a forward package is written: the same capture
     with one partition's raw image replaced by the package's declared result."""
     with whole_directory(directory) as making:
-        shutil.copytree(capture, making, dirs_exist_ok=True)
+        for path in Path(capture).iterdir():
+            shutil.copyfile(path, making / path.name)
         data = after.read_bytes()
         (making / f"{name}.raw").write_bytes(data)
         record = json.loads((making / "capture.json").read_text())

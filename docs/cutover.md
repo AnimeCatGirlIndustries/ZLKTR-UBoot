@@ -76,13 +76,25 @@ from any point.
 | A release that boots but misbehaves | A panic or a watchdog reset loops back through the network to kernel_a | serve recovery, restart, then restore or rewrite kernel_a |
 | Any point | | `xs flashroot restore <snapshot>` for ubi, and the restore packages in reverse |
 
-A loader's restore package starts from the finished install. On a copy left half written the
-writer refuses it, except at the four points that both writes pass through whole, and no new
-restore package can be made there, because the copy's boot blocks point at the other copy
-until the end. So the install is always finished first. This was read on the host on
-2026-12-27, for every step of a copy-1 write and with each step's block erased. A kernel
-slot's restore package is accepted over a half-written slot: it covers the same blocks,
-and the writer takes any bytes inside them (by reading; no case runs it).
+A cut loader write is always finished first: the same install package goes on from any point
+of either copy's write. Its restore package starts from the finished install, and the writer
+refuses it in between:
+
+- Copy 1: it is also accepted where all four boot blocks (the FCBs) point at copy 2 and copy 1
+  is wholly old or wholly new. No new restore package can be made while a boot block points
+  at copy 2 or is torn.
+- Copy 2: it is refused at every point in between. A new one can be made from a fresh capture
+  while only copy 2's own blocks have been touched, not once a boot block is torn or the
+  boot blocks disagree.
+
+This was read on the host on 2026-12-27 from both copies' packages of an emulator run, at every
+step and with each step's block erased; a boot-block step in a copy-2 write, which only a
+loader of another length has, by reading alone.
+
+A kernel slot's restore package is accepted over a half-written slot: it covers the same
+blocks, and the writer takes any bytes inside them. This too was read on the host; no
+emulator case runs it. A slot package is also bound to the loader copies as they were when it
+was made, so after a later loader write the loader is put back before the slot.
 
 After the cut-over the network is the only way to recovery: kernel_a boots, so kernel_b is
 reached only when kernel_a fails verification, and the console needs the UART, which is not
