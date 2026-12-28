@@ -1,8 +1,12 @@
 """The XZ ROM image and memory contract shared by build, packaging and tests."""
+import fcntl
 import hashlib
 import json
 import os
+import shutil
 import struct
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +43,38 @@ def build_store():
     require(path.is_dir(), f"ZLKTR_BUILD_DIR names {named}, which is not a directory "
                            "(the umbrella's tools/prepare-machine makes it on a new host)")
     return path
+
+
+def synced(path):
+    """A file's or a directory's contents on the disk itself, past the drive's own cache where the
+    host can ask for that (macOS: fsync alone does not)."""
+    handle = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.fcntl(handle, fcntl.F_FULLFSYNC) if hasattr(fcntl, "F_FULLFSYNC") else os.fsync(handle)
+    finally:
+        os.close(handle)
+
+
+@contextmanager
+def whole_directory(out):
+    """A directory to fill that becomes `out` only when the block ends well, all of it on the disk:
+    what a restore needs is there whole before the write it undoes begins, or not there at all."""
+    out = Path(out)
+    require(not out.exists(), f"{out} already exists")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    making = Path(tempfile.mkdtemp(prefix=f".{out.name}.", dir=out.parent))
+    try:
+        making.chmod(0o755)
+        yield making
+        for path in sorted(making.rglob("*"), reverse=True):
+            synced(path)
+        synced(making)
+        require(not out.exists(), f"{out} already exists")
+        making.rename(out)
+        synced(out.parent)
+    except BaseException:
+        shutil.rmtree(making, ignore_errors=True)
+        raise
 
 
 def sha256(path):

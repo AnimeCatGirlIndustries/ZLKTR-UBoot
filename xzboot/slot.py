@@ -18,7 +18,7 @@ from pathlib import Path
 from .contract import PAGE
 from .nand import ERASE, RAW_PAGE, physical
 
-from .contract import require, sha256
+from .contract import require, sha256, whole_directory
 from .published import binding
 from .nand import MARKER_PAGES, RAW_BLOCK, SLOTS, driver_view
 
@@ -42,12 +42,13 @@ def digest(data):
 def after_state(capture, directory, name, after):
     """A capture directory as it will read once a forward package is written: the same capture
     with one partition's raw image replaced by the package's declared result."""
-    shutil.copytree(capture, directory)
-    data = after.read_bytes()
-    (directory / f"{name}.raw").write_bytes(data)
-    record = json.loads((directory / "capture.json").read_text())
-    record[f"{name}_sha256"] = digest(data)
-    (directory / "capture.json").write_text(json.dumps(record, indent=2) + "\n")
+    with whole_directory(directory) as making:
+        shutil.copytree(capture, making, dirs_exist_ok=True)
+        data = after.read_bytes()
+        (making / f"{name}.raw").write_bytes(data)
+        record = json.loads((making / "capture.json").read_text())
+        record[f"{name}_sha256"] = digest(data)
+        (making / "capture.json").write_text(json.dumps(record, indent=2) + "\n")
     return directory
 
 
@@ -115,10 +116,7 @@ def write(out, build, slot, kind, target, before, after, ecc, record, extra):
     out = Path(out)
     require(not out.exists(), "slot package directory already exists")
     require(len(before) == len(after) == RAW_SLOT and len(ecc) == SIZE, "slot package lengths differ")
-    out.mkdir(parents=True)
     blobs, names, start = dict(before=before, after=after, ecc=ecc), files(slot), SLOTS[slot][0]
-    for name, data in blobs.items():
-        (out / names[name]).write_bytes(data)
     manifest = dict(schema=3, kind="nand-slot", operation=kind, target=target, platform="pioneerdj,xdj-xz",
                     partition=dict(name=f"kernel_{slot}", mtd=MTD[slot], nand_offset=start, size=SIZE, erasesize=ERASE,
                                    writesize=PAGE, oobsize=RAW_PAGE - PAGE, bad_blocks=0),
@@ -126,7 +124,10 @@ def write(out, build, slot, kind, target, before, after, ecc, record, extra):
                     files={name: dict(file=names[name], bytes=len(data), sha256=digest(data)) for name, data in blobs.items()},
                     actions=actions(before, after, start), producer_sha256={p.name: sha256(p) for p in sorted(Path(__file__).parent.glob("*.py"))},
                     contract=binding(Path(build)), **extra)
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    with whole_directory(out) as making:
+        for name, data in blobs.items():
+            (making / names[name]).write_bytes(data)
+        (making / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
 
 

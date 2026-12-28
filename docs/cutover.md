@@ -69,12 +69,20 @@ from any point.
 
 | From | If a write is cut or fails | Back |
 |---|---|---|
-| A loader copy | Every state a power cut can leave starts a complete, known loader: about 900 states checked on the host against the ROM's rules ([testing](testing.md#interrupted-loader-writes)) | its restore package (the copy's previous bytes) |
+| A loader copy | Every state a power cut can leave starts a complete, known loader: about 900 states checked on the host against the ROM's rules ([testing](testing.md#interrupted-loader-writes)) | the same install package again, which goes on from where the write stopped; then the restore package (the copy's previous bytes), if the old loader is wanted |
 | kernel_b | kernel_a's uImage and a torn kernel_b are both rejected, so the loader stops at its console. The network comes first at every boot and recovery is being served | its restore package |
 | ubi | The system volume is left unmountable (UBI's update marker); nothing boots it yet | `xs flashroot restore <save>` |
 | kernel_a | kernel_a is rejected; recovery starts from kernel_b | its restore package |
 | A release that boots but misbehaves | A panic or a watchdog reset loops back through the network to kernel_a | serve recovery, restart, then restore or rewrite kernel_a |
 | Any point | | `xs flashroot restore <snapshot>` for ubi, and the restore packages in reverse |
+
+A loader's restore package starts from the finished install. On a copy left half written the
+writer refuses it, except at the four points that both writes pass through whole, and no new
+restore package can be made there, because the copy's boot blocks point at the other copy
+until the end. So the install is always finished first. This was read on the host on
+2026-12-27, for every step of a copy-1 write and with each step's block erased. A kernel
+slot's restore package is accepted over a half-written slot: it covers the same blocks,
+and the writer takes any bytes inside them (by reading; no case runs it).
 
 After the cut-over the network is the only way to recovery: kernel_a boots, so kernel_b is
 reached only when kernel_a fails verification, and the console needs the UART, which is not

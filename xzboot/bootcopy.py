@@ -32,7 +32,7 @@ from .contract import PAGE
 from .nand import BOOT_SIZE, COPY_SIZE, COPY_STARTS, ERASE, FCB_PAGES, RAW_PAGE, physical
 from .published import ENV, binding
 
-from .contract import ROOT, require, sha256, verify_build
+from .contract import ROOT, require, sha256, verify_build, whole_directory
 from .nand import RAW_BLOCK, check_fcb, driver_view, firmware_pages, firmware_payload, update_fcb
 
 RAW_BOOT = BOOT_SIZE // PAGE * RAW_PAGE
@@ -160,12 +160,9 @@ def write(out, build, operation, copy, target, before, after, env, ecc, record, 
     require(not out.exists(), "boot package directory already exists")
     redirect = driver_view(redirected(physical(before))) if copy == 1 else None
     plan = steps(before, after, copy, redirect)
-    out.mkdir(parents=True)
     blobs = dict(before=before, after=after, env=env, ecc=ecc)
     if copy == 1 and plan:
         blobs["redirect"] = redirect
-    for name, data in blobs.items():
-        (out / FILES[name]).write_bytes(data)
     manifest = dict(schema=3, kind="nand-boot", operation=operation, copy=copy, target=target, platform="pioneerdj,xdj-xz",
                     partition=dict(name="boot", mtd=0, nand_offset=0, size=BOOT_SIZE, erasesize=ERASE,
                                    writesize=PAGE, oobsize=RAW_PAGE - PAGE, bad_blocks=0),
@@ -175,7 +172,10 @@ def write(out, build, operation, copy, target, before, after, env, ecc, record, 
                     steps=plan,
                     producer_sha256={p.name: sha256(p) for p in sorted(Path(__file__).parent.glob("*.py"))},
                     contract=binding(Path(build)), **extra)
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    with whole_directory(out) as making:
+        for name, data in blobs.items():
+            (making / FILES[name]).write_bytes(data)
+        (making / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
 
 

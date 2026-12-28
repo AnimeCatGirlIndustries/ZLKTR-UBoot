@@ -178,5 +178,44 @@ class ImageContract(unittest.TestCase):
             self.parse()
 
 
+class WholeDirectory(unittest.TestCase):
+    """What a restore needs is there whole and on the disk, or not at all."""
+    def setUp(self):
+        self.parent = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.out = self.parent / "made" / "restore"
+
+    def test_it_appears_whole_and_only_after_every_file_is_on_the_disk(self):
+        seen = []
+
+        def synced(path):
+            seen.append((Path(path).name, self.out.exists()))
+        with mock.patch.object(contract, "synced", synced), contract.whole_directory(self.out) as making:
+            (making / "a.raw").write_bytes(b"a")
+            (making / "manifest.json").write_text("{}")
+            self.assertFalse(self.out.exists())
+        self.assertEqual({name for name, there in seen if not there}, {"a.raw", "manifest.json", making.name})
+        self.assertEqual(seen[-1], ("made", True))
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["a.raw", "manifest.json"])
+        self.assertEqual([p.name for p in self.out.parent.iterdir()], ["restore"])
+
+    def test_a_failure_leaves_nothing_under_its_name_or_beside_it(self):
+        with self.assertRaisesRegex(OSError, "disk full"), contract.whole_directory(self.out) as making:
+            (making / "a.raw").write_bytes(b"a")
+            raise OSError("disk full")
+        self.assertEqual(list(self.out.parent.iterdir()), [])
+
+    def test_a_directory_that_is_there_is_never_replaced(self):
+        self.out.mkdir(parents=True)
+        (self.out / "kept").write_text("kept")
+        with self.assertRaisesRegex(ValueError, "already exists"), contract.whole_directory(self.out):
+            self.fail("made over an existing directory")
+        self.assertEqual((self.out / "kept").read_text(), "kept")
+
+    def test_a_file_and_a_directory_can_be_synced(self):
+        (self.parent / "a").write_bytes(b"a")
+        contract.synced(self.parent / "a")
+        contract.synced(self.parent)
+
+
 if __name__ == "__main__":
     unittest.main()
