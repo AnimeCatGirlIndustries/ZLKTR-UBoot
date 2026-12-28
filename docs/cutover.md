@@ -96,7 +96,9 @@ blocks, and the writer takes any bytes inside them. This too was read on the hos
 emulator case runs it. A slot package is also bound to the loader copies as they were when it
 was made. After a later loader write, make a new restore package from a fresh capture and the
 kept slot image (`xzboot slot-package --restore`); no loader write is needed. In the full way
-back, the packages in reverse order put the loader back first.
+back, run the packages strictly in the reverse of the order they were written: each then finds
+the loader copies it was made for. After the cut-over that is the slots first and the loader
+copies last.
 
 After the cut-over the network is the only way to recovery: kernel_a boots, so kernel_b is
 reached only when kernel_a fails verification, and the console needs the UART, which is not
