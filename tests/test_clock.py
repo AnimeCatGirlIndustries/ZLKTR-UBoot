@@ -360,7 +360,7 @@ class BootFit(unittest.TestCase):
     def test_a_command_that_was_not_run_is_an_error_and_its_own_failure_is_not(self):
         self.assertIsNone(self.ask("exit 3", then=["true"])[1])
         result, unmet = self.ask("echo 'Permission denied' >&2; exit 255", then=["reboot"])
-        self.assertEqual((unmet, result["then"][0]["rc"]), ("the command was not run in the guest: reboot: Permission denied", 255))
+        self.assertEqual((unmet, result["then"][0]["rc"]), ("the command was not run in the guest, or its connection was lost: reboot: Permission denied", 255))
 
     def test_reads_that_fail_with_nothing_asked_are_only_recorded(self):
         self.assertEqual(self.ask("exit 255"), ({"inside": {"rc": 255, "out": [], "err": ""}}, None))

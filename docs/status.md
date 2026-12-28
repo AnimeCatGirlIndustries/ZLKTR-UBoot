@@ -56,10 +56,11 @@ evidence):
 
 The full suite runs before a loader build goes to the unit.
 
-`rollout` attaches the restored UBI partition only when the run file's start is a laid-out
-chip, which no run file here names, so its pass above does not show that step. The step's own
-lines were run by hand on 2026-12-27, twice over, in recovery on a copy of the kept start
-chip: 1840 blocks good, none bad or corrupted, no UBI warning and no write.
+`rollout`'s last step attaches the restored UBI partition. The pass above skipped it: the
+case then took only a unit's snapshot for a laid-out start, and now takes the chip it builds
+for one too. The step's lines were run by hand on 2026-12-27, twice over, in recovery on a
+copy of the kept start chip, which had been neither updated nor restored: 1840 blocks good,
+none bad or corrupted, no UBI warning and no write. No run of the case has shown the step yet.
 
 ## Measured on the unit on 2026-12-24, and not
 

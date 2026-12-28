@@ -95,7 +95,8 @@ one path in one machine, each writer allowed only the blocks its package declare
    state the forward package declares, by the same helper as `--after` on the command line.
    Outside `ubi` the chip must be byte for byte the start. Inside it UBI moves what it
    writes: after an update the changed blocks are bounded and the partition must attach
-   with the good, bad and corrupted counts the chip implies, no UBI warning and no write;
+   with the good, bad and corrupted counts the chip implies, no UBI warning and no write
+   (a stock start has no volumes to attach, and the case says the step was not run);
    after an install every page reads back through ECC as at the start and every erased
    page is still erased. The start's loader then boots again.
 

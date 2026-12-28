@@ -53,6 +53,38 @@ def starts_laid_out(run):
     return "unit_chip" not in run.captures or run.laid_out
 
 
+def attach_step(run, attach):
+    """The last step's record: `attach`'s, or that it was not run and why."""
+    if not starts_laid_out(run):
+        return dict(run=False, said="the attach of the restored UBI partition was not run: the start holds stock data in the UBI range")
+    return dict(run=True, **attach())
+
+
+def attach_restored(machine, qmp, build, begin, directory):
+    """The restored UBI partition attached in recovery, every NAND write refused: the counts the
+    start chip implies, no UBI warning and no write."""
+    _, table = answered(machine, "cat /proc/mtd")
+    number = next(int(line.split(":")[0][3:]) for line in table.splitlines() if line.rstrip().endswith('"ubi"'))
+    rc, log = answered(machine, f"ubidetach -d 0 >/dev/null 2>&1; dmesg -c >/dev/null; "
+                                f"ubiattach -m {number} -d 0 2>&1 && dmesg; ubidetach -d 0 2>&1")
+    (directory / "attach.log").write_text(log)
+    require(rc == 0, "the restored UBI partition did not attach")
+    counts = re.search(r"good PEBs: (\d+), bad PEBs: (\d+), corrupted PEBs: (\d+)", log)
+    warnings = [l for l in log.splitlines() if re.search(r"ubi\d* (warning|error)|UBIFS.*(warning|error)", l, re.I)]
+    # The counts the chip itself implies: its UBI blocks, those marked bad at the start.
+    ubi = partition("ubi", build)
+    blocks = range(ubi["offset"] // 0x20000, (ubi["offset"] + ubi["bytes"]) // 0x20000)
+    start_cells = begin.read_bytes()
+    bad = sum(start_cells[b * 64 * RAW_PAGE + PAGE] != 0xff for b in blocks)
+    expected = (str(len(blocks) - bad), str(bad), "0")
+    require(counts and counts.groups() == expected,
+            f"the restored partition attaches with good/bad/corrupted {counts.groups() if counts else None}, not {expected}")
+    require(not warnings, f"UBI warnings attaching the restored partition: {warnings[:3]}")
+    require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "attaching the restored partition attempted a NAND write")
+    return dict(counts=counts.groups(), said=f"the restored UBI partition attaches: {counts.group(1)} good, {counts.group(2)} bad, "
+                                             f"{counts.group(3)} corrupted blocks; no UBI warning; no write")
+
+
 def rollout(framework, args, info, package, out, case="rollout"):
     from . import bootcopy, slot
     directory = out / case
@@ -317,31 +349,8 @@ def rollout(framework, args, info, package, out, case="rollout"):
             text = console.data.decode(errors="replace")
             require(banner not in text and names_source(text, "tftp"), "the restored chip did not boot recovery through the starting loader")
             note("power-on: the starting loader runs again and fetches recovery by TFTP")
-            if not starts_laid_out(args.run):
-                result["attach"] = "not run: the start holds stock data in the UBI range"
-                note(f"the attach of the restored UBI partition was {result['attach']}")
-            else:
-                machine = wait_ssh(framework, void.parent, port, args.seconds)
-                _, table = answered(machine, "cat /proc/mtd")
-                number = next(int(line.split(":")[0][3:]) for line in table.splitlines() if line.rstrip().endswith('"ubi"'))
-                rc, log = answered(machine, f"ubidetach -d 0 >/dev/null 2>&1; dmesg -c >/dev/null; "
-                                            f"ubiattach -m {number} -d 0 2>&1 && dmesg; ubidetach -d 0 2>&1")
-                (directory / "attach.log").write_text(log)
-                require(rc == 0, "the restored UBI partition did not attach")
-                counts = re.search(r"good PEBs: (\d+), bad PEBs: (\d+), corrupted PEBs: (\d+)", log)
-                warnings = [l for l in log.splitlines() if re.search(r"ubi\d* (warning|error)|UBIFS.*(warning|error)", l, re.I)]
-                result["attach"] = dict(counts=counts.groups() if counts else None, warnings=warnings)
-                # The counts the chip itself implies: its UBI blocks, those marked bad at the start.
-                ubi = partition("ubi", args.build)
-                blocks = range(ubi["offset"] // 0x20000, (ubi["offset"] + ubi["bytes"]) // 0x20000)
-                start_cells = begin.read_bytes()
-                bad = sum(start_cells[b * 64 * RAW_PAGE + PAGE] != 0xff for b in blocks)
-                expected = (str(len(blocks) - bad), str(bad), "0")
-                require(counts and counts.groups() == expected,
-                        f"the restored partition attaches with good/bad/corrupted {counts.groups() if counts else None}, not {expected}")
-                require(not warnings, f"UBI warnings attaching the restored partition: {warnings[:3]}")
-                require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "attaching the restored partition attempted a NAND write")
-                note(f"the restored UBI partition attaches: {counts.group(1)} good, {counts.group(2)} bad, {counts.group(3)} corrupted blocks; no UBI warning; no write")
+            result["attach"] = attach_step(args.run, lambda: attach_restored(wait_ssh(framework, void.parent, port, args.seconds), qmp, args.build, begin, directory))
+            note(result["attach"]["said"])
         result["status"] = "passed"
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"

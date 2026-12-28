@@ -146,8 +146,8 @@ def guest_ssh(port):
             '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10', 'root@127.0.0.1']
 
 
-# ssh's own status for a connection or a login that failed. A guest command that ends with it
-# reads the same.
+# ssh's own status for a login that failed or a connection that was lost, before the command or
+# under it (a command that restarts the guest). A guest command that ends with it reads the same.
 SSH_FAILED = 255
 
 
@@ -173,7 +173,7 @@ def ask_guest(ssh, stage, then, result):
     for command in then:
         r = in_guest(ssh + [command])
         result['then'].append(dict(command=command, rc=r.returncode, out=r.stdout.strip().splitlines(), err=r.stderr.strip()[-300:]))
-        require(r.returncode != SSH_FAILED, f'the command was not run in the guest: {command}: {r.stderr.strip()[-300:]}')
+        require(r.returncode != SSH_FAILED, f'the command was not run in the guest, or its connection was lost: {command}: {r.stderr.strip()[-300:]}')
 
 
 def unmet_inside(port, stage, then, watch, result):
@@ -293,6 +293,8 @@ def boot_fit(fit, run_file, build, out=None, stick=False, watch=90, lease_wait=6
                 result['fec'].append(dict(after_jump=round(machine_seconds() - jump, 1), **fec_state(qmp, fec_entries)))
             result['ssh_banner'] = (banner or '').split('\r')[0]
             unmet = unmet_inside(port, stage, then, watch, result)
+            if unmet:
+                result['unmet'] = str(unmet)        # kept if a later read fails: the guest may be gone
             result['resets_during_watch'] = qmp.cmd('qom-get', path='/machine', property='resets') - resets
             result['lan_switch'] = hub_state(qmp)  # the rtl8309 model's registers and counters
             text = console.data.decode(errors='replace')
