@@ -52,7 +52,7 @@ after 10 s.
 | 0 | Run file and loader committed and published; every image emulator-qualified on the same bytes; the TFTP server up | | | |
 | 1 | Serve the new recovery; restart or power on: the installed loader fetches it, when it is one that finds the boot server by itself (build 0c45dcf8 and later; 97c90f7b-ab and older do not). A unit whose loader is older writes loader copy 1 from its running release first ([the write from the release](release-write.md)) | `xs select <recovery>`; restart on the owner's word | none | the new recovery and its writer tools on the unit |
 | 2 | A whole-NAND snapshot and a loader capture, kept with the unit's records; compare with the rehearsal's start outside `ubi` (a difference: rehearse again from the new snapshot) | `xs bootloader capture --out <dir>` | none | the unit is what was rehearsed |
-| 3 | Copy 2: the install package, then its restore package against the state it leaves; plan, install; a restart selecting copy 2 | `xzboot boot-package --copy 2 --snapshot S --target hardware --out I`; `xzboot boot-package --copy 2 --snapshot S --target hardware --restore S/boot.raw --after I --out R`; `xs bootloader plan I`; `xs bootloader install I`; `xs bootloader restart --mode secondary I` | copy 2's declared blocks | the new loader runs on the unit and fetches recovery |
+| 3 | Copy 2: the install package, then its restore package against the state it leaves; plan, install; a restart selecting copy 2 | `xzboot boot-package --copy 2 --snapshot S --target hardware --out I`; `xzboot boot-package --copy 2 --snapshot S --target hardware --restore S/boot.raw --after I --out R`; `xs bootloader plan R`, which must say installed; `xs bootloader plan I`; `xs bootloader install I`; `xs bootloader restart --mode secondary I` | copy 2's declared blocks | the new loader runs on the unit and fetches recovery |
 | 4 | Copy 1 the same way (FCBs name copy 2 during the write); a normal restart | as 3 with `--copy 1`, `--mode normal` | copy 1, the FCBs | entered as primary |
 | 5 | kernel_b: install package, restore package against its after-state; plan, install | `xzboot slot-package --slot b --snapshot S --fit-package <recovery> --out I`; `xzboot slot-package --slot b --snapshot S --restore S/kernel_b.raw --after I --target hardware --out R`; `xs kernel plan b I`; `xs kernel install b I` | kernel_b | |
 | 5a | A restart with nothing served: kernel_a's uImage rejected, kernel_b's recovery starts from flash | `xs select --clear`; restart | none | the slot read and verify on the unit |
@@ -76,9 +76,24 @@ from any point.
 | A release that boots but misbehaves | A panic or a watchdog reset loops back through the network to kernel_a | serve recovery, restart, then restore or rewrite kernel_a |
 | Any point | | `xs flashroot restore <snapshot>` for ubi, and the restore packages in reverse |
 
-A cut loader write is always finished first: the same install package goes on from any point
-of either copy's write. Its restore package starts from the finished install, and the writer
-refuses it in between:
+**Before a loader write**, `xs bootloader plan R` on its restore package: it reads every file
+against the manifest and must say installed, because the flash still holds exactly what the
+package puts back. The writer does not ask for a restore package, so this step is the check.
+
+**After a cut**, finish first, then restore:
+
+1. While recovery still runs (a lost connection, a tool that stopped): no restart. Run
+   `xs bootloader install I` again, with the same package. If the unit lost its power, it comes
+   up through a complete loader; serve recovery, let it start, then the same command.
+2. When it says verified, and only if the old loader is wanted: `xs bootloader restore R`, from
+   the same recovery, with no restart in between.
+
+`loader-a-faults` runs this for copy 1: the plan of the restore package, a power cut inside
+the copy's firmware, the same install finished, the restore, and the whole chip compared with
+the start.
+
+The same install package goes on from any point of either copy's write. Its restore
+package starts from the finished install, and the writer refuses it in between:
 
 - Copy 1: it is also accepted where all four boot blocks (the FCBs) point at copy 2 and copy 1
   is wholly old or wholly new. No new restore package can be made while a boot block points

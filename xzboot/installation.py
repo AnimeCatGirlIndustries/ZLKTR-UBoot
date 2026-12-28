@@ -873,9 +873,11 @@ def package_sources(package):
 def copy_case(framework, args, info, recovery, out, case, fault=None):
     """Modern U-Boot into loader copy 1 over stock A, with modern B in copy 2. A cold start then
     enters modern A as primary and boots the TFTP FIT; a restore puts stock A back and a cold
-    start reaches stock A. Under a fault, every cold start must reach some loader."""
+    start reaches stock A. Under a fault, every cold start must reach some loader; after a cut the
+    same install package finishes the write and the restore package made before it puts back every byte."""
     from .rehearse import stock_prompt
     from . import bootcopy
+    from .slot import forward_state
     directory = out / case
     directory.mkdir()
     run = RunDir()
@@ -898,6 +900,14 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
             steps = manifest['steps']
             result['steps'] = steps
             guard = guard_rows(steps, 0)
+            if fault and fault.get('resume'):
+                # As in the cut-over: made before the write, against the state the install leaves.
+                back = directory / 'restore'
+                back_steps = bootcopy.restore(framework, args.build, 1, snapshot / 'boot.raw',
+                                              forward_state(snapshot, package, 'boot', directory / 'after'), back, 'emulator')['steps']
+                # The check before the write: its files are its manifest's, and the flash still holds what it puts back.
+                result['restore_plan'] = delivery(port, 'plan', back, directory / 'plan-restore.json', timeout=600)
+                require(result['restore_plan']['installed'], 'the restore package does not put back what the flash holds before the write')
             qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard + (';' + fault['rule'] if fault else ''))
             result['plan'] = delivery(port, 'plan', package, directory / 'plan.json', timeout=600)
             result['install'] = delivery(port, 'install', package, directory / 'install.json', timeout=600, check=not fault,
@@ -963,6 +973,17 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
                     expected = bytearray(before.read_bytes())
                     expected[:BOOT_SIZE // PAGE * RAW_PAGE] = after_physical
                     require(nand.read_bytes() == bytes(expected), 'resumed loader A install differs from the complete expected NAND')
+                    require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'resumed install attempted a protected write')
+                    result['checks'].append('the same install package finished the cut write')
+                    # The way back, from the same recovery with no restart in between.
+                    qmp.cmd('qom-set', path='/machine/gpmi', property='fault', value=guard_rows(back_steps, 0))
+                    qmp.cmd('cont')
+                    result['restore'] = delivery(port, 'restore', back, directory / 'restore.json', timeout=600)
+                    qmp.cmd('stop')
+                    require(qmp.cmd('qom-get', path='/machine/gpmi', property='fault-fired-fail') == 0, 'restore attempted a protected write')
+                    filecmp.clear_cache()
+                    require(filecmp.cmp(nand, before, shallow=False), 'the restore after a cut write did not return the complete NAND to the start')
+                    result['checks'].append('the restore package made before the write put back the complete NAND byte for byte')
                 else:
                     stock_prompt(console, args.seconds)
                     qmp.cmd('stop')
@@ -980,7 +1001,7 @@ def copy_case(framework, args, info, recovery, out, case, fault=None):
 
 
 def copy_faults(framework, args, info, recovery, out):
-    """The writer under one power cut in copy 1's firmware (resumed) and one refused write."""
+    """The writer under one power cut in copy 1's firmware (finished, then restored) and one refused write."""
     prerequisite = out / 'loader-a-install/result.json'
     normal = (json.loads(prerequisite.read_text()) if prerequisite.is_file() else
               needed(args, out, 'loader-a-install', lambda: copy_case(framework, args, info, recovery, out, 'loader-a-install')))
