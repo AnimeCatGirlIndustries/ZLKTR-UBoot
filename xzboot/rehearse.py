@@ -10,7 +10,7 @@ import traceback
 import zlib
 
 from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
-from .emulator import (COUNTERS, Guard, emu, machine_seconds, machine_wait, recorded, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, framework_commit, framework_snapshot,
+from .emulator import (COUNTERS, Guard, emu, machine_seconds, machine_wait, recorded, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, framework_commit, framework_snapshot, launcher_sources,
                        guest, hub_state, load_framework, tftp_put)
 from .fit import XS, load_spec, load_regions, verify_package
 from .published import BOOTM
@@ -608,7 +608,7 @@ def source_record(args, framework):
                 boot_template=dict(path=str(args.boot_raw), sha256=sha256(args.boot_raw)),
                 qemu_sha256=emulator["qemu_sha256"],
                 emulator=dict(checkout=str(emu()), commit=emulator["commit"], build_record_sha256=emulator["record_sha256"],
-                              launcher_sha256={str(p.relative_to(emu())): sha256(p) for p in sorted((emu() / "src/xz_emu").glob("*.py"))}),
+                              launcher_sha256=launcher_sources()),
                 framework_checkout=str(args.framework_dir), framework_commit=framework_commit(args.framework_dir),
                 framework_sha256={str(Path(m.__file__).relative_to(args.framework_dir)): sha256(m.__file__)
                                   for key, m in framework.items() if key != "nandpack"},
@@ -648,7 +648,7 @@ def suite_finish(args, out, report):
             for name, digest in report['services_sha256'].items():
                 require(sha256(services / name) == digest, f"services changed during suite: {name}")
             require(emulator_build()["record_sha256"] == report["emulator"]["build_record_sha256"] and
-                    all(sha256(emu() / n) == d for n, d in report["emulator"]["launcher_sha256"].items()), "emulator changed during suite")
+                    launcher_sources() == report["emulator"]["launcher_sha256"], "emulator changed during suite")
             require(sha256(args.build / "manifest.json") == report["build_manifest_sha256"], "build changed during suite")
     except Exception as exc:
         report.update(status="failed", error=f"{type(exc).__name__}: {exc}")

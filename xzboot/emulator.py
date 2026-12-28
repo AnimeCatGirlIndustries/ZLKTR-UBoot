@@ -282,6 +282,13 @@ def emulator_build():
     return dict(build, record_sha256=sha256(path))
 
 
+def launcher_sources():
+    """The launcher's Python sources by SHA-256: a suite's report names them and checks them at its end."""
+    found = {str(p.relative_to(emu())): sha256(p) for p in sorted((emu() / "src/zlktr_emu").glob("*.py"))}
+    require(found, f"no launcher sources at {emu() / 'src/zlktr_emu'}")
+    return found
+
+
 def free_port():
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))

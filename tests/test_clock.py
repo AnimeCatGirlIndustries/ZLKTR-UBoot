@@ -426,6 +426,17 @@ class Start(unittest.TestCase):
         self.assertNotIn("release-write-lost", rehearse.CASES)
 
 
+class Launcher(unittest.TestCase):
+    def test_a_report_names_the_launcher_s_sources_and_none_found_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(emulator, "emu", lambda: Path(directory)):
+            with self.assertRaisesRegex(ValueError, "launcher"):
+                emulator.launcher_sources()
+            source = Path(directory) / "src/zlktr_emu/cli.py"
+            source.parent.mkdir(parents=True)
+            source.write_text("x")
+            self.assertEqual(emulator.launcher_sources(), {"src/zlktr_emu/cli.py": emulator.sha256(source)})
+
+
 class Recorded(unittest.TestCase):
     def test_a_case_result_is_written_as_its_result_json(self):
         with tempfile.TemporaryDirectory() as directory:
