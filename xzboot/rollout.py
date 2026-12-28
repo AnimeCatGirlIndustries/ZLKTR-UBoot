@@ -47,6 +47,12 @@ from .slot import forward_state
 from .release import INIT, LOADER_BANNER, MOUNTED, RELEASE_HOLD, chip, ubi_writes_only
 
 
+def starts_laid_out(run):
+    """Whether the case's start has UBI volumes in its UBI partition: the chip built here always
+    has, and a unit's snapshot when its run file says so (a stock one holds stock data there)."""
+    return "unit_chip" not in run.captures or run.laid_out
+
+
 def rollout(framework, args, info, package, out, case="rollout"):
     from . import bootcopy, slot
     directory = out / case
@@ -186,7 +192,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 guard("clear;" + ";".join(f"fail {op} {a}-{b} times=always" for a, b in ((0, first - 1), (last + 1, 131071))
                                           for op in ("program", "erase")))
                 review = flashroot(port, "plan", args.run.system_volume, directory / "plan-flashroot.json", store)
-                operation = review.get("operation") or ("update" if args.run.laid_out else "install")
+                operation = review.get("operation") or ("update" if starts_laid_out(args.run) else "install")
                 done = flashroot(port, operation, args.run.system_volume, directory / f"{operation}-flashroot.json", store, timeout=3000)
                 require(done.get("passed") and refused() == 0, f"the flash-root {operation} failed or wrote outside the UBI partition")
                 saved = sorted((store / "flashroot").iterdir())[-1]
@@ -311,7 +317,10 @@ def rollout(framework, args, info, package, out, case="rollout"):
             text = console.data.decode(errors="replace")
             require(banner not in text and names_source(text, "tftp"), "the restored chip did not boot recovery through the starting loader")
             note("power-on: the starting loader runs again and fetches recovery by TFTP")
-            if args.run.laid_out:
+            if not starts_laid_out(args.run):
+                result["attach"] = "not run: the start holds stock data in the UBI range"
+                note(f"the attach of the restored UBI partition was {result['attach']}")
+            else:
                 machine = wait_ssh(framework, void.parent, port, args.seconds)
                 _, table = answered(machine, "cat /proc/mtd")
                 number = next(int(line.split(":")[0][3:]) for line in table.splitlines() if line.rstrip().endswith('"ubi"'))
