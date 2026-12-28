@@ -83,9 +83,9 @@ refuses it in between:
 - Copy 1: it is also accepted where all four boot blocks (the FCBs) point at copy 2 and copy 1
   is wholly old or wholly new. No new restore package can be made while a boot block points
   at copy 2 or is torn.
-- Copy 2: it is refused at every point in between. A new one can be made from a fresh capture
-  while only copy 2's own blocks have been touched, not once a boot block is torn or the
-  boot blocks disagree.
+- Copy 2: it is refused at every point in between, unless the write changes one block
+  only. A new one can be made from a fresh capture while only copy 2's own blocks have been
+  touched, not once a boot block is torn or the boot blocks disagree.
 
 This was read on the host on 2026-12-27 from both copies' packages of an emulator run, at every
 step and with each step's block erased; a boot-block step in a copy-2 write, which only a
@@ -94,7 +94,9 @@ loader of another length has, by reading alone.
 A kernel slot's restore package is accepted over a half-written slot: it covers the same
 blocks, and the writer takes any bytes inside them. This too was read on the host; no
 emulator case runs it. A slot package is also bound to the loader copies as they were when it
-was made, so after a later loader write the loader is put back before the slot.
+was made. After a later loader write, make a new restore package from a fresh capture and the
+kept slot image (`xzboot slot-package --restore`); no loader write is needed. In the full way
+back, the packages in reverse order put the loader back first.
 
 After the cut-over the network is the only way to recovery: kernel_a boots, so kernel_b is
 reached only when kernel_a fails verification, and the console needs the UART, which is not
