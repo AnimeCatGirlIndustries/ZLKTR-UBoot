@@ -2,34 +2,31 @@
 
 One machine, started at ROM reset, with the write guard allowing only what each package declares:
 
-  1. The present loader (the run file's `[rollout] present`, a published build: the one the
-     unit holds) is in both copies; both
-     kernel slots hold the stock images; the UBI partition is laid out with a system volume.
-     Power-on fetches recovery by TFTP.
-  2. From recovery, the services writer puts the next loader (the run file's build, the one
-     under test) into copy 2. A restart selects copy 2, which fetches recovery itself.
-  3. The writer puts the next loader into copy 1 (FCBs on copy 2 meanwhile). A restart enters
-     it as primary; it fetches recovery: network boot through the new loader.
-  4. The slot writer puts recovery into kernel_b. From that recovery, the services flash-root
-     tool puts the run file's system volume into the UBI partition: `update` (the system volume
-     alone, saved first, config and data unchanged) on a laid-out chip, or `install` (the whole
-     partition saved, then laid out) on one that is not. The slot writer puts the release FIT
-     into kernel_a.
-  5. The server offers nothing. A restart reads kernel_a and the release kernel mounts its root
-     from flash and runs the supervisor, without one write to NAND. A power-on does the same.
-  6. The way back. Before each write above, its restore package was made from the capture taken
-     then, against the state the forward package declares. Now, from recovery fetched through
-     the next loader, they run in reverse: kernel_a, the UBI partition (from the flash-root tool's save), kernel_b,
-     loader copy 1, loader copy 2. Every byte outside the UBI partition must be what it was at the
-     start. Inside it, UBI writes through wear levelling, so after an update and its restore the
-     cells differ though the volumes do not: the tool checks the volumes read back, and the case
-     bounds how many blocks changed. The chip must then boot as it did.
+  1. The chip holds what the unit holds, by the run file: the present loader in both copies, the
+     installed release and recovery in the kernel slots, the installed system volume
+     (release_write.start_chip). Power-on fetches recovery by TFTP.
+  2. From recovery, the services writer puts the next loader (the run file's build, the one under
+     test) into copy 1 (FCBs on copy 2 meanwhile). Copy 2 keeps the present loader: on the unit it
+     is written only once copy 1 has started it cold. A restart enters copy 1 as primary, and it
+     fetches recovery.
+  3. A restart with nothing served: the next loader starts the installed release from kernel_a.
+  4. The slot writer puts recovery into kernel_b. From that recovery, the services flash-root tool
+     puts the run file's system volume into the UBI partition: the system volume alone, saved
+     first, config and data unchanged.
+  5. The release is served by TFTP once: it mounts the new system volume and stays up, before it is
+     in any slot. Then recovery again, and the slot writer puts the release into kernel_a.
+  6. The server offers nothing. A restart reads kernel_a and the release kernel mounts its root from
+     flash and runs the supervisor, without one write to NAND before it. A power-on does the same.
+  7. The way back. Before each write above, its restore package was made from the capture taken
+     then, against the state the forward package declares. Now, from recovery fetched through the
+     next loader, they run in reverse: kernel_a, the UBI partition (from the flash-root tool's
+     save), kernel_b, loader copy 1. Every byte outside the UBI partition must be what it was at
+     the start. Inside it, UBI writes through wear levelling, so the cells differ though the
+     volumes do not: the tool checks the volumes read back, and the case bounds how many blocks
+     changed. The chip must then boot as it did.
 
-With a private run file that names `unit_chip` (a whole-chip snapshot of the unit), the start is
-the unit's own flash, used whole: its installed loader copies, FCBs, environment, kernel slots and
-UBI range. On a laid-out snapshot the flash-root step is an update; on a stock one, an install
-and, on the way back, the whole-partition restore. Without it, the start is built from the run file's
-present build and the stock slot captures.
+With a private run file that names `unit_chip` (a whole-chip snapshot of the unit, laid out), the
+start is the unit's own flash, used whole.
 """
 import json
 import os
@@ -38,26 +35,13 @@ import shutil
 import traceback
 from hashlib import sha256 as _sha256
 
-from .contract import PAGE, ROOT, published_image, require, sha256, verify_build
+from .contract import PAGE, ROOT, require, sha256, verify_build
 from .emulator import B_BOOT_FILE, RunDir, answered, free_port, guarded, guest, machine_seconds, machine_wait, runner, tftp_put
 from .fit import XS, ensure
 from .installation import LOCKED, delivery, guard_rows, names_source, slot_delivery, to_recovery, wait_ssh
-from .nand import MARKER_PAGES, RAW_PAGE, SLOTS, physical
+from .nand import MARKER_PAGES, RAW_PAGE, SLOTS
 from .slot import forward_state
-from .release import INIT, LOADER_BANNER, MOUNTED, RELEASE_HOLD, chip, ubi_writes_only
-
-
-def starts_laid_out(run):
-    """Whether the case's start has UBI volumes in its UBI partition: the chip built here always
-    has, and a unit's snapshot when its run file says so (a stock one holds stock data there)."""
-    return "unit_chip" not in run.captures or run.laid_out
-
-
-def attach_step(run, attach):
-    """The last step's record: `attach`'s, or that it was not run and why."""
-    if not starts_laid_out(run):
-        return dict(run=False, said="the attach of the restored UBI partition was not run: the start holds stock data in the UBI range")
-    return dict(run=True, **attach())
+from .release import INIT, LOADER_BANNER, MOUNTED, RELEASE_HOLD, ubi_writes_only
 
 
 def attach_restored(machine, qmp, build, begin, directory):
@@ -112,22 +96,14 @@ def rollout(framework, args, info, package, out, case="rollout"):
                         stream.seek((block * 64 + page) * RAW_PAGE + PAGE)
                         stream.write(b"\0")
             result["bad_blocks_marked"] = args.run.bad_blocks
-            # Used whole: a laid-out snapshot gets the flash-root update, a stock one its install.
-            result["start"] = "the unit's whole-chip snapshot" + (", laid out" if args.run.laid_out else ", stock data in the UBI range")
+            result["start"] = "the unit's whole-chip snapshot"
         else:
-            present = args.run.present_build
-            require(present is not None, "the run file names neither a whole-chip snapshot nor a [rollout] present build")
-            result["present"] = json.loads((present / "manifest.json").read_text())["build_id"]
-            require(result["present"] != result["next"], "the present build is the one under test: nothing to roll out")
-            chip(framework, args, {"image": published_image(present)}, recovery[0], nand, build=present)
-            with nand.open("r+b") as stream:                   # both slots as the unit shipped
-                for name in ("a", "b"):
-                    start, size = SLOTS[name]
-                    data = physical(args.run.captures[f"stock_kernel_{name}"].read_bytes())
-                    require(len(data) == size // PAGE * RAW_PAGE, f"stock kernel_{name} is not a whole slot")
-                    stream.seek(start // PAGE * RAW_PAGE)
-                    stream.write(data)
-            result["start"] = "the present published build in both copies, stock kernel slots, UBI partition laid out"
+            from .release_write import start_chip
+            keep, start, record = start_chip(framework, args, out)
+            shutil.copyfile(start, nand)
+            keep.close(True)
+            require(record["present"] != result["next"], "the present build is the one under test: nothing to roll out")
+            result["start"] = dict(record, what="what the unit holds, by the run file")
         begin = run.path / "start.img"
         shutil.copyfile(nand, begin)
         restores = []                                          # (kind, package), in the order made
@@ -162,59 +138,50 @@ def rollout(framework, args, info, package, out, case="rollout"):
             to_recovery(framework, args, console, void.parent, port, tftp, recovery)
             note("power-on: the present loader fetched recovery by TFTP")
 
-            for copy, mode in ((2, "secondary"), (1, "normal")):
-                snapshot = directory / f"capture-copy{copy}"
-                delivery(port, "capture", snapshot, directory / f"capture-copy{copy}.json")
-                loader = directory / f"copy{copy}"
-                manifest = bootcopy.install(framework, nxt, copy, snapshot, loader, "emulator")
-                require(manifest["steps"], f"copy {copy} already holds the next build")
-                # The way back, made now: this capture's copy, onto the state the write will leave.
-                back = directory / f"restore-copy{copy}"
-                bootcopy.restore(framework, nxt, copy, snapshot / "boot.raw", forward_state(snapshot, loader, "boot", directory / f"after-copy{copy}"),
-                                 back, "emulator")
-                restores.append(("copy", copy, back))
-                guard(guard_rows(manifest["steps"], 0))
-                delivery(port, "plan", loader, directory / f"plan-copy{copy}.json", timeout=600)
-                delivery(port, "install", loader, directory / f"install-copy{copy}.json", timeout=600)
-                require(refused() == 0, f"the copy {copy} write touched a block its package did not declare")
-                text = restart(loader, mode, f"copy{copy}")
-                require(banner in text and text.count("U-Boot 2026.10-xdj-xz") == 1, f"the restart did not run the next loader from copy {copy}")
-                require("zlktr.source=tftp" in text and text.count("sha256+ OK") == 3, f"copy {copy} did not fetch and verify recovery")
-                if copy == 1:
-                    require("failure stops at the console" in text, "copy 1 was not entered as primary")
-                note(f"next loader written to copy {copy} ({len(manifest['steps'])} blocks); restart ran it and it fetched recovery by TFTP")
+            snapshot = directory / "capture-copy1"
+            delivery(port, "capture", snapshot, directory / "capture-copy1.json")
+            loader = directory / "copy1"
+            manifest = bootcopy.install(framework, nxt, 1, snapshot, loader, "emulator")
+            require(manifest["steps"], "copy 1 already holds the next build")
+            # The way back, made now: this capture's copy, onto the state the write will leave.
+            back = directory / "restore-copy1"
+            bootcopy.restore(framework, nxt, 1, snapshot / "boot.raw", forward_state(snapshot, loader, "boot", directory / "after-copy1"),
+                             back, "emulator")
+            restores.append(("copy", 1, back))
+            guard(guard_rows(manifest["steps"], 0))
+            delivery(port, "plan", loader, directory / "plan-copy1.json", timeout=600)
+            delivery(port, "install", loader, directory / "install-copy1.json", timeout=600)
+            require(refused() == 0, "the copy 1 write touched a block its package did not declare")
+            text = restart(loader, "normal", "copy1")
+            require(banner in text and text.count("U-Boot 2026.10-xdj-xz") == 1, "the restart did not run the next loader from copy 1")
+            require("zlktr.source=tftp" in text and text.count("sha256+ OK") == 3, "copy 1 did not fetch and verify recovery")
+            require("failure stops at the console" in text, "copy 1 was not entered as primary")
+            note(f"next loader written to copy 1 ({len(manifest['steps'])} blocks); restart ran it and it fetched recovery by TFTP")
 
-            # The window before kernel_b holds the new recovery: a restart with no network. The next
-            # loader rejects kernel_a (a stock uImage: no FIT) and starts what kernel_b holds: on the
-            # unit's snapshot its old recovery FIT; on stock slots nothing, and it stops at its console.
+            def recovery_again():
+                """Recovery served, and a reset: on the unit a power cycle, or the release's own restart."""
+                tftp_put(tftp, B_BOOT_FILE, recovery[0])
+                guard(LOCKED)
+                start = len(console.data)
+                qmp.cmd("system_reset")
+                console.until(b"Not backgrounding", args.seconds + 60, start)
+                wait_ssh(framework, void.parent, port, args.seconds)
+
+            # A restart with nothing served before the slots are written: the next loader starts the
+            # release kernel_a holds.
             (tftp / B_BOOT_FILE).unlink()
             guard(LOCKED)
             start = len(console.data)
             qmp.cmd("system_reset")
-            unit_b = "unit_chip" in args.run.captures
-            console.until(b"Starting kernel" if unit_b else b"XZ_PRIMARY_STOPPED", args.seconds + 90, start)
+            console.until(MOUNTED, args.seconds + 90, start)
+            guard(ubi_writes_only(args.build))                 # config and data mount read-write
+            console.until(INIT, 30, start)
             text = console.data[start:].decode(errors="replace")
-            require("XZ_NETWORK_BOOT_FAILED" in text and "Slot A: no bootable FIT" in text, "with no network the next loader did not reject kernel_a's uImage")
-            if unit_b:
-                found = re.search(r"Slot B: FIT of (\d+) bytes read from kernel_b", text)
-                require(found and text.count("sha256+ OK") == 3, "with no network the next loader did not verify kernel_b's FIT")
-                line = re.search(r"Kernel command line: (.*)", console.data[start:].decode(errors="replace"))
-                result["no_network_window"] = dict(kernel_b_fit_bytes=int(found[1]), command_line=line[1].strip() if line else None)
-                note(f"restart with no network before kernel_b is written: kernel_a's uImage rejected, kernel_b's FIT ({found[1]} bytes) verified and started")
-            else:
-                result["no_network_window"] = dict(stopped=True)
-                note("restart with no network before kernel_b is written: both stock slots rejected, the loader stops at its console")
-            # Back to recovery for the kernel_b write: the file served again; the started kernel is
-            # left to the watchdog, else reset.
-            tftp_put(tftp, B_BOOT_FILE, recovery[0])
-            start = len(console.data)
-            try:
-                console.until(LOADER_BANNER.encode(), 120, start)
-            except TimeoutError:
-                qmp.cmd("system_reset")
-            console.until(b"Not backgrounding", args.seconds + 60, start)
-            wait_ssh(framework, void.parent, port, args.seconds)
-            require(refused() == 0, "the no-network window wrote to NAND")
+            require(banner in text and "XZ_NETWORK_BOOT_FAILED" in text and "zlktr.source=nand-a" in text and text.count("sha256+ OK") == 2,
+                    "with nothing served the next loader did not verify and start kernel_a's release")
+            note("restart with nothing served, before the slots are written: the next loader starts the installed release from kernel_a")
+            require(refused() == 0, "the installed release wrote outside the ubi partition")
+            recovery_again()
 
             def flash_root():
                 """The system volume, by the services flash-root install from the running recovery."""
@@ -224,7 +191,8 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 guard("clear;" + ";".join(f"fail {op} {a}-{b} times=always" for a, b in ((0, first - 1), (last + 1, 131071))
                                           for op in ("program", "erase")))
                 review = flashroot(port, "plan", args.run.system_volume, directory / "plan-flashroot.json", store)
-                operation = review.get("operation") or ("update" if starts_laid_out(args.run) else "install")
+                operation = review.get("operation")
+                require(operation == "update", f"the unit's UBI partition is not laid out for an update: {operation}")
                 done = flashroot(port, operation, args.run.system_volume, directory / f"{operation}-flashroot.json", store, timeout=3000)
                 require(done.get("passed") and refused() == 0, f"the flash-root {operation} failed or wrote outside the UBI partition")
                 saved = sorted((store / "flashroot").iterdir())[-1]
@@ -236,6 +204,14 @@ def rollout(framework, args, info, package, out, case="rollout"):
             for which, fit, what in (("b", recovery, "recovery"), ("a", release, "release")):
                 if which == "a":
                     flash_root()
+                    # the release once over the network, before it is in a slot
+                    tftp_put(tftp, B_BOOT_FILE, release[0])
+                    guard(LOCKED)
+                    start = len(console.data)
+                    qmp.cmd("system_reset")
+                    result["network"] = booted_release(console, qmp, release, args.seconds, start, ubi_writes_only(args.build), source="tftp", hold=NETWORK_HOLD)
+                    note(f"the release by TFTP, in no slot yet: root mounted from flash in {result['network']['seconds_to_root']} s, up {NETWORK_HOLD} s")
+                    recovery_again()
                 snapshot = directory / f"capture-slot-{which}"
                 delivery(port, "capture", snapshot, directory / f"capture-slot-{which}.json")
                 slot_package = directory / f"slot-{which}"
@@ -313,17 +289,6 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 require(changed <= bound, f"the update and its restore changed {changed} UBI blocks, more than the {bound} the volume accounts for")
                 note(f"outside the UBI partition the chip is byte for byte the start; inside it {changed} blocks moved (bound {bound})")
                 now = then
-            if result.get("flashroot", {}).get("operation") == "install":
-                require(now[:u0] == then[:u0] and now[u1:] == then[u1:], "after every restore, bytes outside the UBI partition differ from the start")
-                erased = b"\xff" * RAW_PAGE
-                pages = [(then[i:i + RAW_PAGE] == erased, now[i:i + RAW_PAGE] == erased) for i in range(u0, u1, RAW_PAGE)]
-                lost = sum(1 for was, is_ in pages if was and not is_)
-                result["ubi_erased_pages"] = dict(start=sum(was for was, _ in pages), end=sum(is_ for _, is_ in pages), programmed_since=lost)
-                require(lost == 0, f"the restore programmed {lost} pages that were erased at the start")
-                same = [framework["nandpack"].unpack(str(path), ubi["offset"], ubi["bytes"])[0] for path in (begin, nand)]
-                require(same[0] == same[1], "the UBI partition does not read back through ECC as it did at the start")
-                note(f"outside the UBI partition byte for byte the start; inside it every page reads back as at the start and all {result['ubi_erased_pages']['start']} erased pages are still erased")
-                now = then
             if now != then:
                 from .tree import compiled_leaves, compiled_partitions
                 parts = compiled_partitions(compiled_leaves(args.build)[2])
@@ -341,15 +306,13 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 shutil.copyfile(nand, directory / "end.img")
                 shutil.copyfile(begin, directory / "start.img")
             require(now == then, "after every restore the chip is not byte-for-byte what it was at the start")
-            if result.get("flashroot", {}).get("operation") not in ("update", "install"):
-                note("the whole chip is byte-for-byte what it was at the start")
         with guest(framework, args, nand, directory / "boot-4", tftp, port) as (console, qmp, void):
             qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)
             console.until(b"Not backgrounding", args.seconds + 60)
             text = console.data.decode(errors="replace")
             require(banner not in text and names_source(text, "tftp"), "the restored chip did not boot recovery through the starting loader")
             note("power-on: the starting loader runs again and fetches recovery by TFTP")
-            result["attach"] = attach_step(args.run, lambda: attach_restored(wait_ssh(framework, void.parent, port, args.seconds), qmp, args.build, begin, directory))
+            result["attach"] = attach_restored(wait_ssh(framework, void.parent, port, args.seconds), qmp, args.build, begin, directory)
             note(result["attach"]["said"])
         result["status"] = "passed"
     except Exception as exc:
@@ -382,19 +345,25 @@ def flashroot(port, operation, path, out, store, timeout=600):
     return json.loads(out.read_text())
 
 
-def booted_release(console, qmp, release, seconds, start, running):
-    """The next loader, finding no TFTP file, reads kernel_a and the release kernel runs its init."""
+# The hold of the release fetched by TFTP: past both watchdogs once (RELEASE_HOLD is twice over).
+NETWORK_HOLD = 100
+
+
+def booted_release(console, qmp, release, seconds, start, running, source="nand-a", hold=RELEASE_HOLD):
+    """The release kernel runs its init: read from kernel_a by a loader that finds no TFTP file, or
+    fetched by TFTP."""
     began = machine_seconds()
     console.until(MOUNTED, seconds + 90, start)
     took = round(machine_seconds() - began, 1)
     console.until(INIT, 30, start)
     text = console.data[start:].decode(errors="replace")
-    size = release[0].stat().st_size
-    require("XZ_NETWORK_BOOT_FAILED" in text, "the network step did not fail with no file served")
-    require(f"Slot A: FIT of {size} bytes read from kernel_a" in text and "Slot B:" not in text,
-            "the loader did not read the release FIT from kernel_a first")
-    require(text.count("sha256+ OK") == 2 and "zlktr.source=nand-a" in text and "root=ubi0:system" in text,
-            "the release FIT was not verified and started from kernel_a")
+    if source == "nand-a":
+        size = release[0].stat().st_size
+        require("XZ_NETWORK_BOOT_FAILED" in text, "the network step did not fail with no file served")
+        require(f"Slot A: FIT of {size} bytes read from kernel_a" in text and "Slot B:" not in text,
+                "the loader did not read the release FIT from kernel_a first")
+    require(text.count("sha256+ OK") == 2 and f"zlktr.source={source}" in text and "root=ubi0:system" in text,
+            f"the release FIT was not verified and started from {source}")
     require("Kernel panic" not in text, "the release kernel panicked")
     require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the boot attempted a NAND write")
     qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=running)   # config and data mount read-write
@@ -408,6 +377,6 @@ def booted_release(console, qmp, release, seconds, start, running):
         require(later.count(LOADER_BANNER) == 1 and "Kernel panic" not in later,
                 f"the release did not stay up: reset or panic {round(machine_seconds() - began)} s of the machine's clock after the restart")
 
-    machine_wait(RELEASE_HOLD, check=up, poll=1)
+    machine_wait(hold, check=up, poll=1)
     require(qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail") == 0, "the running release wrote outside the ubi partition")
-    return dict(seconds_to_root=took, source="nand-a", held_seconds=RELEASE_HOLD)
+    return dict(seconds_to_root=took, source=source, held_seconds=hold)

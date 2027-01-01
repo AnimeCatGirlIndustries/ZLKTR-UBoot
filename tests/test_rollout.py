@@ -9,10 +9,6 @@ from xzboot import rollout
 from xzboot.contract import PAGE
 from xzboot.nand import RAW_PAGE
 
-BUILT = SimpleNamespace(captures={}, laid_out=False)
-LAID_OUT = SimpleNamespace(captures={"unit_chip": "chip"}, laid_out=True)
-STOCK = SimpleNamespace(captures={"unit_chip": "chip"}, laid_out=False)
-
 
 class Attach(unittest.TestCase):
     """The attach of the restored UBI partition: here a chip of four blocks, the last three UBI's,
@@ -35,15 +31,6 @@ class Attach(unittest.TestCase):
             record = rollout.attach_restored(SimpleNamespace(ssh=ssh), SimpleNamespace(cmd=lambda *a, **k: fired), None, directory / "start.img", directory)
         self.assertIn("ubiattach -m 4 ", commands[1])
         return record
-
-    def test_the_step_runs_on_the_built_chip_and_a_laid_out_snapshot(self):
-        for run in (BUILT, LAID_OUT):
-            self.assertEqual(rollout.attach_step(run, lambda: dict(said="attached")), dict(run=True, said="attached"))
-
-    def test_a_stock_start_says_the_step_was_not_run(self):
-        record = rollout.attach_step(STOCK, lambda: self.fail("attached a stock partition"))
-        self.assertFalse(record["run"])
-        self.assertIn("was not run", record["said"])
 
     def test_the_counts_are_those_the_start_chip_implies(self):
         self.assertEqual(self.attach()["counts"], ("2", "1", "0"))
