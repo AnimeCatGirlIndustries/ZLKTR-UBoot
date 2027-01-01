@@ -4,7 +4,7 @@
 
 | Region | Holds | Since |
 |---|---|---|
-| Loader copies 1 and 2 | build 0c45dcf8: the boot server from its answer to the loader's class, then TFTP (skipped with no link on any of the switch's jacks), then kernel_a, then kernel_b; no factory address record needed; the display from the board tree. Build 64ac92ac (the panel lit once, after its picture) is not written; what has run on it is below | 2026-12-24 |
+| Loader copies 1 and 2 | build 0c45dcf8: the boot server from its answer to the loader's class, then TFTP (skipped with no link on any of the switch's jacks), then kernel_a, then kernel_b; no factory address record needed; the display from the board tree. Build 0f33bab8 (the panel lit once, after its picture; the backlight at 20 kHz) is the next to be written, and is not yet; what has run on it is below. It takes the place of 64ac92ac, which was never written | 2026-12-24 |
 | kernel_a | the release FIT of kernel 5673a1b1 (no ramdisk; root `ubi0:system`, the supervisor's development plan with SSH; kexec) | 2026-12-24 |
 | kernel_b | the recovery FIT of kernel 5673a1b1 (root 185ec1d3) | 2026-12-24 |
 | ubi | system volume 2521eee2 (zlktr-xz da531f1, zlktr-core dfcca8f); config and data kept since the flash root was laid out | 2026-12-24 |
@@ -23,7 +23,7 @@ way back from every point, each with its restore package made before the write, 
 | ROM and loader copies | the ROM's choices on the captured ROM; every interrupted loader write (about 900 states) starts a known loader | both copies installed and restored several times through the declared-bytes writer; copy-2 selection and primary entry |
 | Network boot | DHCP and TFTP, missing and corrupted files, no link, five ARP tries | TFTP boots on every restart of the sittings; the no-link skip to kernel_a; the TFTP window |
 | Kernel slots | reading, ECC, bad blocks, corrupt FITs, fallback A to B, the writers with power cuts | kernel_b and kernel_a written and booted; fallback from a rejected kernel_a to kernel_b |
-| Display and backlight | the mode and clocks from the tree; the 336 pad values read back; PWM1 at 64 % | white before the picture at a cold start and a wake, clean at a restart with the power kept, up to build 0c45dcf8 ([display](display.md)); build 64ac92ac not seen; the hand-over held by every kernel variant |
+| Display and backlight | the mode and clocks from the tree; the 336 pad values read back; PWM1 at 64 % | white before the picture at a cold start and a wake, clean at a restart with the power kept, up to build 0c45dcf8 ([display](display.md)); build 0f33bab8 not seen; the hand-over held by every kernel variant |
 | Release from flash | booted from kernel_a, held 3 minutes, SSH login, writes only inside ubi | booted, SSH, the supervisor and the deck |
 | The cut-over and its way back | the whole path from the unit's own snapshot, restores byte for byte outside ubi | done on the unit, step by step |
 
@@ -56,7 +56,28 @@ evidence):
 
 Every case has passed on that clock, on loader build 64ac92ac (emulator v20261226-2).
 
-The full suite runs before a loader build goes to the unit.
+Build 0f33bab8 differs from 64ac92ac in the backlight's period, levels and default in the
+board tree, the power controller's name there, and 64-bit arithmetic in U-Boot's
+pwm-backlight driver. What ran on it (2026-12-31, emulator v20261226-2, kernel 5673a1b1, all
+passed; the `selected` records of build manifest d68c0303 and the one of `loader-install-lost`):
+
+| What | Shows |
+|---|---|
+| `loader-install-lost` | the write as it will be made: from a chip holding what the unit holds (0c45dcf8 in both copies, the release and recovery in the slots), copy 1 written from recovery, the host's writer killed in a step, the same package finishing it, the new loader starting and fetching recovery, the whole chip then the start with the package's boot partition |
+| `loader-a-install`, `loader-a-faults`, `loader-states`, `loader-a-states` | the write, its power cut and its way back, and every interrupted state, from the stock loader's and the 2026-11-22 loader's chip |
+| the 20 diagnostic cases, `recovery-tftp`, 15 `auto-*` cases, `primary-stop`, both release cases | the boot paths; PWM1 enabled at 64 % with period 3298 and sample 2115 |
+
+Every interrupted state of that write from the unit's own contents was also checked once by a
+script that is not kept: 442 states, each starting a complete loader.
+
+Not run on 0f33bab8: `rollout`, `release-write` and its cases, `auto-linux-hang`,
+`loader-install`, `loader-faults`, the kernel-slot writers and the utility suite. The write is
+made from recovery and changes copy 1 only; the last passes of those cases are on 64ac92ac,
+above. So the full suite did not run on this build, by decision: the difference between the
+builds is the backlight.
+
+Build 2f225ed5 was published for the 65,531-level setting before the overflow was fixed and is
+void: its light would be near full current. It is not to be written.
 
 `rollout` on df5bd475 ran its last step, which the passes before it had skipped: the UBI
 partition, updated and then restored from the update's save, attaches with 1840 blocks good,

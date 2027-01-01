@@ -1,6 +1,6 @@
 {
   "source": "xz-linux/arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz.dts",
-  "source_sha256": "155a2a3282ae5931a25073d24d59c7d59890b18dda09e0ed68281f53a3b086f5",
+  "source_sha256": "1d244efabf830b98e95ee5d13a08b2335806712fad386b0a20506e1d9cb6aecd",
   "destination": "u-boot/arch/arm/dts/imx6q-xdj-xz.dts",
   "destination_sha256": "563d20573ecf984cf71dd1d86da2f0cde9fb98747ba5463a93eb03bddf1202bc",
   "transformation": "remove comments only; all board definitions retained",

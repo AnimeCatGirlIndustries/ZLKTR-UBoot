@@ -36,7 +36,7 @@ the tree, checked against its configuration (`build/xdj-xz*/.config`):
 | `backlightgrp`, `gpmi_nandgrp`, the LAN switch reset pad | Not used: the board code sets these pads itself ([display.c](../u-boot/board/pioneerdj/xdj_xz/display.c), [xdj_xz.c](../u-boot/board/pioneerdj/xdj_xz/xdj_xz.c), [ethernet.c](../u-boot/board/pioneerdj/xdj_xz/ethernet.c)), to the same values the tree has (checked 2026-12-05) |
 | GPIO hogs (`usb-a-hub-rst` gpio3_31, `lan-switch-rst` gpio4_31, both output-high) | **Applied**: `CONFIG_GPIO_HOG`, when the loader probes gpio3 and gpio4. The board code also drives `LANHUB_xRST` high before the switch's set-up, as before |
 | PMIC and its rails | Not used: no I2C, `DM_PMIC` or `DM_REGULATOR`. The loader runs on whatever the PMIC holds. After a warm or watchdog reset that is Linux's choice (VGEN1 to 4 and 6 off, which feed only test points); the loader was shown to boot by TFTP that way on the unit |
-| `backlight` (`brightness-levels <248 0>`, default 89) | Not used as a node (no `DM_PWM`); the board code writes the same duty, see below |
+| `backlight` (`brightness-levels <3300 0>`, default 1184) | **Used**: U-Boot's `pwm_backlight` driver takes the period, the levels and the default from it ([display](display.md)) |
 | Audio, microcontroller SPI, I2C peripherals, USB, USDHC, LEDs | Described for completeness. The loader has no SPI, I2C or audio code and drives no audio pin, link or microcontroller line |
 
 ## Board findings the loader follows
@@ -46,7 +46,7 @@ schematics and the four microcontrollers' firmware reads (the kernel project, 20
 
 | Finding (xz-linux commit) | What the loader does |
 |---|---|
-| The backlight PWM is the IS31BL3555's current trim (APWM): the light falls as the duty rises; stock's settings 5 to 0 are duties 0, 36, 64, 83, 92, 96 % (`7fae3aea0f9a`) | PWM1 at the board's default level 89 of 248, a duty of (248 - 89) / 248 = 64 %, stock's setting 3. Linux writes the same duty at its default, so the hand-over changes nothing. Diagnostic boots require PWM1 at that duty |
+| The backlight PWM is the IS31BL3555's current trim (APWM): the light falls as the duty rises; stock's settings 5 to 0 are duties 0, 36, 64, 83, 92, 96 % (`7fae3aea0f9a`) | PWM1 at the board's default level 1184 of 3,300, a duty of (3300 - 1184) / 3300 = 64 %, stock's setting 3, at 20 kHz. Linux writes the same duty at its default, so the hand-over changes nothing. Diagnostic boots require PWM1 at that duty |
 | One rising edge on `BL_EN` starts the LED driver (`cfecc046ffe2`) | U-Boot's pwm-backlight from the tree's node, asked once by the board after whole frames of the picture (`backlight-after-frames`, 1): the trim, 200 ms (the loader's own `post-pwm-on-delay-ms`), then one edge on `BL_EN`. Up to build 0c45dcf8 the IPUv3 probe lit the panel first, before the picture, and a cold start showed white; the record is in [display](display.md) |
 | The pads' pulls as the board has them: ECSPI1 spares, `ERP_REQ`, `ERP_WRITE`, `ERP_CONT`, `PNL_CONT` (an asserted input of a microcontroller under the old pull-up), `PNL_REQ`, the jogs' ready lines (`dcf51bbc73a4`) | Applied from `hoggrp` at every boot, from the loader on, instead of the old pulls |
 | The LAN switch runs only while gpio4_31 is driven high (4.7k pull-down, `4084bb76d358`) | Driven high before the switch is set up, as before |

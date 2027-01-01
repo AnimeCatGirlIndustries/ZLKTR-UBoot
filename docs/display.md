@@ -30,12 +30,12 @@ loader starts; the board code holds no copy. Linux reads the same nodes.
 | VSYNC polarity | `panel-timing` `vsync-active` | active low (GPR2 `0x201`) |
 | Video clock | `clock-frequency`: PLL5 = 7 × 4 × the pixel clock, an integer multiple of 24 MHz, or the panel is refused | PLL5 840 MHz (×35), / 4, LDB / 7 → 30 MHz |
 | Path | `ldb` `lvds-channel@0` | IPU1 DI0 → LVDS0, 18 bits |
-| Backlight | the panel's `backlight` link to the `pwm-backlight` node, through U-Boot's `simple-panel` and `pwm_backlight` drivers: `pwms` (PWM1, 20,000 ns), `brightness-levels` with `num-interpolated-steps`, `default-brightness-level`, `enable-gpios`, its pin group | levels 248 down to 0 (the PWM is the IS31BL3555's current trim: the light falls as the duty rises), default 89 = duty 64 %, PWM1 846 of 1318 counts |
+| Backlight | the panel's `backlight` link to the `pwm-backlight` node, through U-Boot's `simple-panel` and `pwm_backlight` drivers: `pwms` (PWM1, 50,000 ns: 20 kHz), `brightness-levels` with `num-interpolated-steps`, `default-brightness-level`, `enable-gpios`, its pin group | 3,300 levels, one for each count of the PWM's 66 MHz clock in a period (the PWM is the IS31BL3555's current trim: the light falls as the duty rises), default 1184 = duty 64 %: period register 3298, sample 2115. 20 kHz is the lowest the LED driver's sheet allows; the owner chose it on the unit on 2027-01-01 ([below](#the-backlights-frequency)) |
 | When the backlight comes on | once, from the board's code and nowhere else (the IPUv3 probe's own lighting is configured off: `CONFIG_VIDEO_IPUV3_PANEL_BACKLIGHT`). The panel node's `backlight-after-frames`: after the picture is in memory, the next end of frame (IPU1, channel 23) starts a whole frame, then that many complete frames are scanned (each wait with a deadline of three frame periods; a display that does not scan stays dark). Then the backlight node: the PWM trim at the default level, the node's `post-pwm-on-delay-ms`, then `BL_EN` | 1 whole frame (the board tree's count), PWM1 to 64 %, 200 ms (the loader's own, in its companion tree, measured, below), `BL_EN`. From the signal's start to the light: the fill, one to two frames, 200 ms |
 | Framebuffer | | RGB565, 800×480×2 bytes; video-uclass reservation near the top of RAM |
 
 U-Boot's `pwm_backlight` gained, as Linux's driver has them, `num-interpolated-steps`, the
-duty as a level over the table's largest level (so a falling table works), and
+duty as a level over the table's largest level (so a falling table works; the product in 64 bits), and
 `post-pwm-on-delay-ms` with Linux's default of none (this board's loader tree gives 200). Its i.MX PWM driver takes the clock rate from `mxc_get_clock` when
 there is no clock framework, as its legacy path does. PWM1's clock gate is set by the board,
 since this loader has no clock framework.
@@ -95,14 +95,33 @@ and never to turn off a backlight it did not turn on (the driver's off path runs
 first, a pulse on a line held low since probe). Linux takes over a running backlight and does
 not enable it from cold, so all of this is the loader's.
 
+### The backlight's frequency
+
+Three settings were run on the unit, the owner watching, on 2026-12-31 and 2027-01-01, by writing
+PWM1's period and sample registers from Linux, at 36 %, full, 10 % and 1 %, in a fade up and
+down, and halving from 1 % to dark. The brightness has one level for each count of the clock.
+
+| Period | Frequency | Levels | |
+|---|---|---|---|
+| 20,000 ns | 50 kHz | 1,320 | as up to build 64ac92ac |
+| 50,000 ns | 20 kHz | 3,300 | **chosen**: the lower end of the LED driver's 20 kHz to 1 MHz |
+| 992,900 ns | 1.007 kHz | 65,531 | below the driver's range |
+
+The owner's words were that 20 kHz is fine. No lowest lit level was noted, and no flicker or
+sound was reported for any setting.
+
+With 65,531 levels U-Boot's driver overflowed 32 bits and lit the panel at 3 % duty, near full
+current. The product and the interpolation are in 64 bits since, and a host test
+(`tests/test_display.py`) holds the duty at every resolution.
+
 ### Against the stock firmware
 
 Based on analysis of the vendor's kernel source and the installed stock kernel, checked on
 2026-12-24. The stock loader does not light the screen: its display path is compiled out. The
 stock kernel lights it during its built-in driver start, in this order:
 
-1. The backlight PWM starts at its driver's start: PWM1, 20,000 ns, 64 % duty, the same trim
-   this loader sets.
+1. The backlight PWM starts at its driver's start: PWM1, 20,000 ns, 64 % duty: the duty
+   this loader sets, at 50 kHz where it now runs at 20.
 2. The LVDS bridge and the framebuffer start, and the vendor's logo is drawn.
 3. Fourteen unrelated driver starts later, a hook the vendor placed by position ("for
    adjustment the timing to turn on LCD backlight") raises `BL_EN` with a pulse commented as the
