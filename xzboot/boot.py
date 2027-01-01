@@ -14,6 +14,7 @@ AUTOBOOT = b"Hit any key to stop autoboot:"
 STOPPED = b"XZ_PRIMARY_STOPPED"
 RECOVERY_UP = b"Not backgrounding"       # recovery's SSH server, its last program
 SECONDARY_BIT = 1 << 30                  # SRC_GPR10: the ROM's next start is copy 2
+SAVED_RAN = "SAVED_ENVIRONMENT_RAN"      # what every chip's saved boot command says (chip.py); no loader may run it
 DOWNLOADER = range(0x02184800, 0x02185000)   # the USB controller the ROM's downloader sets up
 
 
@@ -59,6 +60,7 @@ def ran(text, line, entry="primary"):
     require(text.count(BANNER) == 1 and line in text, f"the loader that started is not the one that says {line.strip()}")
     require({"primary": "failure stops at the console", "secondary": "failure restarts primary"}[entry] in text,
             f"the loader was not entered as {entry}")
+    require(SAVED_RAN not in text, "the saved environment was run")
 
 
 def verified(text, source, parts=3):

@@ -14,19 +14,20 @@ import subprocess
 import zlib
 
 from . import kept, services
-from .boot import to_recovery
+from .boot import SAVED_RAN, to_recovery
 from .contract import PAGE, ROOT, build_store, published_image, require, sha256
 from .emulator import allow, emulator_build, except_pages, free_port, guest, refused
 from .fit import ensure
-from .nand import SLOTS, boot_partition, firmware_payload, put_payload, raw
+from .nand import SLOTS, boot_partition, firmware_payload, longer, put_payload, raw
 from .published import ENV
 from .tree import partition
 
-SAVED_RAN = "SAVED_ENVIRONMENT_RAN"
 IDENTITY = f"bootdelay=0\0bootcmd=echo {SAVED_RAN}\0ethaddr=02:00:00:00:00:01\0serial_num=EMULATOR0001\0\0".encode()
 # The kept chips' kind in the build store (xzboot/kept.py), and the number raised by hand when
 # this module or the NAND codec changes the bytes they lay down.
 KIND, SCHEME = "start-chip", 2
+# The kept chips this process has made again and compared: once for each is the check.
+REMADE = set()
 
 
 def erase(nand, offset, size):
@@ -35,12 +36,15 @@ def erase(nand, offset, size):
         stream.write(b"\xff" * raw(size))
 
 
-def chip(args, nand, copy1, copy2, slots=None, bad=None, redirect=False):
+def chip(args, nand, copy1, copy2, slots=None, bad=None, redirect=False, two_lengths=False):
     """Write a chip to `nand`: the builds `copy1` and `copy2` in the loader copies, `slots`
-    ({"a" or "b": bytes}) in the kernel slots, `bad` the offsets of blocks marked bad there."""
+    ({"a" or "b": bytes}) in the kernel slots, `bad` the offsets of blocks marked bad there. `two_lengths`: copy 2 is a page longer,
+    so the FCBs name two lengths and a write of either copy changes them, as between builds of two sizes."""
     shutil.copyfile(args.run.captures["release_chip"], nand)
     nand.chmod(0o644)
     firmwares = [firmware_payload(build, {"image": published_image(build)}) for build in (copy1, copy2)]
+    if two_lengths:
+        firmwares[1] = longer(firmwares[1])
     boot_partition(nand, args.run.captures["boot_template"], firmwares, redirect)
     erase(nand, ENV["offset"], ENV["size"])
     env = IDENTITY.ljust(0x20000 - 4, b"\0")
@@ -64,25 +68,28 @@ def start_chip(args, directory, nand, build, volume, slots=None):
     kernel slots, laid down after that. Its record is returned. `directory`: where its making keeps its logs.
 
     A selection of cases takes it from the build store when one is kept for the same inputs, and
-    makes and keeps it on a miss. A full suite always makes it, and fails if the kept one differs:
+    makes and keeps it on a miss. A full suite makes it once, and fails if the kept one differs:
     the tools then write other bytes than when it was kept, and the key must move (SCHEME)."""
     # Each by its bytes' SHA-256. Data only: the programs that write the chip (the recovery image,
     # the flash-root writer, the emulator) are checked by the full suite making it again.
     inputs = dict(scheme=SCHEME, laid_out_chip=args.run.record["release_chip"], boot_template=args.run.record["boot_template"],
                   loader=sha256(build / "u-boot-dtb.imx"), system_volume=volume.name)
 
+    key = kept.key(KIND, inputs)
+
     def make(into):
         record = made_chip(args, directory, into, build, volume)
         return record | dict(written_by=written_by())
     try:
-        record, made = kept.obtain(build_store(), KIND, inputs, nand, fresh=not args.only, make=make)
+        record, made = kept.obtain(build_store(), KIND, inputs, nand, fresh=not args.only and key not in REMADE, make=make)
     except kept.Differs as exc:
         raise ValueError(f"{exc}: the programs that write the start chip changed its bytes, or its making is not repeatable. "
                          "Raise SCHEME so a new entry is kept, and run the targeted checks again") from exc
     require(sha256(nand) == record["chip_sha256"], "the start chip is not the one its record names")
+    REMADE.add(key)
     for slot, fit in (slots or {}).items():
         put_payload(nand, *SLOTS[slot], fit.read_bytes())
-    return record | dict(kept=kept.key(KIND, inputs), made=made)
+    return record | dict(kept=key, made=made)
 
 
 def made_chip(args, directory, nand, build, volume):

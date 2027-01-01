@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import bootcopy, services, slot, states
-from .boot import (BANNER, build_line, ran, restart, stop_loader, to_recovery, unwritten, verified)
+from .boot import BANNER, build_line, ran, restart, stop_loader, to_recovery, unwritten, verified
 from .chip import chip
 from .contract import require
 from .emulator import Case, allow, except_pages, free_port, guest, refused
@@ -99,7 +99,7 @@ def write_case(args, out, name):
         kernel = target in SLOTS
         # A slot is written over another image, and read by the build under test in copy 2.
         held = {target: whole(ensure(args.run.image("installed-release"), build))} if kernel else None
-        chip(args, case.nand, present, build if kernel else present, held)
+        chip(args, case.nand, present, build if kernel else present, held, two_lengths=not kernel)
         before = case.keep("before.img")
         port = free_port()
         with guest(args, case.nand, case.directory / "boot-1", case.tftp, port) as (console, qmp, _):
@@ -110,13 +110,16 @@ def write_case(args, out, name):
             require(steps, "the chip already holds what is to be written")
             # The check before the write: the restore's files are its manifest's, and the chip still holds what it puts back.
             review = back.run(port, "plan", case.directory)
-            require(review.get("installed") or review.get("written"), "the restore package does not put back what the chip holds before the write")
+            # A loader copy's plan counts its steps too: every one done already, as the cutover asks (docs/cutover.md).
+            require(review["written"] if kernel else review["installed"] and review["done"] == len(back.blocks()),
+                    "the restore package does not put back what the chip holds before the write")
             struck, rule = fault_at(forward, fault) if fault else (None, None)
             allow(qmp, forward.guard() + (f";{rule}" if fault else ""))
             forward.run(port, "plan", case.directory)
             at = len(console.data)
-            # After a cut the machine starts again by itself: the tool's connection is dead, and waiting for it would show nothing.
-            done = forward.run(port, "install", case.directory, cut=(lambda: BANNER.encode() in console.data[at:]) if fault else None)
+            # After a cut the machine starts again by itself: the tool's connection is dead, and waiting for it would show
+            # nothing. A refused erase the tool must see and end on by itself.
+            done = forward.run(port, "install", case.directory, cut=(lambda: fault == "cut" and BANNER.encode() in console.data[at:]) if fault else None)
             qmp.cmd("stop")
             whole_chip, now = before.read_bytes(), case.nand.read_bytes()
             if fault:
@@ -200,7 +203,7 @@ def copy_states(args, out, name):
     complete loader, by states.py's model of the ROM; and the captured ROM starts what the model says from one state of each kind."""
     copy, present = STATE_CASES[name], args.run.present_build
     with Case(out, name) as case:
-        chip(args, case.nand, present, present)
+        chip(args, case.nand, present, present, two_lengths=True)
         size, original = raw(BOOT_SIZE), case.nand.read_bytes()
         before = original[:size]
         manifest = bootcopy.install(args.build, copy, host_snapshot(case.nand, case.directory / "snapshot"), case.directory / "install", "emulator")
@@ -208,11 +211,12 @@ def copy_states(args, out, name):
         require(package.blocks(), "the chip already holds this build: nothing to write")
         # The loaders a state may start, each by its whole image: the present one and the one written.
         with states.Model({}) as model:
-            counts = {which: bootcopy.fcb_counts(image) for which, image in (("present", before), ("new", package.written(original)[:size]))}
-            known = {model.firmware(image, COPY_PAGES[copy - 1], counts[which][copy - 1])[1]: which
-                     for which, image in (("present", before), ("new", package.written(original)[:size]))}
-        require(len(known) == 2 and None not in known, "the present loader and the new one are not two readable loaders")
-        classes, failures, total = states.check(before, package.blocks(), [s["kind"] for s in manifest["steps"]], known)
+            known = {model.firmware(image, COPY_PAGES[at - 1], bootcopy.fcb_counts(image)[at - 1])[1]: which
+                     for which, image, at in (("present", before, 1), ("present", before, 2), ("new", package.written(original)[:size], copy))}
+        require(len(known) == 3 and None not in known, "the present loader, a page longer in copy 2, and the new one are not three readable loaders")
+        kinds = [step["kind"] for step in manifest["steps"]]
+        require("fcb" in kinds, "the write changes no FCB: its states say nothing of them")
+        classes, failures, total = states.check(before, package.blocks(), kinds, known)
         case.result.update(states=total, failures=failures[:20], classes=[{k: v for k, v in c.items() if k != "image"} for c in classes])
         require(not failures, f"{len(failures)} of {total} interrupted states start no loader: first {failures[:1]}")
         lines = {"present": build_line(present), "new": build_line(args.build)}
@@ -221,6 +225,7 @@ def copy_states(args, out, name):
             with guest(args, case.nand, case.directory / f"boot-{number}") as (console, _, void):
                 stop_loader(console, void, args.seconds)
                 text = console.data.decode(errors="replace")
-            require(text.count(BANNER) == 1 and lines[entry["starts"]] in text, f"state {entry['example']} ({entry['kind']}): the ROM did not start the {entry['starts']} loader")
+            case.note(f"state {entry['example']} ({entry['kind']}): the {entry['starts']} loader is to start")
+            ran(text, lines[entry["starts"]])
         case.note(f"{total} states, {len(classes)} kinds booted")
     return case.result

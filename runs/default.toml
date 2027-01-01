@@ -24,7 +24,7 @@ build = "build/xdj-xz"
 # published release asset: a checkout without it stops at the run file's check. A private
 # run file's whole-chip snapshot replaces this start.
 present = "$ZLKTR_BUILD_DIR/loader/0c45dcf8"
-system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
+system_volume = "7973e579d0e8d9cd09c5f27c871538caeb52b36c8217fc022442aa2bf546b97e"
 # The system volume that goes with that start, with the images `installed-release` and
 # `installed-recovery` below: what the start chip (xzboot/chip.py) is made from. These three move with
 # `present`.
@@ -34,49 +34,50 @@ installed_system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c
 kernel = "$ZLKTR_BUILD_DIR/kernel"
 root = "$ZLKTR_BUILD_DIR/root"
 
-# The images, by store key. One kernel key for all of them: the current kernel lock.
+# The images, by store key: one kernel, and the roots and system volume of one zlktr-xz commit (b4a29e7b),
+# which is what the unit holds. What rollout writes must differ from what its start holds (installed-*).
 # The spec xs packages from is generated into build/specs from these and the stores' manifests.
 
 # a console shell as init: the loader's own NAND, FIT and ROM cases
 [images.diagnostic]
 profile = "diagnostic"
 target = "emulator"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu-diagnostic.dtb"
-root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
+root = "94b8ecc737f4cf0e9a536d254033fbaae284d77b6fc607dff565c61cc0271cf3"
 
 # the recovery system the NAND writers run from
 [images.recovery]
 profile = "recovery"
 target = "emulator"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu.dtb"
-root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
+root = "94b8ecc737f4cf0e9a536d254033fbaae284d77b6fc607dff565c61cc0271cf3"
 
 # nothing services the watchdog: the named watchdog fault image
 [images.recovery-hang]
 profile = "diagnostic"
 target = "emulator"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu-recovery-diagnostic.dtb"
-root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
+root = "94b8ecc737f4cf0e9a536d254033fbaae284d77b6fc607dff565c61cc0271cf3"
 
 [images.utility]
 profile = "utility"
 target = "emulator"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu.dtb"
-root = "a720dd41f2c909360b1ad5675a48fb72bc3df3392271877fd0682d82e089e04b"
+root = "f5080c9e17d29219a2b51008cb3978aab73960111858e4a52bd68fa5edc65f31"
 
 # mounts its root from flash: no ramdisk
 [images.release]
 profile = "release"
 target = "emulator"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
@@ -100,18 +101,18 @@ root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
 [images.recovery-hardware]
 profile = "recovery"
 target = "hardware"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "recovery"
 tree = "imx6q-xdj-xz.dtb"
-root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
+root = "94b8ecc737f4cf0e9a536d254033fbaae284d77b6fc607dff565c61cc0271cf3"
 
 [images.utility-hardware]
 profile = "utility"
 target = "hardware"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "utility"
 tree = "imx6q-xdj-xz.dtb"
-root = "a720dd41f2c909360b1ad5675a48fb72bc3df3392271877fd0682d82e089e04b"
+root = "f5080c9e17d29219a2b51008cb3978aab73960111858e4a52bd68fa5edc65f31"
 
 # the SoC's boot ROM, 96 KiB, read from the unit
 [captures.rom]
@@ -132,6 +133,6 @@ sha256 = "ce5f138d67f1086a0974704bf80a90ba323f9e245b0ad0f7198a383d751cb8f7"
 [images.release-hardware]
 profile = "release"
 target = "hardware"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "release"
 tree = "imx6q-xdj-xz.dtb"

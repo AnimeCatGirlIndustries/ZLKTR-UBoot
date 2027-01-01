@@ -160,6 +160,17 @@ def firmware_payload(build, info):
     return data.ljust(size, b"\0")
 
 
+def longer(firmware):
+    """The same loader declared one page longer, as another build's could be: its second IVT's size
+    and the zero padding the ROM reads. It starts the same."""
+    found = [off for off in range(0x42c, min(len(firmware) - 44, 0x4000), 4) if struct.unpack_from("<I", firmware, off)[0] == 0x402000d1
+             and struct.unpack_from("<2I", firmware, off + 36) == (len(firmware), 0)]
+    require(len(found) == 1 and len(firmware) + PAGE <= COPY_SIZE, "the firmware has no second IVT to lengthen")
+    out = bytearray(firmware + bytes(PAGE))
+    struct.pack_into("<I", out, found[0] + 36, len(out))
+    return bytes(out)
+
+
 def block_plan(start, span, size, bad_blocks=()):
     """Map a payload into good blocks without ever crossing its partition."""
     require(start % ERASE == 0 and span % ERASE == 0 and 0 < size <= span,

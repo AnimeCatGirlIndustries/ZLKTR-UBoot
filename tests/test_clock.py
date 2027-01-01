@@ -307,7 +307,7 @@ class Start(unittest.TestCase):
                 self.assertEqual((Path(directory) / "holder").read_text().strip(), name)
 
     def test_every_machine_starts_counted(self):
-        argv = emulator.start_argv(Namespace(rom="rom.bin"), "zlktr-emu", "run", "nand.img")
+        argv = emulator.start_argv(Namespace(run=Namespace(captures=dict(rom="rom.bin"))), "zlktr-emu", "run", "nand.img")
         self.assertIn("--counted", argv)
 
 

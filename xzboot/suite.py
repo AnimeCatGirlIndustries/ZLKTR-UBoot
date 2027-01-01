@@ -10,7 +10,7 @@ from .fit import load_spec, verify_package
 from .lost_connection import install_lost
 from .release import release
 from .rollout import rollout
-from .unattended import NETWORK_CASES, SLOT_CASES, fetched, second_copy, stops
+from .unattended import NETWORK_CASES, SLOT_CASES, falls_back, fetched, second_copy, stops
 from .writes import STATE_CASES, WRITE_CASES, copy_states, write_case
 
 BULK = (".raw", ".pcap", ".bin", ".img", ".itb")
@@ -21,7 +21,7 @@ SUITES = {
     # The utility image through the loader: fetched, verified, started, its init run. What the
     # image then does (the deck, the display takeover, loading recovery) is its own projects' test.
     "utility": {"utility-tftp": fetched},
-    "recovery": dict.fromkeys(("recovery-tftp", "auto-no-identity", "auto-other-jack"), fetched) | dict.fromkeys(("primary-stop", "hub-no-link"), stops) |
+    "recovery": dict.fromkeys(("recovery-tftp", "auto-no-identity", "auto-other-jack"), fetched) | dict.fromkeys(("primary-stop", "hub-no-link"), stops) | {"primary-slot-b": falls_back} |
                 dict.fromkeys((*NETWORK_CASES, *SLOT_CASES), second_copy) | dict.fromkeys(STATE_CASES, copy_states) |
                 dict.fromkeys(WRITE_CASES, write_case) | {"loader-install-lost": install_lost, "rollout": rollout},
     "release": dict.fromkeys(("release-tftp", "release-slot-a"), release),

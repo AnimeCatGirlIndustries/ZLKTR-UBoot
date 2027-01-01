@@ -43,15 +43,16 @@ line, and reached its init. What the image then does is its own project's test:
 |---|---|---|
 | diagnostic | `diagnostic` (a console shell as init) | The loader's own mechanisms at its prompt: the board as it leaves it and a FIT read from a kernel slot (`slot-a`), correctable and uncorrectable ECC (`slot-ecc-*`), each part of a FIT refused when corrupted (`fit-components`), and the ROM's choices (`fcb-fallback`, `fcb-missing`, `fcb-redirect`, `loader-header-fallback`, `loader-headers-missing`, `loader-body-fault`) |
 | utility | `utility` | `utility-tftp`: the loader fetches, verifies and starts the utility image and its kernel reaches init |
-| recovery | `recovery` | The first copy at a power-on: recovery fetched (`recovery-tftp`, with an erased environment in `auto-no-identity`, with the cable in the switch's port 5 in `auto-other-jack`), and the stop at the console with no file (`primary-stop`) or no cable (`hub-no-link`). The second copy by its own policy (the other `auto-*`): no DHCP, no boot server, no file, a corrupted file, a kernel that hangs until the watchdog, each kernel slot, a bad block, a FIT too long or corrupted, fallback between slots, recovery in B chosen over a kernel in A, TFTP first. The writes, over the loader the unit holds: every interrupted state (`loader-states`, `loader-a-states`), each writer whole with its restore (`loader-install`, `loader-a-install`, `kernel-install`), with one power cut resumed and then restored (`*-cut`) and with one refused erase (`*-refused`), a connection lost inside a step (`loader-install-lost`), and `rollout` |
+| recovery | `recovery` | The first copy at a power-on: recovery fetched (`recovery-tftp`, with an erased environment in `auto-no-identity`, with the cable in the switch's port 5 in `auto-other-jack`), a damaged kernel_a refused and recovery started from kernel_b (`primary-slot-b`), and the stop at the console with no file (`primary-stop`) or no cable (`hub-no-link`). The second copy by its own policy (the other `auto-*`): no DHCP, no boot server, no file, a corrupted file, a kernel that hangs until the watchdog, each kernel slot, bad blocks before and inside the FIT, a FIT too long or corrupted, fallback between slots, recovery in B chosen over a kernel in A, TFTP first. The writes, over the loader the unit holds: every interrupted state (`loader-states`, `loader-a-states`), each writer whole with its restore (`loader-install`, `loader-a-install`, `kernel-install`), with one power cut resumed and then restored (`*-cut`) and with one refused erase (`*-refused`), a connection lost inside a step (`loader-install-lost`), and `rollout` |
 | release | `release` (no ramdisk) | `release-tftp`, `release-slot-a`: a kernel and device tree only, on a chip whose `ubi` holds the run file's system volume, put there by `xs flashroot update` from recovery as on the unit. The kernel mounts `ubi0:system` read-only and starts `/sbin/supervisor` with no NAND write up to init; then it stays up 3 minutes with no reset, writes only inside `ubi`, and answers an SSH login (the development plan, its host key on config) |
 
 Every case is selectable by name (`--case`) and starts from its own chip, laid down by one
 function ([chip.py](../xzboot/chip.py)): the run file's laid-out chip, the loaders the case names in
 the two copies, a made identity whose saved boot command must never run, and the kernel slots
 erased but for what the case puts there. The write cases start from the run file's `present`
-loader in both copies. Every boot with both copies checks the loader's build line and its
-entry line, so a case cannot pass on the wrong copy.
+loader in both copies; where a loader copy is written whole, cut or refused, or its states are checked, copy 2 is declared a page longer, so the
+FCBs name two lengths and every write changes them, as between builds of two sizes. Every loader start
+is checked by its build line and its entry line ([boot.py](../xzboot/boot.py)), so a case cannot pass on the wrong copy.
 
 Slot cases take their expectations from the build's contract, by the case's entry: a
 case that restarts into the second copy from the first expects the recovery order (B, then
@@ -131,12 +132,12 @@ change to the writer still finds the chip.
 
 The rule, shared with the kernel's store: data in the key; a tool either in the key (the
 kernel keys its build image) or left out with a named remake-and-compare. Here the remake is
-a full suite.
+a full suite that uses it.
 
 A selection of cases (`--case`) takes the kept chip; a miss, or an entry that fails its
 check (its manifest is for other inputs, or its image is not the bytes the manifest names),
 makes it again and keeps it. An error reading an entry, a full disk among them, ends the run:
-it is never taken for a miss. A full suite always makes the chip and compares. If the bytes
+it is never taken for a miss. A full suite makes the chip once and compares. If the bytes
 differ the suite fails, with both SHA-256s and what wrote the kept entry (its manifest
 records the loader commit, whether that tree was modified, the emulator build's commit and
 the services commit). The scheme number is then raised so

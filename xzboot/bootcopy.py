@@ -208,10 +208,10 @@ def install(build, copy, snapshot, out, target):
 def restore(build, copy, capture, snapshot, out, target):
     """One copy, and its FCB count, back to a captured boot partition's. Other blocks stay as the snapshot has them."""
     require(copy in (1, 2), "copy is 1 (loader A) or 2 (loader B)")
-    stock = Path(capture).read_bytes()
-    require(len(stock) == RAW_BOOT, "capture is not the whole boot partition")
+    captured = Path(capture).read_bytes()
+    require(len(captured) == RAW_BOOT, "capture is not the whole boot partition")
     before, env, record = load_snapshot(snapshot)
-    original, source = physical(before), physical(stock)
+    original, source = physical(before), physical(captured)
     at, size = copy_range(copy)
     pages = fcb_counts(source)[copy - 1]
     other = require_other_copy(original, copy)
@@ -220,6 +220,6 @@ def restore(build, copy, capture, snapshot, out, target):
     require(counts["uncorrectable-blocks"] == 0 and ecc[:pages * PAGE] == decode(source, copy, pages * PAGE)[0],
             "restored copy does not read back as the capture's")
     return write(out, build, "restore", copy, target, before, driver_view(after_physical), env, ecc, record,
-                 dict(capture=dict(path=str(Path(capture).resolve()), sha256=digest(stock), pages=pages,
+                 dict(capture=dict(path=str(Path(capture).resolve()), sha256=digest(captured), pages=pages,
                                    corrected_bits=counts["corrected-bits"]),
                       firmware_pages=pages, tools_sha256=tools(target), other_copy=other))

@@ -21,7 +21,7 @@ release from kernel_a, seen warm and cold.
 |---|---|---|
 | ROM and loader copies | the ROM's choices on the captured ROM; every interrupted loader write (about 900 states) starts a known loader | both copies installed and restored several times through the declared-bytes writer; copy-2 selection and primary entry |
 | Network boot | DHCP and TFTP, missing and corrupted files, no link, five ARP tries | TFTP boots on every restart of the sittings; the no-link skip to kernel_a; the TFTP window |
-| Kernel slots | reading, ECC, bad blocks, corrupt FITs, fallback A to B, the writers with power cuts | kernel_b and kernel_a written and booted; fallback from a rejected kernel_a to kernel_b |
+| Kernel slots | reading, ECC, bad blocks, corrupt FITs, fallback A to B (`primary-slot-b`) and B to A, the writers with power cuts | kernel_b and kernel_a written and booted; fallback from a rejected kernel_a to kernel_b |
 | Display and backlight | the mode and clocks from the tree; the 336 pad values read back; PWM1 at 64 % | clean to magenta at two power-ons and a wake from standby ([display](display.md)); 20 kHz at 64 % kept by the kernel (32,046 of 50,000 ns read back); the hand-over held by every kernel variant |
 | Release from flash | booted from kernel_a, held 3 minutes, SSH login, writes only inside ubi | booted, SSH, the supervisor and the deck |
 | The whole write and its way back | the whole path, from the unit's own snapshot and from a chip built to hold what the unit holds; restores byte for byte outside ubi | done on the unit, step by step |
@@ -58,10 +58,7 @@ answer the jump at 15.95 s.
 
 Owed: the watchdog's margin (the loader's jump to the release's root mounted) as a stated
 figure, and a start with no cable, with whether port 6 reports a link then
-([architecture](architecture.md#the-network-step)). Owed by the deck's side, listed here until its
-project has them: audio period lateness over a held run with a track playing and the jog moved,
-the lights of PLAY, CUE, LOOP IN and LOOP OUT in each state, what the jog displays show in
-standby, and a jog trace across a start and stop.
+([architecture](architecture.md#the-network-step)).
 
 ## Remaining work
 
@@ -72,5 +69,5 @@ standby, and a jog trace across a start and stop.
 | Kernel-slot state check | the host model of interrupted writes covers loader copies; kernel slots rely on the FIT's hashes and fallback (proven by boot) | robustness |
 | Boot count | a release that boots but fails reaches recovery only by the network (or a corrupt kernel_a): a count with fallback to kernel_b | deferred |
 | DDR calibration report | the plugin runs Pioneer's calibration every boot but does not report it; print it to /bootstage and compare cold and warm | margin evidence |
-| The run file's start | `runs/default.toml` still starts from what the unit held before 2027-01-01 (loader 0c45dcf8, kernel 5673a1b1, system volume 2521eee2) and builds its images on kernel 5673a1b1. The unit's loader is the build under test, and `rollout` and `loader-install-lost` refuse a start that already holds it | with the next loader build |
+| The run file's start | `runs/default.toml` writes what the unit holds (kernel 6820ceec, recovery 94b8ecc7, system volume 7973e579) over what it held before 2027-01-01 (loader 0c45dcf8, kernel 5673a1b1, system volume 2521eee2). The unit's loader is the build under test, and every case that writes a loader refuses a start that already holds it | with the next loader build |
 | Read-disturb refresh, new bad blocks | no refresh of the loader copies or kernel_a; no rule for a block going bad in a slot | long-term |

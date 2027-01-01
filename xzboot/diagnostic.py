@@ -5,7 +5,7 @@ import tempfile
 import zlib
 from pathlib import Path
 
-from .boot import BANNER, rom_start, stop_loader, unwritten
+from .boot import BANNER, build_line, ran, rom_start, stop_loader, unwritten
 from .chip import chip
 from .contract import FIT, PAGE, require
 from .emulator import PROMPT, SHELL_PROMPTS, Case, guest, machine_wait
@@ -58,7 +58,6 @@ def expected_pads(build):
     """{offset: value} the loader must leave in IOMUXC, from the compiled tree's six-cell pins as
     U-Boot's i.MX pin controller writes them: the mux mode (SION, bit 30 of the config, as mux
     bit 4), the pad control unless bit 31 (no pad control), the input select where there is one."""
-    from .tree import compiled_leaves
     leaves = dict((name, body) for name, body in compiled_leaves(build)[2])
     want = {}
     for group in LOADER_PAD_GROUPS:
@@ -217,6 +216,12 @@ def rom(args, out, name):
         with guest(args, case.nand, case.directory / "boot-1") as (console, qmp, void):
             ended = case.result["rom_end"] = rom_start(console, void, args.seconds)
             require(ended == ("prompt" if layout.get("starts", True) else "downloader"), f"the ROM ended at the {ended}")
+            if ended == "prompt":
+                text = console.data.decode(errors="replace")
+                ran(text, build_line(args.build))
+                # Started as the second copy because the first's header is past reading: a restart would do the same
+                # again without end, so this loader must stop at its console and not restart.
+                require(("primary header unusable" in text) == (name == "loader-header-fallback"), "the loader misread why it was started")
             # A redirected FCB never leads to the broken copy; every other damaged page was read and failed.
             read = qmp.cmd("qom-get", path="/machine/gpmi", property="bch-stat-blocks-uncorrectable")
             require((read > 0) == bool(layout.get("damage") and not layout.get("redirect")), f"{read} blocks were past mending")
@@ -236,6 +241,7 @@ def prompt(args, out, name):
         before = case.keep("before.img")
         with guest(args, case.nand, case.directory / "boot-1") as (console, qmp, void):
             stop_loader(console, void, args.seconds)
+            ran(console.data.decode(errors="replace"), build_line(args.build))
             if name == "slot-a":
                 case.result["board"] = inspect_board(console, qmp, args.build)
             said = console.command(f"nand read {FIT:x} {start:x} {len(fit):x}", 60)

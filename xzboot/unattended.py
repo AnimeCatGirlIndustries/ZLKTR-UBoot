@@ -6,11 +6,11 @@ import struct
 import time
 
 from .boot import (RECOVERY_UP, SECONDARY_BIT, STOPPED, BANNER, build_line, enter_copy_2, ran, selector, stop_loader, unwritten, verified)
-from .chip import SAVED_RAN, chip, erase
+from .chip import chip, erase
 from .contract import PAGE, require
 from .emulator import OTHER_FILE, PROMPT, Case, Guard, free_port, guest, machine_wait, resets
 from .fit import ensure
-from .nand import SLOTS
+from .nand import ERASE, SLOTS
 from .published import ENV
 from .recovery import verify
 
@@ -58,7 +58,6 @@ def handed_over(text, package):
     with open(package[1]["inputs"]["artifacts"]["dtb"]["path"], "rb") as tree:
         has_node = b"simple-framebuffer" in tree.read()
     require(("no simple-framebuffer handover" in text) != has_node, "the simple-framebuffer handover does not match the package's tree")
-    require(SAVED_RAN not in text, "the saved environment was run")
 
 
 def fetched(args, out, name):
@@ -122,7 +121,28 @@ def stops(args, out, name):
     return case.result
 
 
-# What each case puts in the kernel slots; `offered` has the FIT on the boot server too, `bad` marks a slot's first block.
+def falls_back(args, out, name):
+    """A power-on with no file served, kernel_a damaged and recovery in kernel_b: the first copy refuses A and
+    starts B. It is the way back from a release that will not start (docs/cutover.md)."""
+    with Case(out, name) as case:
+        content, size = dict(a=damaged, b=whole), args.package[0].stat().st_size
+        chip(args, case.nand, args.build, args.build, {slot: make(args.package) for slot, make in content.items()})
+        before = case.keep("before.img")
+        with guest(args, case.nand, case.directory / "boot-1", case.tftp) as (console, qmp, _):
+            text = console.until(RECOVERY_UP, args.seconds + 60).decode(errors="replace")
+            ran(text, build_line(args.build))
+            require("XZ_NETWORK_BOOT_FAILED" in text and text.count("Bad Data Hash") == 1, "the network's end, or the one refusal, is missing")
+            order = slot_order(args.info, "primary")
+            at = [text.find(slot_said(slot, content[slot], size)) for slot in order]
+            require(order == ["a", "b"] and -1 not in at and at == sorted(at), "kernel_a was not read first, then kernel_b")
+            verified(text, "nand-b")
+            handed_over(text, args.package)
+            unwritten(qmp, case, before, "the boot")
+    return case.result
+
+
+# What each case puts in the kernel slots; `offered` has the FIT on the boot server too, `bad` marks a
+# slot's first block, and its fourth, inside the FIT.
 SLOT_CASES = {
     "auto-slot-b": dict(b=whole),
     "auto-slot-b-bad-block": dict(b=whole, bad=True),
@@ -146,7 +166,7 @@ def second_copy(args, out, name):
     package, size = args.package, args.package[0].stat().st_size
     with Case(out, name) as case:
         chip(args, case.nand, args.build, args.build, {slot: make(package) for slot, make in content.items()},
-             bad=[SLOTS[slot][0] for slot in content] if layout.get("bad") else None)
+             bad=[SLOTS[slot][0] + n * ERASE for slot in content for n in (0, 3)] if layout.get("bad") else None)
         before = case.keep("before.img")
         if name == "auto-tftp-missing":
             case.serve(package[0], OTHER_FILE)       # a good FIT, but under the name the network's DHCP gives

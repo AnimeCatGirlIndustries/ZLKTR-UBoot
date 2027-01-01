@@ -220,7 +220,7 @@ def answered(machine, command, seconds=240):
 
 def start_argv(args, command, run, nand):
     """The launcher's command for a machine from the ROM's reset, on the counted clock."""
-    return [str(command), "boot", "--run", str(run), "--rom", str(args.rom), "--nand", str(nand),
+    return [str(command), "boot", "--run", str(run), "--rom", str(args.run.captures["rom"]), "--nand", str(nand),
             "--uart", "--halted", "--counted", "--fault", ALL_PAGES]
 
 
@@ -304,7 +304,7 @@ def write_tftp_manifest(tftp):
 class RunDir:
     """One guest run's large files, under this checkout's .tmp/runs (never the system's
     temporary directory), reached through a short /tmp link because Unix socket paths are
-    short. close(True) removes it; close(False) keeps its logs, not its images."""
+    short."""
 
     def __init__(self):
         runs = ROOT / ".tmp/runs"
@@ -314,13 +314,8 @@ class RunDir:
         self.path.rmdir()
         os.symlink(self.real, self.path)
 
-    def close(self, ok):
-        if ok:
-            shutil.rmtree(self.real, ignore_errors=True)
-        else:
-            for entry in self.real.rglob("*"):
-                if entry.is_file() and not entry.is_symlink() and entry.stat().st_size >= 1 << 20:
-                    entry.unlink()
+    def close(self):
+        shutil.rmtree(self.real, ignore_errors=True)
         if os.path.islink(self.path):
             os.unlink(self.path)
 
@@ -343,13 +338,13 @@ class Case:
 
     def __exit__(self, kind, error, trace):
         if kind is not None and not issubclass(kind, Exception):
-            self.run.close(True)
+            self.run.close()
             return False
         if error is None:
             self.result["status"] = "passed"
         else:
             self.result.update(error=f"{kind.__name__}: {error}", traceback="".join(traceback.format_exception(error)))
-        self.run.close(True)
+        self.run.close()
         (self.directory / "result.json").write_text(json.dumps(self.result, indent=2) + "\n")
         print(f"{self.result['status'].upper()}: {self.name}" + (f": {self.result['error']}" if error else ""), flush=True)
         return True
@@ -509,8 +504,6 @@ def qmp_connect(path):
         socket.setdefaulttimeout(previous)
 
 
-COUNTERS = ("bch-stat-pages-decoded", "bch-stat-pages-encoded", "bch-stat-blocks-corrected",
-            "bch-stat-blocks-uncorrectable", "fault-fired-fail")
 
 
 PCAP_KEEP = 8 * 1024 * 1024  # bytes of each SSH machine's network capture kept with its logs
