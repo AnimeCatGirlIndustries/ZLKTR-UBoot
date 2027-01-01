@@ -275,11 +275,10 @@ int main(void)
         path.write_text(source)
         self.assertIn("four trees", run_c("backlight-test", path, ["-Wno-sign-compare"]))
 
-    def test_the_machine_s_check_takes_period_and_duty_from_the_compiled_node(self):
+    def test_the_machine_s_check_takes_period_and_sample_from_the_compiled_node(self):
         from xzboot.rehearse import backlight_pwm
         node = "pwms = <0x66 0x00 {:#x} 0x00>; brightness-levels = <{}>; num-interpolated-steps = <{}>; default-brightness-level = <{}>;"
-        for period, levels, steps, level, want in ((50000, "0xce4 0x00", "0xce4", "0x4a0", (3298, 641.2)),
-                                                   (20000, "248 0", "248", "89", (1318, 641.1)),
-                                                   (50000, "0 100 200", "10", "10", (3298, 500.0))):
-            register, duty = backlight_pwm(node.format(period, levels, steps, level))
-            self.assertEqual((register, round(duty, 1)), want)
+        for period, levels, steps, level, want in ((50000, "0xce4 0x00", "0xce4", "0x4a0", (3298, 2115)),
+                                                   (20000, "248 0", "248", "89", (1318, 846)),
+                                                   (50000, "0 100 200", "10", "10", (3298, 1650))):
+            self.assertEqual(backlight_pwm(node.format(period, levels, steps, level)), want)
