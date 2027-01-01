@@ -107,14 +107,15 @@ def ipu_model(qmp):
 
 def backlight_pwm(body):
     """PWM1's period and sample registers at the tree's default brightness, from the compiled backlight
-    node, as U-Boot's drivers reach them: the duty in whole ns, then whole counts of the 66 MHz clock;
-    the period register holds two counts less than a period."""
+    node, as U-Boot's drivers reach them: the duty in whole ns, then its share of the period's whole
+    counts at 66 MHz; the period register holds two counts less than a period."""
     cells = lambda name: [int(v, 0) for v in re.search(rf"{name}\s*=\s*<([^>]+)>;", body)[1].split()]
     levels, steps, level = cells("brightness-levels"), cells("num-interpolated-steps")[0], cells("default-brightness-level")[0]
     at, rest = divmod(level, steps)
     value = levels[at] * steps + ((levels[at + 1] - levels[at]) * rest if rest else 0)
     period = cells("pwms")[2]
-    return period * 66 // 1000 - 2, period * value // (max(levels) * steps) * 66 // 1000
+    counts, duty = period * 66 // 1000, period * value // (max(levels) * steps)
+    return counts - 2, counts * duty // period
 
 
 def pwm_model(qmp):

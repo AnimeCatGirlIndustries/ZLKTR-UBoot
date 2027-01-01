@@ -280,5 +280,6 @@ int main(void)
         node = "pwms = <0x66 0x00 {:#x} 0x00>; brightness-levels = <{}>; num-interpolated-steps = <{}>; default-brightness-level = <{}>;"
         for period, levels, steps, level, want in ((50000, "0xce4 0x00", "0xce4", "0x4a0", (3298, 2115)),
                                                    (20000, "248 0", "248", "89", (1318, 846)),
+                                                   (992900, "65531 0", "65531", "23517", (65529, 42013)),
                                                    (50000, "0 100 200", "10", "10", (3298, 1650))):
             self.assertEqual(backlight_pwm(node.format(period, levels, steps, level)), want)
