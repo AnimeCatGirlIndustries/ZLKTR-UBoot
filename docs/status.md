@@ -114,7 +114,9 @@ On the owner's word, given once in the session that made it for a list naming ea
 restart, in the order `rollout` rehearsed it that morning on
 loader 0f33bab8 (emulator v20261231-1, the record in validation.json: every step and the whole
 way back, the chip outside `ubi` then byte for byte the start's). The rehearsal wrote loader
-copy 1 as well; on the unit that was done before, above. Each slot's restore package was made
+copy 1 as well; on the unit that was done before, above. It did not start the recovery written to
+kernel_b; `rollout` does since, and passed whole again the same day, after the write, with every
+start's loader checked (the later record). Each slot's restore package was made
 from a fresh capture before its write, and the system volume's old contents were saved first.
 
 | Step | Result |

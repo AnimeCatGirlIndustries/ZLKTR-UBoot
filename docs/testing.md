@@ -223,7 +223,7 @@ the host's clock), these are over ten minutes and so are not targeted checks as 
 | Case | Time | Instead |
 |---|---|---|
 | `release-write` and its two cut cases | 1,467, 1,339 and 941 s | the full suite, before a flash; a writer change runs `release-write-admitted` and `release-write-refused` |
-| `rollout` | 2,809 s; 4,854 s on 2026-12-27, the whole command, with its attach step | the full suite, before a flash |
+| `rollout` | 2,809 s; 4,854 s on 2026-12-27, the whole command, with its attach step; 3,249 s on 2027-01-01, the whole command, with the start from `kernel_b` | the full suite, before a flash |
 | `loader-a-faults`, its cut trial | 1,358 s on 2026-12-27, beside other sessions' work (host load 15 to 18): the write finished from a third machine, after the cut and a cold start, then restored | the full suite; a trial cannot be selected by name (not built, as for `kernel-faults`), so a change to the loader writer runs what is in [what a change reruns](release-write.md#what-a-change-reruns) |
 | `release-write-admitted` | 755 s | its remedy, not built, is in [what a change reruns](release-write.md#what-a-change-reruns) |
 | `kernel-faults`, its cut trial | 651 s: the resumed write rewrites the slot from a second machine | not built: a campaign's trials selectable by name, so a change to the slot writer runs `kernel-install` (378 s) and the refused erase (225 s), and the cut stays in the full suite |
