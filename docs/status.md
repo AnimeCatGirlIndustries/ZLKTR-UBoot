@@ -56,7 +56,7 @@ evidence):
 | 1e9a56e4, before the waits on SSH and on services runners took their last form | the two cut cases of `release-write`, `recovery-tftp`, `auto-slot-b`, `auto-tftp-missing`, `auto-server-missing`, `primary-stop`, `slot-a`, `secondary-cycle`, `hub-no-link`; the utility and release suites |
 
 Every case has passed on that clock, on loader build 64ac92ac (emulator v20261226-2); `rollout`
-last on 0f33bab8 (emulator v20261231-1).
+last on 0f33bab8, sources f552a696 (emulator v20261231-1).
 
 Build 0f33bab8 differs from 64ac92ac in the backlight's period, levels and default in the
 board tree, the power controller's name there, and 64-bit arithmetic in U-Boot's
@@ -78,9 +78,9 @@ steps are the same; the starting chip is not.
 Not run on 0f33bab8: `release-write` and its cases, `auto-linux-hang`,
 `loader-install`, `loader-faults`, the kernel-slot writers and the utility suite. The write was
 made from recovery and changed copy 1 only; the last passes of those cases are on 64ac92ac,
-above. `rollout` ran on it afterwards, with kernel 6820ceec ([below](#the-write-of-kernel-6820ceec-on-the-unit-2027-01-01)). So the full suite did not run on this build: the coordinating session decided that on
+above. So the full suite did not run on this build: the coordinating session decided that on
 2026-12-31, for this build alone, because the difference between the builds is the backlight.
-The rule in [testing](testing.md) stands for every other.
+The rule in [testing](testing.md) stands for every other. `rollout` ran on it afterwards, with kernel 6820ceec ([below](#the-write-of-kernel-6820ceec-on-the-unit-2027-01-01)).
 
 Build 410c3644, the 65,531-level setting before the overflow was fixed, would light the panel
 near full current and is never to be written; it was packaged for tests and not published.
@@ -135,7 +135,7 @@ outputs: it reads `/proc/asound`, which the release kernel leaves out (`SND_PROC
 release started by TFTP the deck held both outputs open and its counts showed no underrun. The
 DMA controller's one interrupt count, which the two share, rose by about 700 a second then and
 after both starts from flash. The owner then used the
-controller on this build from flash (as the coordinating session passed it on): no regression,
+controller on this build from flash: no regression,
 playback with no pops or drop-outs. UBI
 attached with 1839 blocks good, eraseblock 1486 bad as before, none corrupted.
 
