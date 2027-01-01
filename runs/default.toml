@@ -20,15 +20,16 @@ build = "build/xdj-xz"
 # The rollout case also installs this system volume (a root store entry) into the UBI partition.
 [rollout]
 # The published loader the rollout case starts from: the last loader written to a unit. The case
-# installs the build above over it. This line moves at each flash sitting (docs/cutover.md,
-# step 10). The entry is in the build store of the machine that published it and has no
+# installs the build above over it, and refuses a start that already holds that build: this line
+# moves to the unit's loader with the next loader build (docs/cutover.md, step 10; what the unit
+# holds is in docs/status.md). The entry is in the build store of the machine that published it and has no
 # published release asset: a checkout without it is blocked at the run file's check. A private
 # run file's whole-chip snapshot replaces this start.
 present = "$ZLKTR_BUILD_DIR/loader/0c45dcf8"
 system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
-# The system volume the unit holds now, with the images `installed-release` and
+# The system volume that goes with that start, with the images `installed-release` and
 # `installed-recovery` below: what the release-write cases start from. These three move with
-# `present` at each flash sitting.
+# `present`.
 installed_system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
 
 [stores]
@@ -81,7 +82,7 @@ kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
-# What the unit's kernel slots hold now (kernel 5673a1b1), for the emulator: the release-write
+# What the kernel slots of that start hold (kernel 5673a1b1), for the emulator: the release-write
 # cases boot this release from kernel_a and write loader copy 1 from it.
 [images.installed-release]
 profile = "release"

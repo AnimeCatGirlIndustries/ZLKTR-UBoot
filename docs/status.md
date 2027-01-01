@@ -6,9 +6,9 @@
 |---|---|---|
 | Loader copy 1 | build 0f33bab8: as copy 2's below, with the panel lit once, after its picture, and the backlight at 20 kHz | 2027-01-01 |
 | Loader copy 2 | build 0c45dcf8: the boot server from its answer to the loader's class, then TFTP (skipped with no link on any of the switch's jacks), then kernel_a, then kernel_b; no factory address record needed; the display from the board tree. Kept as the way back: a start from it shows white before the picture | 2026-12-24 |
-| kernel_a | the release FIT of kernel 5673a1b1 (no ramdisk; root `ubi0:system`, the supervisor's development plan with SSH; kexec) | 2026-12-24 |
-| kernel_b | the recovery FIT of kernel 5673a1b1 (root 185ec1d3) | 2026-12-24 |
-| ubi | system volume 2521eee2 (zlktr-xz da531f1, zlktr-core dfcca8f); config and data kept since the flash root was laid out | 2026-12-24 |
+| kernel_a | the release FIT of kernel 6820ceec (no ramdisk; root `ubi0:system`, the supervisor's development plan with SSH; kexec) | 2027-01-01 |
+| kernel_b | the recovery FIT of kernel 6820ceec (root 94b8ecc7) | 2027-01-01 |
+| ubi | system volume 7973e579 (zlktr-xz b4a29e7b); config and data kept since the flash root was laid out | 2027-01-01 |
 | env | the unit's identity, never written | stock |
 
 With nothing served by TFTP the unit boots the release from kernel_a. Seen on the unit: the
@@ -86,10 +86,10 @@ near full current and is never to be written; it was packaged for tests and not 
 Build 2f225ed5, the 3,300-level setting with the same unfixed driver, lights the panel rightly
 (the product fits in 32 bits there). It was published, is void, and 0f33bab8 takes its place.
 
-The 20 kHz lasts past the loader only under a kernel whose tree has it. Kernel 5673a1b1, in
-both slots, has 20,000 ns and 248 levels: it takes PWM1 from period 3298 and sample 2115 to
-1318 and 846, the same 64 % at 50 kHz. That reading under it is expected, not a fault, until a
-kernel with the new tree is written.
+The 20 kHz lasts past the loader only under a kernel whose tree has it. Kernel 6820ceec, in
+both slots since 2027-01-01, has it: the release started from flash reads 32,046 of 50,000 ns
+back from PWM1, the loader's 64 %. Kernel 5673a1b1, in both slots before, has 20,000 ns and 248
+levels: it takes PWM1 from period 3298 and sample 2115 to 1318 and 846, the same 64 % at 50 kHz.
 
 `rollout` on df5bd475 ran its last step, which the passes before it had skipped: the UBI
 partition, updated and then restored from the update's save, attaches with 1840 blocks good,
@@ -105,7 +105,34 @@ server serving the deck's image on kernel 6820ceec: two power-ons by the switch 
 from standby, each clean to magenta (the owner). The logs of the second power-on and the
 wake were read: loader 0f33bab8, a cold start, the config and data volumes mounted with
 no recovery. The first power-on's log was not read. Not done on the unit with this build: a
-start from flash with nothing served, a start with no network, a start from copy 2.
+start with no network, a start from copy 2. Its starts from flash with nothing served are below.
+
+## The write of kernel 6820ceec on the unit, 2027-01-01
+
+On the owner's word for the whole sequence, in the order `rollout` rehearsed it that morning on
+loader 0f33bab8 (emulator v20261231-1, the record in validation.json: every step and the whole
+way back, the chip outside `ubi` then byte for byte the start's). The rehearsal wrote loader
+copy 1 as well; on the unit that was done before, above. Each slot's restore package was made
+from a fresh capture before its write, and the system volume's old contents were saved first.
+
+| Step | Result |
+|---|---|
+| The new recovery by TFTP | up |
+| kernel_b, from recovery | 30 blocks, each read back; the boot partition, the environment and kernel_a unchanged |
+| The system volume | updated to 7973e579, config and data kept |
+| The release by TFTP, on the new system volume | held more than four minutes with no reset |
+| kernel_a, from recovery by TFTP again | 20 blocks, each read back; the boot partition, the environment and kernel_b unchanged |
+| A restart with nothing served | the release from kernel_a (`zlktr.source=nand-a`); a warm start, the mute open |
+| The owner's power-off and power-on, nothing served | the release from kernel_a; a cold start, the mute closed, open at 9.1 s of the kernel's clock |
+
+After both starts from flash the health tool read every link, the programs, the screen, both
+decks and the network good, and no error in the kernel log. It could not judge the two sound
+outputs: it reads `/proc/asound`, which the release kernel leaves out (`SND_PROC_FS`). The sound
+DMA's interrupts were rising at both; the outputs were not listened to for this record. UBI
+attached with 1839 blocks good, eraseblock 1486 bad as before, none corrupted.
+
+Not done: a start of the new recovery from kernel_b, a start with no network, and the whole-NAND
+snapshot after the write ([cutover](cutover.md), step 10).
 
 ## Measured on the unit on 2026-12-24, and not
 
@@ -130,6 +157,7 @@ state); what the jog displays show in standby; a jog trace across a start and st
 | Kernel-slot state check | the host model of interrupted writes covers loader copies; kernel slots rely on the FIT's hashes and fallback (proven by boot) | robustness |
 | Boot count | a release that boots but fails reaches recovery only by the network (or a corrupt kernel_a): a count with fallback to kernel_b | deferred |
 | DDR calibration report | the plugin runs Pioneer's calibration every boot but does not report it; print it to /bootstage and compare cold and warm | margin evidence |
+| The run file's start | `runs/default.toml` still starts from what the unit held before 2027-01-01 (loader 0c45dcf8, kernel 5673a1b1, system volume 2521eee2) and builds its images on kernel 5673a1b1. The unit's loader is the build under test, and the rollout and release-write cases refuse a start that already holds it | with the next loader build |
 | Read-disturb refresh, new bad blocks | no refresh of the loader copies or kernel_a; no rule for a block going bad in a slot | long-term |
 
 ## Evidence boundaries
