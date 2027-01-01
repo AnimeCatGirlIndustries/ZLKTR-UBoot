@@ -287,6 +287,17 @@ class Start(unittest.TestCase):
                 pass
             self.assertIsNone(emulator._clock)
 
+    def test_a_machine_has_its_holder_s_name(self):
+        for environment, name in (({}, "xz-uboot"), ({"ZLKTR_HOLDER": "a-session"}, "a-session")):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory, patch.dict("os.environ", environment), \
+                    patch.object(emulator, "start_argv", lambda *a: ["sh", "-c", f'echo "$ZLKTR_HOLDER" >{directory}/holder; exit 1']), \
+                    patch.object(emulator, "emu_command", lambda: "unused"):
+                if not environment:
+                    emulator.os.environ.pop("ZLKTR_HOLDER", None)
+                with self.assertRaises(RuntimeError), emulator.guest(Namespace(), None, Path(directory) / "case"):
+                    pass
+                self.assertEqual((Path(directory) / "holder").read_text().strip(), name)
+
     def test_every_machine_starts_counted(self):
         argv = emulator.start_argv(Namespace(rom="rom.bin"), "zlktr-emu", "run", "nand.img")
         self.assertIn("--counted", argv)
