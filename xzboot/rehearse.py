@@ -105,6 +105,16 @@ def ipu_model(qmp):
         return None
 
 
+def backlight_pwm(body):
+    """PWM1's period register and duty (per mille) at the tree's default brightness, from the compiled
+    backlight node: its clock is 66 MHz, and the register holds two counts less than a period."""
+    cells = lambda name: [int(v, 0) for v in re.search(rf"{name}\s*=\s*<([^>]+)>;", body)[1].split()]
+    levels, steps, level = cells("brightness-levels"), cells("num-interpolated-steps")[0], cells("default-brightness-level")[0]
+    at, rest = divmod(level, steps)
+    value = levels[at] + ((levels[at + 1] - levels[at]) * rest / steps if rest else 0)
+    return cells("pwms")[2] * 66 // 1000 - 2, 1000 * value / max(levels)
+
+
 def pwm_model(qmp):
     """xz-emu's PWM1 state, or None for a machine without the PWM model. Recorded only."""
     try:
@@ -221,8 +231,12 @@ def inspect_board(console, qmp, build=None):
         require(dr & gdir & (1 << 31), f"{name}_31 is not driven high as the tree's hog holds it: DR {dr:#x} GDIR {gdir:#x}")
     pwm = pwm_model(qmp)
     if pwm is not None and lit:
-        # The board tree's default level 89 of 248: a duty of (248 - 89) / 248 = 64 %.
-        require(pwm["enabled"] and 640 <= pwm["duty-permille"] <= 642, f"PWM1 is not at the board's default duty: {pwm}")
+        require(pwm["enabled"], f"PWM1 is not running: {pwm}")
+        if build is not None:
+            from .tree import compiled_leaves
+            period, duty = backlight_pwm(dict(compiled_leaves(build)[2])["backlight"])
+            require(pwm["period"] == period and abs(pwm["duty-permille"] - duty) <= 1,
+                    f"PWM1 is not at the board tree's period {period} and duty {duty:.0f} per mille: {pwm}")
     regs = display_registers(qmp)
     require(bool(regs["gpio5_dr"] & (1 << 19)) == lit and regs["gpio5_gdir"] & (1 << 19),
             "backlight enable does not match the display path")

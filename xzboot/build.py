@@ -86,7 +86,7 @@ def build(args):
         "arch/arm/dts/imx6q-xdj-xz.dts", "arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi",
         "arch/arm/dts/Makefile", "arch/arm/mach-imx/mx6/Kconfig",
         "arch/arm/include/asm/arch-mx6/mx6_plugin.S",
-        "drivers/pwm/pwm-imx.c", "drivers/video/imx/ipu_common.c",
+        "drivers/pwm/pwm-imx.c", "drivers/video/pwm_backlight.c", "drivers/video/imx/ipu_common.c",
         "drivers/video/imx/mxc_ipuv3_fb.c", "drivers/video/imx/ipu_disp.c")]
     manifest = {
         "upstream": json.loads((ROOT / "reference/upstream.json").read_text()),
