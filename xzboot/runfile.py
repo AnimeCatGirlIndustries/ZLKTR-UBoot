@@ -13,7 +13,7 @@ or changed file blocks the run. The result records the file and what it resolved
     [images.NAME]      profile, target, kernel (store key), variant, tree (device tree file),
                        root (store key; none for an image that mounts its root from flash).
                        The spec xs packages from is generated from these and the stores'
-                       manifests, in build/specs. `spec = "path"` instead names a hand-kept spec.
+                       manifests, in build/specs.
 """
 import json
 import os
@@ -65,7 +65,7 @@ class Run:
         self.present_build = resolve(present) if present else None
         volume = data.get("rollout", {}).get("system_volume")
         self.system_volume = self.stores["root"] / volume if volume else None
-        # The system volume the unit holds now: what the release-write cases start from.
+        # The system volume the unit holds now: what the start chip is made from.
         installed = data.get("rollout", {}).get("installed_system_volume")
         self.installed_system_volume = self.stores["root"] / installed if installed else None
 
@@ -89,12 +89,9 @@ class Run:
         return self
 
     def image(self, name):
-        """The spec file of a named image: generated from its store keys, or the hand-kept one."""
+        """The spec file of a named image: generated from its store keys."""
         require(name in self.images, f"run file {self.path.name} names no '{name}' image")
         entry = self.images[name]
-        if "spec" in entry:
-            require(set(entry) == {"spec"} and resolve(entry["spec"]).is_file(), f"image {name}: spec file not found")
-            return resolve(entry["spec"])
         unknown = set(entry) - {"profile", "target", "kernel", "variant", "tree", "root"}
         require(not unknown, f"image {name}: unknown keys {sorted(unknown)}")
         kernel = self.stores["kernel"] / entry["kernel"]

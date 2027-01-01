@@ -42,11 +42,10 @@ def runner_env(out):
     return dict(os.environ, XS_STORE=str(store))
 
 
-def delivery_argv(port, operation, path, out, mode='secondary', writer=None):
-    """The services project's loader runner, as a command: `writer` names the block writer for a release."""
+def delivery_argv(port, operation, path, out, mode='secondary'):
+    """The services project's loader runner, as a command."""
     runner = XS.parents[2] / 'tests/emulator/bootloader.py'
-    return ([str(XS.parent / 'python'), '-u', str(runner), '--port', str(port), '--out', str(out), '--mode', mode]
-            + (['--writer', str(writer)] if writer else []) + [operation, str(path)])
+    return [str(XS.parent / 'python'), '-u', str(runner), '--port', str(port), '--out', str(out), '--mode', mode, operation, str(path)]
 
 
 def run_through(argv, out, seconds, what, stop, check):
@@ -62,9 +61,9 @@ def run_through(argv, out, seconds, what, stop, check):
     return json.loads(out.read_text())
 
 
-def delivery(port, operation, path, out, mode='secondary', timeout=240, check=True, cut_console=None, writer=None):
+def delivery(port, operation, path, out, mode='secondary', timeout=240, check=True, cut_console=None):
     """The services project's loader runner, run to its end. `timeout`: seconds of the machine's clock."""
-    argv = delivery_argv(port, operation, path, out, mode, writer)
+    argv = delivery_argv(port, operation, path, out, mode)
     start = len(cut_console.data) if cut_console else 0
 
     def cut():
@@ -590,6 +589,17 @@ def slot_delivery(port, operation, path, out, timeout=600, check=True, cut_conso
     start = len(cut_console.data) if cut_console else 0
     return run_through(argv, out, timeout, f'slot {operation}',
                        lambda: cut_console and b'U-Boot(NAND) > ' in cut_console.data[start:], check)
+
+
+def flashroot(port, operation, path, out, store, timeout=600):
+    """The services project's flash-root verbs against the running recovery, through its emulator runner."""
+    services = XS.parents[2]
+    log = out.with_suffix(".log")
+    with runner([str(XS.parent / "python"), "-u", str(services / "tests/emulator/flashroot.py"), "--port", str(port), "--out", str(out), operation, str(path)],
+                log, cwd=services, env=dict(os.environ, XS_STORE=str(store))) as verb:
+        guarded(verb.process, timeout, f"flash-root {operation}")
+    require(verb.process.returncode == 0, f"flash-root {operation} failed: see {log}")
+    return json.loads(out.read_text())
 
 
 def guard_rows(actions, start):

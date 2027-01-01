@@ -56,8 +56,8 @@ def package_dir(build, spec):
     loader or kernel is never overwritten by, or mistaken for, another's."""
     import re
     build_id = json.loads((Path(build) / 'manifest.json').read_text())['build_id']
-    kernel = re.search(r'/kernel/([0-9a-f]{12})', Path(spec).read_text())
-    return ROOT / 'build/packages' / build_id / (kernel[1] if kernel else 'other') / Path(spec).stem
+    kernel = re.search(r'/kernel/([0-9a-f]{12})', Path(spec).read_text())[1]
+    return ROOT / 'build/packages' / build_id / kernel / Path(spec).stem
 
 
 def ensure(spec, build):

@@ -36,7 +36,7 @@ Its records are in [validation.json](../reference/validation.json), under build 
 passes are on build 64ac92ac, which differs from it in the backlight's settings, the 64-bit
 arithmetic of U-Boot's backlight driver and the power controller's name in the board tree:
 `utility-tftp`, `auto-linux-hang`, `loader-install`, `loader-faults`, `kernel-install`,
-`kernel-install-a`, `kernel-faults`, and the `release-write` cases.
+`kernel-install-a` and `kernel-faults`.
 
 It was written without the full suite. That was decided on 2026-12-31 for this build alone, because
 it differs from the last one in the backlight; the rule in [testing](testing.md) stands for every
@@ -72,5 +72,5 @@ standby, and a jog trace across a start and stop.
 | Kernel-slot state check | the host model of interrupted writes covers loader copies; kernel slots rely on the FIT's hashes and fallback (proven by boot) | robustness |
 | Boot count | a release that boots but fails reaches recovery only by the network (or a corrupt kernel_a): a count with fallback to kernel_b | deferred |
 | DDR calibration report | the plugin runs Pioneer's calibration every boot but does not report it; print it to /bootstage and compare cold and warm | margin evidence |
-| The run file's start | `runs/default.toml` still starts from what the unit held before 2027-01-01 (loader 0c45dcf8, kernel 5673a1b1, system volume 2521eee2) and builds its images on kernel 5673a1b1. The unit's loader is the build under test, and the rollout and release-write cases refuse a start that already holds it | with the next loader build |
+| The run file's start | `runs/default.toml` still starts from what the unit held before 2027-01-01 (loader 0c45dcf8, kernel 5673a1b1, system volume 2521eee2) and builds its images on kernel 5673a1b1. The unit's loader is the build under test, and `rollout` and `loader-install-lost` refuse a start that already holds it | with the next loader build |
 | Read-disturb refresh, new bad blocks | no refresh of the loader copies or kernel_a; no rule for a block going bad in a slot | long-term |

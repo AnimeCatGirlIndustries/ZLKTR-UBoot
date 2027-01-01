@@ -4,7 +4,7 @@ One machine, started at ROM reset, with the write guard allowing only what each 
 
   1. The chip holds what the unit holds, by the run file: the present loader in both copies, the
      installed release and recovery in the kernel slots, the installed system volume
-     (release_write.start_chip). Power-on fetches recovery by TFTP.
+     (start_chip.py). Power-on fetches recovery by TFTP.
   2. From recovery, the services writer puts the next loader (the run file's build, the one under
      test) into copy 1 (FCBs on copy 2 meanwhile). Copy 2 keeps the present loader: on the unit it
      is written only once copy 1 has started it cold. A restart enters copy 1 as primary, and it
@@ -30,18 +30,19 @@ With a private run file that names `unit_chip` (a whole-chip snapshot of the uni
 start is the unit's own flash, used whole.
 """
 import json
-import os
 import re
 import shutil
 import traceback
 from hashlib import sha256 as _sha256
 
 from .contract import PAGE, ROOT, require, sha256, verify_build
-from .emulator import B_BOOT_FILE, RunDir, answered, free_port, guarded, guest, machine_seconds, machine_wait, runner, tftp_put
-from .fit import XS, ensure
-from .installation import LOCKED, delivery, guard_rows, names_source, slot_delivery, to_recovery, wait_ssh
+from .emulator import B_BOOT_FILE, RunDir, answered, free_port, guest, machine_seconds, machine_wait, tftp_put
+from .fit import ensure
+from .installation import LOCKED, delivery, flashroot, guard_rows, names_source, slot_delivery, to_recovery, wait_ssh
 from .nand import MARKER_PAGES, RAW_PAGE, SLOTS
 from .slot import forward_state
+from .start_chip import start_chip
+from .tree import partition
 from .release import INIT, LOADER_BANNER, MOUNTED, RELEASE_HOLD, ubi_writes_only
 
 
@@ -131,10 +132,7 @@ def rollout(args, info, out):
             result["bad_blocks_marked"] = args.run.bad_blocks
             result["start"] = "the unit's whole-chip snapshot"
         else:
-            from .release_write import start_chip
-            keep, start, record = start_chip(args, out)
-            shutil.copyfile(start, nand)
-            keep.close(True)
+            record = start_chip(args, directory, nand)
             require(record["present"] != result["next"], "the present build is the one under test: nothing to roll out")
             result["start"] = dict(record, what="what the unit holds, by the run file")
         begin = run.path / "start.img"
@@ -350,22 +348,6 @@ def rollout(args, info, out):
 
 def sha256_bytes(data):
     return _sha256(data).hexdigest()
-
-
-def partition(name, build):
-    from .tree import compiled_leaves, compiled_partitions
-    return next(p for p in compiled_partitions(compiled_leaves(build)[2]) if p["name"] == name)
-
-
-def flashroot(port, operation, path, out, store, timeout=600):
-    """The services project's flash-root verbs against the running recovery, through its emulator runner."""
-    services = XS.parents[2]
-    log = out.with_suffix(".log")
-    with runner([str(XS.parent / "python"), "-u", str(services / "tests/emulator/flashroot.py"), "--port", str(port), "--out", str(out), operation, str(path)],
-                log, cwd=services, env=dict(os.environ, XS_STORE=str(store))) as verb:
-        guarded(verb.process, timeout, f"flash-root {operation}")
-    require(verb.process.returncode == 0, f"flash-root {operation} failed: see {log}")
-    return json.loads(out.read_text())
 
 
 # The release's last mount, after which it writes only inside the UBI partition.

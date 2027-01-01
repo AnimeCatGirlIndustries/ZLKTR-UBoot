@@ -34,7 +34,7 @@ a loader build. ROM-reset trials require separately provisioned captures.
 | [tests/](tests/) | Host tests for the image, memory, DDR, display and package rules |
 | [reference/](reference/) | Evidence and provenance: `validation.json` holds the current test results |
 | [docs/](docs/) | Design and procedure documents |
-| [vendor/](vendor/) | The open-source release for the unit (its old U-Boot, kernel parts and build scripts), kept to check the port against |
+| [vendor/ddr/](vendor/ddr/) | The two files of the unit's open-source release that the DDR set-up is checked against |
 
 The documents that matter most:
 

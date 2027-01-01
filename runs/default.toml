@@ -27,7 +27,7 @@ build = "build/xdj-xz"
 present = "$ZLKTR_BUILD_DIR/loader/0c45dcf8"
 system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
 # The system volume that goes with that start, with the images `installed-release` and
-# `installed-recovery` below: what the release-write cases start from. These three move with
+# `installed-recovery` below: what the start chip (xzboot/start_chip.py) is made from. These three move with
 # `present`.
 installed_system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
 
@@ -81,8 +81,7 @@ kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
-# What the kernel slots of that start hold (kernel 5673a1b1), for the emulator: the release-write
-# cases boot this release from kernel_a and write loader copy 1 from it.
+# What the kernel slots of that start hold (kernel 5673a1b1), for the emulator.
 [images.installed-release]
 profile = "release"
 target = "emulator"
@@ -114,10 +113,6 @@ kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
 variant = "utility"
 tree = "imx6q-xdj-xz.dtb"
 root = "a720dd41f2c909360b1ad5675a48fb72bc3df3392271877fd0682d82e089e04b"
-
-# The factory 3.0.101 kernel behind the tag shim: not a store kernel, so a hand-kept spec.
-[images.stock-hardware]
-spec = "specs/stock-hardware.toml"
 
 # the SoC's boot ROM, 96 KiB, read from the unit
 [captures.rom]

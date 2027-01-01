@@ -157,7 +157,7 @@ def system_chip(args, info, fit, out):
     from .emulator import free_port
     from .fit import ensure
     from .installation import to_recovery
-    from .rollout import flashroot
+    from .installation import flashroot
     require(args.run.system_volume is not None, "the run file names no [rollout] system_volume for the release to boot")
     recovery = ensure(args.run.image("recovery"), args.build)
     keep = RunDir()

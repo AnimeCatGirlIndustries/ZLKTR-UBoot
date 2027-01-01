@@ -40,7 +40,7 @@ def parser():
     boot.add_argument("--restore", type=Path, help="a whole boot-partition raw capture whose copy to put back; default installs this build")
     boot.add_argument("--after", type=Path, metavar="FORWARD", help="with --restore: the install package about to be written from the same "
                       "snapshot; the restore is made against the state it will leave, before it is written")
-    k = commands.add_parser("package", help="create a reproducible FIT from a TOML specification")
+    k = commands.add_parser("package", help="create a reproducible FIT from an image of the run file")
     k.add_argument("--out", type=Path, help="output directory; default build/packages/<build id>/<kernel key>/<spec stem>")
     t = commands.add_parser("test", help="package inputs and test from captured ROM through NAND/TFTP")
     from .rehearse import CASES
@@ -56,7 +56,6 @@ def parser():
         sub.add_argument("--build", type=Path, help="U-Boot build directory; default the run file's")
     for sub in (k, t):
         sub.add_argument("--image", default="diagnostic", help="the run file's image to package or test (default diagnostic)")
-        sub.add_argument("--spec", type=Path, help="a spec file instead of a run-file image")
     return p
 
 
@@ -72,7 +71,7 @@ def main(argv=None):
             args.run.environment()
             args.build = args.build or args.run.build
             if hasattr(args, "image"):
-                args.spec = args.spec or args.run.image(args.image)
+                args.spec = args.run.image(args.image)
             from . import bootcopy
             bootcopy.RECOVERY.update({target: args.run.image(name) for target, name in
                                       (("emulator", "recovery"), ("hardware", "recovery-hardware")) if name in args.run.images})

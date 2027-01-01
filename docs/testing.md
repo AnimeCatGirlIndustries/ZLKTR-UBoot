@@ -43,7 +43,7 @@ line, and reached its init. What the image then does is its own project's test:
 |---|---|---|
 | diagnostic | `diagnostic` (a console shell as init) | The loader's own mechanisms at its prompt: reading a FIT from each kernel slot, bad blocks, correctable and uncorrectable ECC, a corrupted FIT and corrupted components, slot fallback, the RAM-only environment, TFTP delivery, missing and corrupted files, the ROM's choices (`fcb-fallback`, `fcb-missing`, `fcb-redirect`, `loader-header-fallback`, `loader-headers-missing`, `loader-body-fault`), selecting copy 2 from the stock loader (`secondary-cycle`), and no Ethernet link (`hub-no-link`) |
 | utility | `utility` | `utility-tftp`: the loader fetches, verifies and starts the utility image and its kernel reaches init. The `ubi` range is laid out, from the run file's `release_chip`, as on the unit |
-| recovery | `recovery` | Unattended boot (`auto-*`: no DHCP, no file, a corrupted file, a kernel that hangs until the watchdog, each kernel slot, fallback between slots, recovery in B chosen over a kernel in A when the second copy was named, TFTP first, an erased environment in `auto-no-identity`, the cable in the switch's port 5 in `auto-other-jack`), the stop at the console (`primary-stop`), the interrupted-write states (`loader-states`, `loader-a-states`), the writers end to end (`loader-install`, `loader-a-install`, `kernel-install`, `kernel-install-a`, each with its restore, and one power cut resumed plus one refused write per kind in `loader-faults`, `loader-a-faults`, `kernel-faults`; after the cut in `loader-a-faults` the restore package made before the write also puts the whole chip back), a connection lost inside a step of that write from recovery (`loader-install-lost`), `rollout`, and loader copy 1 written from a running release ([release_write.py](../xzboot/release_write.py): `release-write`, its refusals in `release-write-refused`, its admission and first step in `release-write-admitted`, and a power cut inside a block of the copy and inside an FCB block in `release-write-cut-firmware` and `release-write-cut-fcb`) |
+| recovery | `recovery` | Unattended boot (`auto-*`: no DHCP, no file, a corrupted file, a kernel that hangs until the watchdog, each kernel slot, fallback between slots, recovery in B chosen over a kernel in A when the second copy was named, TFTP first, an erased environment in `auto-no-identity`, the cable in the switch's port 5 in `auto-other-jack`), the stop at the console (`primary-stop`), the interrupted-write states (`loader-states`, `loader-a-states`), the writers end to end (`loader-install`, `loader-a-install`, `kernel-install`, `kernel-install-a`, each with its restore, and one power cut resumed plus one refused write per kind in `loader-faults`, `loader-a-faults`, `kernel-faults`; after the cut in `loader-a-faults` the restore package made before the write also puts the whole chip back), a connection lost inside a step of that write from recovery (`loader-install-lost`) and `rollout` |
 | release | `release` (no ramdisk) | `release-tftp`, `release-slot-a`: a kernel and device tree only, on a chip whose `ubi` holds the run file's system volume, put there by `xs flashroot update` from recovery as on the unit. The kernel mounts `ubi0:system` read-only and starts `/sbin/supervisor` with no NAND write up to init; then it stays up 3 minutes with no reset, writes only inside `ubi`, and answers an SSH login (the development plan, its host key on config) |
 
 Slot cases take their expectations from the build's contract, by the case's entry: a
@@ -107,14 +107,14 @@ of the machine.
 
 ## The start chip, kept
 
-The `release-write` cases and `rollout` start from a chip holding what the unit holds. Making it takes a
-machine: a recovery boot and the installed system volume written by the services'
-flash-root writer, about three minutes. It is the same bytes whenever its inputs are (four
+`rollout` and `loader-install-lost` start from a chip holding what the unit holds
+([start_chip.py](../xzboot/start_chip.py)). Making it takes a machine: a recovery boot and the
+installed system volume written by the services' flash-root writer, about three minutes. It is the same bytes whenever its inputs are (four
 makings on 2026-12-25 and -26, on two emulator builds, one SHA-256), so it is kept in the
 build store, `$ZLKTR_BUILD_DIR/chip/<key>/` with `image.gz` and `manifest.json`
 (`xzboot/kept.py`).
 
-The key is the SHA-256 of the kind (`release-write-start`) and the inputs as sorted JSON,
+The key is the SHA-256 of the kind (`start-chip`) and the inputs as sorted JSON,
 the scheme of the kernel's store (`kernel/<key>/`). The inputs, each a SHA-256: the
 laid-out chip capture, the boot template capture, the present loader's manifest, the
 installed system volume, the FITs in `kernel_a` and `kernel_b`; and a scheme number raised
@@ -136,7 +136,7 @@ the services commit): either the programs that write the chip changed their byte
 making is not repeatable (four equal makings say it is). The scheme number is then raised so
 a new entry is kept, and the targeted checks are run again. A sound entry is never replaced
 under its key; two runs keeping at once are settled under the directory's lock, and the one
-that comes second with other bytes is refused. `release-write-start.json` in a run's output
+that comes second with other bytes is refused. The `start` of the case's `result.json`
 says whether the chip was made or taken (`made`) and its key (`kept`); the checked-in
 summary in `reference/validation.json` does not.
 
@@ -181,7 +181,6 @@ runs and stands while the machine is stopped. No case asserts a time on the host
 | A guard: a wait for a console line, an SSH answer, a services runner | the machine's clock (`/machine` `clock-ns`), for the seconds the case names; and 3,600 s of the host's clock for a machine that has stopped | `Guard`, `guarded`, `Console.until`, `answered` |
 | A services runner that says nothing while a line of its is waited for | 600 s of the machine's clock | `Runner.lines` |
 | A hold: the release up 180 s with no reset (`release-*`, `rollout`; 100 s for the one `rollout` fetches by TFTP); 5 s for a stopped loader that must not restart | the machine's clock, with no reset in the hold, which makes it the guest's uptime | `machine_wait` |
-| The deck held past the watchdog's period before the restart (`release-write` and its cut cases, 150 s) | the guest's own uptime, read over SSH at the hold's start and end | `restarted` in `xzboot/release_write.py` |
 | The hung kernel returned by the watchdog no sooner than 55 s after the loader started it (`auto-linux-hang`) | the machine's clock, from the loader's `WDOG1 started` line to the reset (`/machine` `reset-ns`) | `network_failure` |
 | A time a result reports (`seconds_to_root`, `write_seconds`, `stock_prompt_seconds`) | the machine's clock | |
 
@@ -211,17 +210,29 @@ its suite: not run, never a failure. A case a fault campaign needs first and run
 
 On the counted clock the guest's four processors take turns on one host thread, so a guest
 that works is slower against the host than before, and one that idles is not. The writer's
-cases and their times are in [what a change reruns](release-write.md#what-a-change-reruns).
+cases and their times are in [what a change to the writer reruns](#what-a-change-to-the-writer-reruns).
 Of the cases measured on 2026-12-26 (emulator v20261226-2; the life of a case's machines on
 the host's clock), these are over ten minutes and so are not targeted checks as they are:
 
 | Case | Time | Instead |
 |---|---|---|
-| `release-write` and its two cut cases | 1,467, 1,339 and 941 s | the full suite, before a flash; a writer change runs `release-write-admitted` and `release-write-refused` |
 | `rollout` | 2,809 s; 4,854 s on 2026-12-27, the whole command, with its attach step; 3,249 s on 2027-01-01, the whole command, with the start from `kernel_b` | the full suite, before a flash |
-| `loader-a-faults`, its cut trial | 1,358 s on 2026-12-27, beside other sessions' work (host load 15 to 18): the write finished from a third machine, after the cut and a cold start, then restored | the full suite; a trial cannot be selected by name (not built, as for `kernel-faults`), so a change to the loader writer runs what is in [what a change reruns](release-write.md#what-a-change-reruns) |
-| `release-write-admitted` | 755 s | its remedy, not built, is in [what a change reruns](release-write.md#what-a-change-reruns) |
+| `loader-a-faults`, its cut trial | 1,358 s on 2026-12-27, beside other sessions' work (host load 15 to 18): the write finished from a third machine, after the cut and a cold start, then restored | the full suite; a trial cannot be selected by name (not built, as for `kernel-faults`), so a change to the loader writer runs what is [below](#what-a-change-to-the-writer-reruns) |
 | `kernel-faults`, its cut trial | 651 s: the resumed write rewrites the slot from a second machine | not built: a campaign's trials selectable by name, so a change to the slot writer runs `kernel-install` (378 s) and the refused erase (225 s), and the cut stays in the full suite |
+
+### What a change to the writer reruns
+
+A change to the writer (zlktr-services `delivery/bootloader.py`, `nand_io.py`, `remote.py`, or the
+block writer in the recovery root) reruns these, and nothing longer:
+
+| Check | Shows | Measured |
+|---|---|---|
+| the services project's host tests | the plan, the position, every refusal | seconds |
+| `loader-install` | the whole write of a copy from recovery, the restart into it, the restore | 254 s |
+| `loader-faults` | one power cut resumed and one refused write | 267 s and 164 s, after its `loader-install` |
+| `loader-install-lost` | the connection lost inside a step: the writer waited for, the same package finishing, the new loader started, the whole chip then the start with the package's boot partition | 295 s |
+
+The cases are independent and may run beside each other.
 
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's
 choices on the captured ROM image, and the order of the writers' steps. They do not

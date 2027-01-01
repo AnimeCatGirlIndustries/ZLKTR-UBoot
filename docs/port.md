@@ -8,7 +8,9 @@ The vendor's loader, which the DDR set-up is taken from and checked against, is
 U-Boot 2009.08 from the package "Pioneer DJ XDJ-XZ GPL source 1.23"
 ([the vendor's page](https://www.pioneerdj.com/en/support/open-source-code-distribution/gpl-lgpl-source-code/)),
 archive `pioneerdj_xdj_xz.tar.bz2`, 262,362,199 bytes, SHA-256
-`65167c7ced90ee94becd631978b471d8741cba0e7830c6743e54badf4e3c7806`.
+`65167c7ced90ee94becd631978b471d8741cba0e7830c6743e54badf4e3c7806`. Two of its files are kept here
+unmodified, in [vendor/ddr/](../vendor/ddr/): `flash_header.S` and `mmdc_calibration.S` of
+`board/freescale/mx6q_sabresd`.
 
 | Area | Implementation |
 |---|---|

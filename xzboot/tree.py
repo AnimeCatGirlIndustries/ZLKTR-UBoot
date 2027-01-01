@@ -133,3 +133,8 @@ def check_compiled(build):
     print(f"PASS: compiled board DTB, {sum(pin_counts.values())} exact pad assignments; {len(partitions)} partitions tile the captured flash, loader regions as captured")
     return dict(dtb_sha256=sha256(dtb), pin_groups=pin_counts, partitions=partitions,
                 hardware_audit_sha256=sha256(ROOT / "reference/hardware-audit.json"))
+
+
+def partition(name, build):
+    """A partition of a build's compiled tree, by name."""
+    return next(p for p in compiled_partitions(compiled_leaves(build)[2]) if p["name"] == name)

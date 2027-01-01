@@ -22,7 +22,7 @@ uv run xzboot test
 
 The run file names each image by kernel store key, variant, device tree and root store
 key; the spec `xs package` reads is generated from those and the stores' manifests
-(`build/specs/`). Only `specs/stock-hardware.toml`, the factory kernel, is kept by hand.
+(`build/specs/`).
 
 Each spec pins the kernel, target DTB, matching System.map and any initramfs
 by SHA-256. Relative inputs resolve from the spec. The kernel project supplies

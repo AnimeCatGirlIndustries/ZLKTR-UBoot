@@ -30,7 +30,6 @@ RECOVERY_CASES = ("recovery-tftp", "auto-dhcp-missing", "auto-server-missing", "
                   "auto-slot-b", "auto-slot-b-bad-block", "auto-slot-b-corrupt", "auto-slot-b-oversize", "auto-tftp-first",
                   "auto-slot-a", "auto-slot-a-fallback", "auto-slot-b-fallback", "auto-slot-recovery", "auto-no-identity", "auto-other-jack", "primary-stop",
                   "loader-states", "loader-a-states", "rollout",
-                  "release-write", "release-write-cut-firmware", "release-write-cut-fcb", "release-write-admitted", "release-write-refused",
                   "loader-install", "loader-install-lost", "loader-faults", "kernel-install", "kernel-install-a", "kernel-faults",
                   "loader-a-install", "loader-a-faults")
 RELEASE_CASES = ("release-tftp", "release-slot-a")  # xzboot/release.py
@@ -418,13 +417,9 @@ def run_case(args, info, package, out, case):
     if case == 'rollout':
         from .rollout import rollout
         return rollout(args, info, out)
-    from . import release_write
-    if case.startswith('release-write') or case == release_write.LOST:
-        if not hasattr(args, 'release_write_start'):       # the chip the unit holds, made once for these cases
-            args.release_write_start = release_write.start_chip(args, out)
-            (out / 'release-write-start.json').write_text(json.dumps(args.release_write_start[2], indent=2) + '\n')
-        run = release_write.install_lost if case == release_write.LOST else release_write.release_write
-        return run(args, info, args.release_write_start[1], out, case)
+    if case == 'loader-install-lost':
+        from .lost_connection import install_lost
+        return install_lost(args, info, out)
     if case in ('loader-states', 'loader-a-states'):
         from .installation import copy_states
         return copy_states(args, info, package, out, case)
@@ -723,7 +718,4 @@ def run(args):
     except Exception as exc:
         report["error"] = f"{type(exc).__name__}: {exc}"
         print(report["error"], flush=True)
-    finally:
-        if hasattr(args, "release_write_start"):
-            args.release_write_start[0].close(True)
     return suite_finish(args, out, report)

@@ -38,7 +38,7 @@ older contents. Take the new capture every time; do not rely on the plan to ask 
 | # | Step | Command (from the host) | Writes | Proves |
 |---|---|---|---|---|
 | 0 | Run file and loader committed and published; every image emulator-qualified on the same bytes; the TFTP server up | | | |
-| 1 | Serve the new recovery; restart or power on: the installed loader fetches it. (A loader that cannot takes its new copy 1 from the running release: [the write from the release](release-write.md)) | `xs select <recovery>`; restart on the owner's word | none | the new recovery and its writer tools on the unit |
+| 1 | Serve the new recovery; restart or power on: the installed loader fetches it | `xs select <recovery>`; restart on the owner's word | none | the new recovery and its writer tools on the unit |
 | 2 | A whole-NAND snapshot and a loader capture, kept with the unit's records; compare with the rehearsal's start outside `ubi` (a difference: rehearse again from the new snapshot) | `xs bootloader capture --out <dir>` | none | the unit is what was rehearsed |
 | 3 | Copy 2: a capture S (step 2's, if nothing was written since), the install package, then its restore package against the state it leaves; plan, install; a restart selecting copy 2 | `xzboot boot-package --copy 2 --snapshot S --target hardware --out I`; `xzboot boot-package --copy 2 --snapshot S --target hardware --restore S/boot.raw --after I --out R`; the two checks of R ([the way back](#the-way-back)); `xs bootloader plan I`; `xs bootloader install I`; `xs bootloader restart --mode secondary I` | copy 2's declared blocks | the new loader runs on the unit and fetches recovery |
 | 4 | Copy 1 the same way, from a new capture (FCBs name copy 2 during the write); a normal restart. An update may write copy 1 alone and leave step 3 until copy 1 has started cold on the unit: copy 2 then stays a loader known to start | as 3 with `--copy 1`, `--mode normal` | copy 1, the FCBs | entered as primary |
@@ -53,6 +53,11 @@ older contents. Take the new capture every time; do not rely on the plan to ask 
 A whole-NAND snapshot is taken after each stage (read only): the record of every region at that
 point, and what `xs flashroot restore` can put `ubi` back from. Writing back a whole chip is not qualified
 ([the NAND](nand-strategy.md#layout)).
+
+Every write is made from recovery. With both loader copies unreadable there is no way back over
+the network: what is left is the ROM's USB download and the serial console, and neither has been
+exercised on this unit. So a copy is written only while the other is whole, and that one is read
+through ECC before the first step.
 
 ## The way back
 

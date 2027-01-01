@@ -9,10 +9,10 @@ contract and its checks current. Run only the affected cases while iterating.
   `xzboot/`, with a command in `cli.py` only when it needs a public entrypoint.
   Do not add parallel packaging scripts or a second project build frontend.
 - One boot package: a FIT containing the kernel, Linux DTB and initramfs, or just
-  the kernel and DTB for a release that mounts its root from flash. Input
-  paths and hashes belong in a TOML spec, and the command line in the kernel
-  project's tree (/chosen/bootargs); do not infer a profile from
-  filenames or silently substitute old test artifacts for a utility build.
+  the kernel and DTB for a release that mounts its root from flash. The run file
+  (`runs/default.toml`) names each image by its kernel and root store keys; the
+  command line is in the kernel project's tree (/chosen/bootargs). Do not infer a
+  profile from filenames or substitute an old artifact for a missing one.
 - New U-Boot is FIT-only, and so is the shared packager: both loader copies on the
   unit are modern, so nothing needs a legacy image. Emulator cases reach recovery
   through a modern loader's own DHCP/TFTP of xdj/boot.itb (from stock A's prompt, by
@@ -27,7 +27,9 @@ contract and its checks current. Run only the affected cases while iterating.
 - Maintain one authoritative home for each fact. Current evidence is
   `reference/validation.json`, with source/build hashes; old ignored build output
   is not the current design. Remove replaced local code, tests and instructions
-  in the same change. Vendor/upstream source history is immutable provenance.
+  in the same change. U-Boot's own files change only as
+  `reference/upstream-delta.json` records. `vendor/ddr/` is two files of the unit's
+  open-source release, as released: never edit them.
 - Unit writes and restarts: each NAND write (a loader copy, a kernel slot, the system
   volume) and each restart is made only on the owner's word for that step, given in
   this session; a peer's relay is not that word, and an earlier word does not carry
@@ -48,5 +50,5 @@ contract and its checks current. Run only the affected cases while iterating.
 - Keep captured device contents under ignored `unit/`, large temporary files
   under this volume's `.tmp/`, and outputs under `build/`. Remove disposable
   investigation scripts after their useful behavior is integrated.
-- What is kept but never checked in (vendor manuals and firmware, the unit's identity and flash backups, raw captures and logs from sittings) is kept outside every repository, and no document names where. A finding needed for development is written here in full: what was read or measured, the numbers and results, the builds it was on, the date and who took it. Never an identity value. The test inputs taken from the unit (its boot ROM and flash captures) are copied under ignored `unit/captures/` and named in the run file by hash.
+- What is kept but never checked in (vendor manuals, source releases and firmware, the unit's identity and flash backups, raw captures and logs from sittings) is kept outside every repository, and no document names where. A finding needed for development is written here in full: what was read or measured, the numbers and results, the builds it was on, the date and who took it. Never an identity value. The test inputs taken from the unit (its boot ROM and flash captures) are copied under ignored `unit/captures/` and named in the run file by hash.
 
