@@ -3,7 +3,7 @@
 No code holds a default path to a capture, a sibling checkout or a package. A run file
 names them; `--run FILE` selects it (default runs/default.toml). Paths are relative to
 the repository root unless absolute. Every file entry carries its sha256, and a missing
-or changed file blocks the run. The result records the file and what it resolved to.
+or changed file is an error before anything starts. The result records the file and what it resolved to.
 
     [tools]            emulator, services: project checkouts or pinned copies
     [loader]           build: the loader build directory under test
@@ -29,10 +29,6 @@ CAPTURES = ("rom", "boot_template", "unit_boot", "stock_kernel_a", "stock_kernel
 OPTIONAL = ("unit_chip",)
 
 
-class Blocked(BlockingIOError):
-    """A run input is missing: the run cannot start (exit status 75), never a failure."""
-
-
 def resolve(text):
     """A run-file path: $ZLKTR_BUILD_DIR/... in the build store, else absolute or from the repository root."""
     path = build_store() / text.removeprefix("$ZLKTR_BUILD_DIR/") if text.startswith("$ZLKTR_BUILD_DIR/") else Path(text)
@@ -43,7 +39,7 @@ class Run:
     def __init__(self, path):
         self.path = Path(path).resolve()
         if not self.path.is_file():
-            raise Blocked(f"no run file at {self.path}; copy runs/default.toml and name your inputs")
+            raise ValueError(f"no run file at {self.path}; copy runs/default.toml and name your inputs")
         data = tomllib.loads(self.path.read_text())
         unknown = set(data) - {"tools", "loader", "captures", "images", "stores", "rollout"}
         require(not unknown, f"unknown run file sections: {sorted(unknown)}")
@@ -73,17 +69,17 @@ class Run:
         """Every tool directory present, every capture present with its recorded hash."""
         for name, path in self.tools.items():
             if not path.is_dir():
-                raise Blocked(f"run file {self.path.name}: {name} not found at {path}")
+                raise ValueError(f"run file {self.path.name}: {name} not found at {path}")
         if self.present_build is not None and not (self.present_build / "u-boot-dtb.imx").is_file():
-            raise Blocked(f"run file {self.path.name}: the rollout's present loader is not published at {self.present_build}")
+            raise ValueError(f"run file {self.path.name}: the rollout's present loader is not published at {self.present_build}")
         for name, path in self.captures.items():
             record = path / "capture.json" if path.is_dir() else path  # a snapshot directory is named by its record
             if not record.is_file():
-                raise Blocked(f"run file {self.path.name}: capture {name} not found at {path}")
+                raise ValueError(f"run file {self.path.name}: capture {name} not found at {path}")
             require(sha256(record) == self.record[name], f"run file {self.path.name}: capture {name} differs from its sha256")
         for name, path in self.stores.items():
             if not path.is_dir():
-                raise Blocked(f"run file {self.path.name}: {name} store not found at {path}")
+                raise ValueError(f"run file {self.path.name}: {name} store not found at {path}")
         for name in self.images:
             self.image(name)
         return self
@@ -96,7 +92,7 @@ class Run:
         require(not unknown, f"image {name}: unknown keys {sorted(unknown)}")
         kernel = self.stores["kernel"] / entry["kernel"]
         if not (kernel / "manifest.json").is_file():
-            raise Blocked(f"image {name}: kernel {entry['kernel'][:12]} is not in the kernel store")
+            raise ValueError(f"image {name}: kernel {entry['kernel'][:12]} is not in the kernel store")
         variant = entry["variant"]
         hashes = {a["path"]: a["sha256"] for a in json.loads((kernel / "manifest.json").read_text())["variants"][variant]["artifacts"]}
         files = dict(kernel=f"{variant}/zImage", dtb=f"{variant}/{entry['tree']}", system_map=f"{variant}/System.map")
@@ -107,7 +103,7 @@ class Run:
         if entry.get("root"):
             root = self.stores["root"] / entry["root"]
             if not (root / "manifest.json").is_file():
-                raise Blocked(f"image {name}: root {entry['root'][:12]} is not in the root store")
+                raise ValueError(f"image {name}: root {entry['root'][:12]} is not in the root store")
             manifest = json.loads((root / "manifest.json").read_text())
             require(manifest["sha256"] == entry["root"], f"image {name}: root store entry differs from its key")
             inputs["initrd"] = (root / manifest["image"], manifest["sha256"])
@@ -130,9 +126,6 @@ class Run:
         """Select the emulator and services projects for the modules that start them."""
         os.environ["XZ_EMU"] = str(self.tools["emulator"])
         os.environ["XZ_SERVICES"] = str(self.tools["services"])
-        # The emulator's launcher (zlktr-emu) takes the services checkout
-        # whose xs holds the lease from this; it has no fallback.
-        os.environ["ZLKTR_SERVICES_DIR"] = str(self.tools["services"])
 
     def report(self):
         return dict(file=str(self.path), sha256=sha256(self.path), build=str(self.build), present_build=str(self.present_build),

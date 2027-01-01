@@ -278,21 +278,18 @@ class RunThrough(unittest.TestCase):
 
 
 class Start(unittest.TestCase):
-    def test_a_machine_the_lease_refused_leaves_no_clock(self):
+    def test_a_machine_that_does_not_start_leaves_no_clock(self):
         with tempfile.TemporaryDirectory() as directory, \
-                patch.object(emulator, "start_argv", lambda *a: ["sh", "-c", "exit 75"]), \
+                patch.object(emulator, "start_argv", lambda *a: ["sh", "-c", "exit 1"]), \
                 patch.object(emulator, "emu_command", lambda: "unused"), \
                 patch.object(emulator, "_clock", lambda: 1.0):      # as an earlier machine that was not cleaned up would leave
-            with self.assertRaises(BlockingIOError), emulator.guest(Namespace(lease_wait=0), None, Path(directory) / "case"):
+            with self.assertRaisesRegex(RuntimeError, "xz-emu exited 1"), emulator.guest(Namespace(), None, Path(directory) / "case"):
                 pass
             self.assertIsNone(emulator._clock)
 
-    def test_every_machine_starts_counted_and_none_timed_or_sole(self):
-        args = Namespace(rom="rom.bin", lease_wait=600)
-        argv = emulator.start_argv(args, "zlktr-emu", "run", "nand.img")
+    def test_every_machine_starts_counted(self):
+        argv = emulator.start_argv(Namespace(rom="rom.bin"), "zlktr-emu", "run", "nand.img")
         self.assertIn("--counted", argv)
-        self.assertNotIn("--timed", argv)
-        self.assertNotIn("--sole", argv)
 
 
 class Monitor(unittest.TestCase):
@@ -343,37 +340,12 @@ class Recorded(unittest.TestCase):
             self.assertEqual(result["status"], "passed")
             self.assertIn('"passed"', (Path(directory) / "a-case/result.json").read_text())
 
-    def test_a_case_whose_machine_the_lease_refused_is_blocked_not_failed(self):
-        with tempfile.TemporaryDirectory() as directory:
-            refused = {"case": "a-case", "status": "failed", "error": "BlockingIOError: shared emulator lease unavailable; see qemu.stderr"}
-            self.assertEqual(emulator.recorded(directory, "a-case", lambda: dict(refused))["status"], "blocked")
-            failed = {"case": "a-case", "status": "failed", "error": "ValueError: loader install failed"}
-            self.assertEqual(emulator.recorded(directory, "a-case", lambda: failed)["status"], "failed")
-
-    def test_a_campaign_with_a_refused_trial_is_blocked(self):
-        with tempfile.TemporaryDirectory() as directory:
-            def campaign():
-                trials = [emulator.recorded(directory, "t-1", lambda: {"status": "passed"}),
-                          emulator.recorded(directory, "t-2", lambda: {"status": "failed", "error": "BlockingIOError: held"})]
-                return {"case": "a-faults", "status": "failed", "trials": trials}
-            self.assertEqual(emulator.recorded(directory, "a-faults", campaign)["status"], "blocked")
-
     def test_a_case_that_raises_still_has_a_result(self):
         with tempfile.TemporaryDirectory() as directory:
             def raises():
                 raise ValueError("loader install: not done")
-
-            def refused():
-                raise BlockingIOError("held")
             result = emulator.recorded(directory, "a-case", raises)
             self.assertEqual((result["status"], result["error"]), ("failed", "ValueError: loader install: not done"))
-            self.assertEqual(emulator.recorded(directory, "b-case", refused)["status"], "blocked")
-
-    def test_a_needed_case_s_refusal_blocks_the_one_that_needs_it(self):
-        with tempfile.TemporaryDirectory() as directory:
-            self.assertEqual(emulator.prerequisite(directory, "loader-install", lambda: {"status": "passed"})["status"], "passed")
-            with self.assertRaises(BlockingIOError):
-                emulator.prerequisite(directory, "loader-install", lambda: {"status": "failed", "error": "BlockingIOError: held"})
 
 
 if __name__ == "__main__":

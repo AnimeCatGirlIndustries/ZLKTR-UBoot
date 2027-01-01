@@ -25,11 +25,8 @@ DHCP_BOOT_FILE = 'xdj/boot.img'
 B_BOOT_FILE = 'xdj/boot.itb'
 
 
-# How a case's error begins when the lease refused its machine (guest() raises BlockingIOError).
-REFUSED = "BlockingIOError:"
-# What a start is allowed beyond the lease's wait before its sockets must exist: the launcher's
-# and the lease command's own start-up and the lease's polling. Host time: no machine runs yet.
-START_MARGIN_SECONDS = 30
+# What a start is allowed, on the host's clock, before its sockets must exist.
+START_SECONDS = 30
 # The one bound on the host's clock a guard has: past it the machine is taken as stopped or
 # hung.
 HUNG_HOST_SECONDS = 3600
@@ -223,36 +220,21 @@ def answered(machine, command, seconds=240):
 
 def recorded(out, case, run):
     """Run a case and write its result as the case's result.json. A case that raises still gets
-    its result. A case whose machine the lease refused, or one of whose trials' was, is
-    `blocked`: not run."""
+    its result."""
     try:
         result = run()
-    except BlockingIOError as exc:
-        result = dict(case=case, status="blocked", error=f"{REFUSED} {exc}")
     except Exception as exc:
         result = dict(case=case, status="failed", error=f"{type(exc).__name__}: {exc}", traceback=traceback.format_exc())
-    if result.get("status") == "failed" and (str(result.get("error", "")).startswith(REFUSED)
-                                             or any(t.get("status") == "blocked" for t in result.get("trials", []))):
-        result["status"] = "blocked"
     directory = Path(out) / case
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     return result
 
 
-def prerequisite(out, case, run):
-    """A case another case needs first and runs itself: recorded as a case of its own; a
-    refused machine there blocks the case that needs it."""
-    result = recorded(out, case, run)
-    if result["status"] == "blocked":
-        raise BlockingIOError(result["error"].removeprefix(REFUSED).strip())
-    return result
-
-
 def start_argv(args, command, run, nand):
     """The launcher's command for a machine from the ROM's reset, on the counted clock."""
     return [str(command), "boot", "--run", str(run), "--rom", str(args.rom), "--nand", str(nand),
-            "--uart", "--halted", "--counted", "--wait", str(args.lease_wait), "--fault", WRITE_GUARD]
+            "--uart", "--halted", "--counted", "--fault", WRITE_GUARD]
 
 
 # The emulator project: machines are started only by its command, never imported.
@@ -535,14 +517,11 @@ def guest(args, nand, directory, tftp=None, utility_port=None, link=True, boot_h
         else:
             require(utility_port is None, "utility acceptance needs its TFTP backend")
         (directory / "argv.json").write_text(json.dumps(argv, indent=2) + "\n")
-        # xz-emu takes the lease and becomes QEMU with this process id.
-        process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=error,
-                                   env=dict(os.environ, ZLKTR_HOLDER=os.environ.get("ZLKTR_HOLDER", "xz-uboot")))
-        deadline = time.monotonic() + args.lease_wait + START_MARGIN_SECONDS
+        # xz-emu becomes QEMU with this process id.
+        process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=error)
+        deadline = time.monotonic() + START_SECONDS
         while not (run / "qmp").exists() or not (run / "uart").exists():
             if process.poll() is not None:
-                if process.returncode == 75:
-                    raise BlockingIOError("shared emulator lease unavailable; see qemu.stderr")
                 raise RuntimeError(f"xz-emu exited {process.returncode}; see qemu.stderr")
             require(time.monotonic() < deadline, "emulator socket timeout")
             time.sleep(.05)
@@ -566,7 +545,7 @@ def guest(args, nand, directory, tftp=None, utility_port=None, link=True, boot_h
                 qmp.cmd("stop")
                 (directory / "registers.txt").write_text(qmp.cmd("human-monitor-command", **{"command-line": "info registers"}))
             except (OSError, EOFError, ValueError, RuntimeError):
-                pass  # primary failure is retained by the runner; still release the process/lease
+                pass  # primary failure is retained by the runner; still release the process
             finally:
                 qmp.f.close(); qmp.s.close()
         if console:

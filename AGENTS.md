@@ -41,10 +41,10 @@ contract and its checks current. Run only the affected cases while iterating.
 - Everything the unit runs is emulator-qualified first on the same bytes: the loader
   published from a committed build, the kernel and roots by store key in the run file.
 - Start machines only through the emulator project's command (`zlktr-emu boot`, in
-  ../xz-emu), which takes the shared emulator lease; honor lease refusals. Do not
-  edit sibling checkouts or duplicate their device models. The board tree's source
+  ../xz-emu), with `zlktr-emu status` and the host's load looked at first: nothing else
+  limits how many run. Do not edit sibling checkouts or duplicate their device models. The board tree's source
   is the kernel project (../xz-linux).
-- Use uv for Python and call the sibling `xs` executable directly for leases.
+- Use uv for Python and call the sibling `xs` executable directly.
 - Run `xzboot check` on a built loader. Run the ROM suite for boot/image/runner changes. A targeted
   case is useful while debugging; current full-suite evidence needs all cases.
 - Keep captured device contents under ignored `unit/`, large temporary files

@@ -15,7 +15,7 @@ timestamp and is recorded in the build.
 A fresh clone runs `uv run xzboot bootstrap` (GNU make 4+) before `build`; `xzboot check`
 fetches the pinned U-Boot archive into `.tmp/downloads/` the first time. The siblings are
 read as `../NAME`, as the ZLKTR workspace lays them out (each `uv sync`ed):
-- `../zlktr-services`: `xs`, the FIT packager and the lease holder.
+- `../zlktr-services`: `xs`, the FIT packager and the NAND writers' runners.
 - `../xz-emu`: machine/bch.c for the NAND codec.
 - `../xz-linux`: the board tree `import-tree` and `check` read.
 
@@ -25,7 +25,7 @@ root stores, the published loaders, the tagged emulator builds and the chips the
 the unit's captures under ignored `unit/captures/`: its boot ROM, a boot partition, a capture
 of its boot and env partitions, and stock kernel_a and kernel_b, each named in the run file
 with its hash. They hold the unit's identity, so they are copied in from the unit's records,
-never committed; without them a run is blocked.
+never committed; without them no suite runs.
 
 | Command | Flags and purpose |
 |---|---|
@@ -38,12 +38,12 @@ never committed; without them a run is blocked.
 | `xzboot boot-package` | `--copy 1/2` (loader A/B); `--snapshot DIR` from `xs bootloader capture`; `--out DIR`; `--target hardware/emulator`; `--restore CAPTURE` puts a captured copy back instead of this build, with `--after FORWARD` made against the state the install package will leave, before it is written; the writer and restart tools' sha256 come from the manifest of the recovery root the run file's recovery image names. Declared-bytes nand-boot package for `xs bootloader plan/install/restore` |
 | `xzboot slot-package` | `--slot a/b`; `--build DIR` (the loader whose contract the package records); `--snapshot DIR`; `--out DIR`; `--fit-package DIR` or `--restore CAPTURE --target T` (with `--after FORWARD`, as for boot-package). Declared-bytes nand-slot package for `xs kernel plan/install/restore` |
 | `xzboot test` | Same `--image` and `--build`; packages first, then runs the ROM suite for the image's init program. `--case NAME` repeats to select cases |
-| Run file | `--run FILE` (default [runs/default.toml](../runs/default.toml)) on `test`, `package`, `boot-package` and `slot-package`: names the emulator and services checkouts, the loader build (`--build` overrides it), each image by its store keys and every capture by path and sha256 ([runfile.py](../xzboot/runfile.py)). A missing input or a stale emulator returns blocked status 75 |
-| Test limits/output | `--seconds N` per boot (5–300, default 90); `--lease-wait N` (0–600, default 30); `--out DIR` must be a new result directory |
+| Run file | `--run FILE` (default [runs/default.toml](../runs/default.toml)) on `test`, `package`, `boot-package` and `slot-package`: names the emulator and services checkouts, the loader build (`--build` overrides it), each image by its store keys and every capture by path and sha256 ([runfile.py](../xzboot/runfile.py)). A missing input or a stale emulator is an error |
+| Test limits/output | `--seconds N` per boot (5–300, default 90); `--out DIR` must be a new result directory |
 
 `--build` defaults to `build/xdj-xz`. A changed board source requires a rebuild.
 A package is admitted only against its recorded U-Boot build and the run file's current image.
-Exit status 0 means success, 1 failure, and 75 a blocked emulator/capture input.
+Exit status 0 means success and 1 failure, a missing input among them.
 The canonical packager is sibling `zlktr-services/.venv/bin/xs`; it owns spec/manifest validation, DTB bootargs and FIT construction.
 No xzboot command publishes a package or contacts the physical controller.
 
@@ -70,11 +70,11 @@ No xzboot command publishes a package or contacts the physical controller.
 | [recovery.py](../xzboot/recovery.py) | The loader's side of a recovery boot: the given kernel on its command line, the loader's boot records |
 | [checks.py](../xzboot/checks.py) | Host validation and evidence |
 
-The emulator project owns machine construction and leasing: every start is
+The emulator project owns machine construction: every start is
 `zlktr-emu boot --uart --halted` with the ROM, the NAND image, the write guard and,
 for network cases, an isolated user-network TFTP tree on the board's own FEC
 (`--tftp`, DHCP naming xdj/boot.img) and `--deck` for the deck stand-ins. The
-process it starts becomes QEMU and holds the lease. Its QEMU must match
+process it starts becomes QEMU. Its QEMU must match
 build/qemu/build.json there; the runner refuses a modified or mismatched build.
 UART capture continues while SSH/QMP checks run, preserving the complete console.
 

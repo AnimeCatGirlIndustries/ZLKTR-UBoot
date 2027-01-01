@@ -16,8 +16,7 @@ from .contract import PAGE
 from .nand import BOOT_SIZE, RAW_PAGE, physical
 
 from .contract import ROOT, require, sha256
-from .emulator import (B_BOOT_FILE, DHCP_BOOT_FILE, Guard, Machine, RunDir, answered, free_port, guarded, guest, machine_wait, recorded, runner, tftp_put,
-                       prerequisite as needed)
+from .emulator import (B_BOOT_FILE, DHCP_BOOT_FILE, Guard, Machine, RunDir, answered, free_port, guarded, guest, machine_wait, recorded, runner, tftp_put)
 from .fit import XS, ensure
 from .nand import put_payload
 
@@ -290,7 +289,7 @@ def fault_campaign(args, info, recovery, out):
     if prerequisite.is_file():
         normal = json.loads(prerequisite.read_text())
     else:
-        normal = needed(out, 'loader-install', lambda: run_case(args, info, recovery, out, 'loader-install'))
+        normal = recorded(out, 'loader-install', lambda: run_case(args, info, recovery, out, 'loader-install'))
     require(normal['status'] == 'passed', 'normal installation must pass before fault campaign')
     plans = normal['update_steps']
     tests = []
@@ -752,7 +751,7 @@ def slot_case(args, info, recovery, out, case, fault=None):
 def slot_faults(args, info, recovery, out):
     prerequisite = out / 'kernel-install/result.json'
     normal = (json.loads(prerequisite.read_text()) if prerequisite.is_file() else
-              needed(out, 'kernel-install', lambda: slot_case(args, info, recovery, out, 'kernel-install')))
+              recorded(out, 'kernel-install', lambda: slot_case(args, info, recovery, out, 'kernel-install')))
     require(normal['status'] == 'passed', 'normal slot installation must pass before its faults')
     plans, fit_bytes = normal['install_actions'], normal['fit_bytes']
     from .nand import SLOTS
@@ -1013,7 +1012,7 @@ def copy_faults(args, info, recovery, out):
     """The writer under one power cut in copy 1's firmware (finished, then restored) and one refused write."""
     prerequisite = out / 'loader-a-install/result.json'
     normal = (json.loads(prerequisite.read_text()) if prerequisite.is_file() else
-              needed(out, 'loader-a-install', lambda: copy_case(args, info, recovery, out, 'loader-a-install')))
+              recorded(out, 'loader-a-install', lambda: copy_case(args, info, recovery, out, 'loader-a-install')))
     require(normal['status'] == 'passed', 'normal loader A installation must pass before its faults')
     steps = normal['steps']
     # xs's writer erases a block once per step, then programs only that step's non-blank pages,

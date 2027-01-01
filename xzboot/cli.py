@@ -47,7 +47,6 @@ def parser():
     t.add_argument("--case", dest="only", choices=CASES, action="append", help="repeat to select cases; default all")
     t.add_argument("--out", type=Path, help="new results directory; default build/test/<timestamp>")
     t.add_argument("--seconds", type=int, default=90, help="per boot deadline, in seconds of the machine's clock (5..300)")
-    t.add_argument("--lease-wait", type=int, default=30, help="seconds to wait for the shared emulator (0..600)")
     for sub in (b, c, pub):
         sub.add_argument("--build", type=Path, default=ROOT / "build/xdj-xz", help="U-Boot build directory")
     # Commands that use captures, sibling projects or images take them from a run file.

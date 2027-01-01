@@ -390,8 +390,6 @@ def hub_no_link(args, info, package, out, case):
         result["nand_after_sha256"] = sha256(nand)
         require(result["nand_before_sha256"] == result["nand_after_sha256"], "NAND changed after guest exit")
         result["status"] = "passed"
-    except BlockingIOError as exc:
-        result.update(status="blocked", error=str(exc))
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"
         result["traceback"] = traceback.format_exc()
@@ -573,8 +571,6 @@ def run_case(args, info, package, out, case):
         result["nand_after_sha256"] = sha256(nand)
         require(result["nand_before_sha256"] == result["nand_after_sha256"], "NAND changed after guest exit")
         result["status"] = "passed"
-    except BlockingIOError as exc:
-        result.update(status="blocked", error=str(exc))
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"
         result["traceback"] = traceback.format_exc()
@@ -588,18 +584,16 @@ def run_case(args, info, package, out, case):
 def suite_setup(args, suite):
     """The results directory and report every suite starts with; captures checked."""
     args.rom, args.boot_raw = args.run.captures["rom"], args.run.captures["boot_template"]
-    require(5 <= args.seconds <= 300 and 0 <= args.lease_wait <= 600, "invalid timeout bounds")
+    require(5 <= args.seconds <= 300, "--seconds is 5 to 300")
     out = args.out or ROOT / "build/test" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=False)
     report = dict(status="failed", suite=suite, run=args.run.report(), profile="captured ROM -> NAND U-Boot -> FIT", cases=[],
                   host_preloads="SoC ROM only", normal_init_tested=False)
     try:
         args.run.check()
-    except BlockingIOError as exc:
-        report.update(status="blocked", error=str(exc))
-        return out, report, False
     except ValueError as exc:
         report["error"] = str(exc)
+        print(f"ERROR: {exc}", flush=True)
         return out, report, False
     if args.rom.stat().st_size != 0x18000:
         report["error"] = "expected 96 KiB ROM capture"
@@ -678,7 +672,7 @@ def suite_finish(args, out, report):
             index["suites"][report["suite"]] = summary
             index.get("selected", {}).pop(report["suite"], None)   # the full pass covers them
         index_path.write_text(json.dumps(index, indent=2) + "\n")
-    return 0 if report["status"] == "passed" else 75 if report["status"] == "blocked" else 1
+    return 0 if report["status"] == "passed" else 1
 
 
 def run(args):
@@ -710,11 +704,8 @@ def run(args):
             if result["status"] != "passed":
                 break
         require(sha256(args.package / "manifest.json") == report["package_manifest_sha256"], "package changed during suite")
-        report["status"] = ("blocked" if any(c["status"] == "blocked" for c in report["cases"]) else
-                            "passed" if all(c["status"] == "passed" for c in report["cases"]) else "failed")
+        report["status"] = "passed" if all(c["status"] == "passed" for c in report["cases"]) else "failed"
         report["normal_init_tested"] = (utility or recovery) and report["status"] == "passed"
-    except BlockingIOError as exc:
-        report.update(status="blocked", error=str(exc))
     except Exception as exc:
         report["error"] = f"{type(exc).__name__}: {exc}"
         print(report["error"], flush=True)

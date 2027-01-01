@@ -201,8 +201,8 @@ and output in `manifest.json`. Its parts:
 
 ## The emulator boot path
 
-Every emulator test starts a fresh machine through ZLKTR-Emulation's `zlktr-emu boot`,
-which holds a shared lease on the emulator. The machine:
+Every emulator test starts a fresh machine through ZLKTR-Emulation's `zlktr-emu boot`.
+The machine:
 
 - starts at the reset vector of the SoC's captured boot ROM. Nothing else is
   preloaded, so the loader comes from the NAND image the way it does on the unit;

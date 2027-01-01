@@ -1,16 +1,15 @@
 # What a test run uses. `xzboot test --run FILE` (this file by default) checks every entry
-# before it starts; a missing input blocks the run. Paths are relative to the repository
+# before it starts; a missing input is an error. Paths are relative to the repository
 # root; $ZLKTR_BUILD_DIR/ names the projects' build store, which is never defaulted.
 # The captures are the unit's, kept under ignored unit/captures/ and named here by hash: a
-# checkout without them is blocked, never given substitutes. Copy this file to try other
+# checkout without them cannot run a suite and is never given substitutes. Copy this file to try other
 # inputs: another loader build, a pinned services clone, another kernel's specs.
 
 [tools]
-# A tagged build of the emulator, never changed once made: v20261226-2 (commit 003e31137220), the
-# command zlktr-emu, the services checkout in ZLKTR_SERVICES_DIR. Its command takes --counted,
-# which every machine here starts with, and its machine gives its clock (`clock-ns`), which
-# every guard here counts on (xzboot/emulator.py).
-emulator = "$ZLKTR_BUILD_DIR/emulator/v20261226-2"
+# A tagged build of the emulator, never changed once made: v20270101-1 (commit e999a340d921). Its
+# command takes --counted, which every machine here starts with, and its machine gives its
+# clock (`clock-ns`), which every guard here counts on (xzboot/emulator.py).
+emulator = "$ZLKTR_BUILD_DIR/emulator/v20270101-1"
 services = "../zlktr-services"
 
 [loader]
@@ -22,7 +21,7 @@ build = "build/xdj-xz"
 # installs the build above over it, and refuses a start that already holds that build: this line
 # moves to the unit's loader with the next loader build (docs/cutover.md, step 10; what the unit
 # holds is in docs/status.md). The entry is in the build store of the machine that published it and has no
-# published release asset: a checkout without it is blocked at the run file's check. A private
+# published release asset: a checkout without it stops at the run file's check. A private
 # run file's whole-chip snapshot replaces this start.
 present = "$ZLKTR_BUILD_DIR/loader/0c45dcf8"
 system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"

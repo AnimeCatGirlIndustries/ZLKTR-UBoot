@@ -208,11 +208,8 @@ def run(args):
             if result["status"] != "passed":
                 break
         keep.close(True)
-        report["status"] = ("blocked" if any(c["status"] == "blocked" for c in report["cases"]) else
-                            "passed" if all(c["status"] == "passed" for c in report["cases"]) else "failed")
+        report["status"] = "passed" if all(c["status"] == "passed" for c in report["cases"]) else "failed"
         report["normal_init_tested"] = report["status"] == "passed" and all(c.get("init_started") for c in report["cases"])
-    except BlockingIOError as exc:
-        report.update(status="blocked", error=str(exc))
     except Exception as exc:
         report["error"] = f"{type(exc).__name__}: {exc}"
         print(report["error"], flush=True)

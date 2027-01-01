@@ -10,7 +10,7 @@ Every input of a run is named in a run file ([runs/default.toml](../runs/default
 or `--run FILE`): the emulator and services checkouts, the loader build, the
 images by kernel and root store key, and each capture by path and SHA-256
 ([runfile.py](../xzboot/runfile.py)). No code holds a default path. A missing input
-blocks the run (exit status 75); it never passes. The result records the run file and
+is an error before anything starts. The result records the run file and
 what it resolved to. Packages are kept per loader build (`build/packages/<build id>/<kernel key>/`)
 and made on demand.
 
@@ -148,8 +148,7 @@ emulator's builds by tag.
 
 The services runners a case starts (the loader, slot and flash-root writers) keep their
 records in a store of the case's own, `xs-store` in the case's directory, made by the case;
-nothing a case writes goes to the machine's store, which holds the unit's write records. Only
-the emulator's lease is taken in the machine's store. A passed case's large before and after
+nothing a case writes goes to the machine's store, which holds the unit's write records. A passed case's large before and after
 images there are pruned with its other large files.
 
 A full run of a suite writes its entry in [validation.json](../reference/validation.json)
@@ -167,7 +166,8 @@ the cases it touches, is not built yet.
 A campaign is every suite on one loader, kernel and emulator, against a clone of
 ZLKTR-Services pinned at one commit (the run file names it), so a change landing there
 mid-campaign does not restart the tool under a suite. Suites and selections may run
-beside each other, one machine in each of the emulator's places: a counted machine takes one
+beside each other. Nothing limits how many machines run: look at `zlktr-emu status` and the
+host's load first. A counted machine takes one
 host thread and its clock does not move with what else the host does.
 
 ## The machine's clock
@@ -194,7 +194,7 @@ run, and its seconds are set far above what the program takes.
 
 What stays on the host's clock:
 
-- the wait for the emulator's lease and for a started machine's sockets (no machine runs yet);
+- the wait for a started machine's sockets, 30 s (no machine runs yet);
 - the bound for a stopped machine;
 - one SSH connection of a case: 5 s to connect and 40 s to answer. A connection that ends
   so is made again until the guest answers, under a guard (`answered`), and the commands
@@ -204,8 +204,7 @@ What stays on the host's clock:
   enough can still fail a case there, with the runner's error in the case's log;
 - the stamps in `console.times`, which say when this host read a line.
 
-A case whose machine the lease refused within `--lease-wait` ends `blocked` (exit 75) with
-its suite: not run, never a failure. A case a fault campaign needs first and runs itself
+A case a fault campaign needs first and runs itself
 (`loader-install` for `loader-faults`) is recorded as a case of its own.
 
 On the counted clock the guest's four processors take turns on one host thread, so a guest
