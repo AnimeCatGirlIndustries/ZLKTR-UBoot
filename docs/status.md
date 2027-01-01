@@ -132,7 +132,9 @@ decks and the network good, and no error in the kernel log. It could not judge t
 outputs: it reads `/proc/asound`, which the release kernel leaves out (`SND_PROC_FS`). With the
 release started by TFTP the deck held both outputs open and its counts showed no underrun. The
 DMA controller's one interrupt count, which the two share, rose by about 700 a second then and
-after both starts from flash. The outputs were not listened to for this record. UBI
+after both starts from flash. The owner then used the
+controller on this build from flash (as the coordinating session passed it on): no regression,
+playback with no pops or drop-outs. UBI
 attached with 1839 blocks good, eraseblock 1486 bad as before, none corrupted.
 
 Not done: a start of the new recovery from kernel_b ([cutover](cutover.md), step 5a), a start
