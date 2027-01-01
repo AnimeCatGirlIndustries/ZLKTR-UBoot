@@ -100,7 +100,7 @@ none bad or corrupted, no UBI warning and no write.
 From recovery (kernel 5673a1b1, over TFTP), on the owner's word, copy 1 alone: 12 steps in
 about 30 s, each read back; copy 2, the environment and both kernel slots byte for byte as
 before. The capture taken first held the same boot partition, `kernel_b` and environment as
-the end of the 2026-12-24 sitting. Then three starts with the power off before them, the boot
+the last capture of the 2026-12-24 sitting. Then three starts with the power off before them, the boot
 server serving the deck's image on kernel 6820ceec: two power-ons by the switch and a wake
 from standby, each clean to magenta (the owner). The logs of the second power-on and the
 wake were read: loader 0f33bab8, a cold start, the config and data volumes closed in order
