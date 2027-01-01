@@ -107,8 +107,8 @@ down, and halving from 1 % to dark. The brightness has one level for each count 
 | 50,000 ns | 20 kHz | 3,300 | **chosen**: the lower end of the LED driver's 20 kHz to 1 MHz |
 | 992,900 ns | 1.007 kHz | 65,531 | below the driver's range |
 
-The owner's words were that 20 kHz is fine. No lowest lit level was noted, and no flicker or
-sound was reported for any setting.
+At 20 kHz the owner saw a smooth fade, no flicker, no drops or wash-out, and heard no whine.
+No lowest lit level was noted for any setting, and nothing was noted of the other two.
 
 With 65,531 levels U-Boot's driver overflowed 32 bits and lit the panel at 3 % duty, near full
 current. The product and the interpolation are in 64 bits since, and a host test
