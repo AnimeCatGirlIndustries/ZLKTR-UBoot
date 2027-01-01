@@ -184,7 +184,7 @@ factory address, takes a random one and fetches recovery (`auto-no-identity`); w
 cable in the switch's port 5 it finds the link there and fetches recovery
 (`auto-other-jack`).
 
-Run again on 2026-12-25 from what the unit holds since the sitting (loader 0c45dcf8 in both
+Run again on 2026-12-25 from what the unit held then, after the sitting (loader 0c45dcf8 in both
 copies, the release and recovery of kernel 5673a1b1, system volume 2521eee2), writing build
 64ac92ac: the same five cases passed, and so did the rollout from that start. The run file
 names that state as its start.

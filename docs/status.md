@@ -64,7 +64,7 @@ passed; the `selected` records of build manifest d68c0303 and the one of `loader
 
 | What | Shows |
 |---|---|
-| `loader-install-lost` | the write as it will be made: from a chip holding what the unit holds (0c45dcf8 in both copies, the release and recovery in the slots), copy 1 written from recovery, the host's writer killed in a step, the same package finishing it, the new loader starting and fetching recovery, the whole chip then the start with the package's boot partition |
+| `loader-install-lost` | the write as it was then made on the unit: from a chip holding what the unit holds (0c45dcf8 in both copies, the release and recovery in the slots), copy 1 written from recovery, the host's writer killed in a step, the same package finishing it, the new loader starting and fetching recovery, the whole chip then the start with the package's boot partition |
 | `loader-a-install`, `loader-a-faults`, `loader-states`, `loader-a-states` | the write, its power cut and its way back, and every interrupted state, from the stock loader's and the 2026-11-22 loader's chip |
 | the 20 diagnostic cases, `recovery-tftp`, 15 `auto-*` cases, `primary-stop`, both release cases | the boot paths; in the 17 cases that record it (16 diagnostic, `recovery-tftp`), PWM1 enabled at 64 % with period 3298 and sample 2115 |
 
@@ -75,8 +75,8 @@ complete loader, 0c45dcf8 or the new one. The count equals that of `loader-a-sta
 steps are the same; the starting chip is not.
 
 Not run on 0f33bab8: `rollout`, `release-write` and its cases, `auto-linux-hang`,
-`loader-install`, `loader-faults`, the kernel-slot writers and the utility suite. The write is
-made from recovery and changes copy 1 only; the last passes of those cases are on 64ac92ac,
+`loader-install`, `loader-faults`, the kernel-slot writers and the utility suite. The write was
+made from recovery and changed copy 1 only; the last passes of those cases are on 64ac92ac,
 above. So the full suite did not run on this build: the coordinating session decided that on
 2026-12-31, for this build alone, because the difference between the builds is the backlight.
 The rule in [testing](testing.md) stands for every other.
@@ -98,13 +98,13 @@ none bad or corrupted, no UBI warning and no write.
 ## The write of build 0f33bab8 on the unit, 2027-01-01
 
 From recovery (kernel 5673a1b1, over TFTP), on the owner's word, copy 1 alone: 12 steps in
-about 30 s, each read back; copy 2, the environment and both kernel slots byte for byte as
+24 s, each read back; copy 2, the environment and both kernel slots byte for byte as
 before. The capture taken first held the same boot partition, `kernel_b` and environment as
-the last capture of the 2026-12-24 sitting. Then three starts with the power off before them, the boot
+the last capture of the 2026-12-24 sitting, and `kernel_a` as written after that capture. Then three starts with the power off before them, the boot
 server serving the deck's image on kernel 6820ceec: two power-ons by the switch and a wake
 from standby, each clean to magenta (the owner). The logs of the second power-on and the
-wake were read: loader 0f33bab8, a cold start, the config and data volumes closed in order
-before it. The first power-on's log was not read. Not done on the unit with this build: a
+wake were read: loader 0f33bab8, a cold start, the config and data volumes mounted with
+no recovery. The first power-on's log was not read. Not done on the unit with this build: a
 start from flash with nothing served, a start with no network, a start from copy 2.
 
 ## Measured on the unit on 2026-12-24, and not

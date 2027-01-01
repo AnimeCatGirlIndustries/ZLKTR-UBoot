@@ -52,7 +52,7 @@ as primary (modern U-Boot in loader A's copy) stops at its console
 copy 1's header. The ROM sets the persistent-secondary bit on that fallback
 too, so a reset would just fall back again, an endless loop (found by
 `loader-a-faults`, a cut during copy 1's header erase).
-The unit runs the A-first build in both copies,
+The unit holds an A-first build in each copy ([status](status.md)),
 the release in kernel_a and recovery in kernel_b; slot and loader-copy packages and their
 restores are made and written as [cutover](cutover.md) records.
 
