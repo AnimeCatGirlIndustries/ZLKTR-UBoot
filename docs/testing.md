@@ -76,37 +76,37 @@ FIT's hashes, which `auto-slot-b-corrupt` and the diagnostic slot cases prove by
 `rollout` ([rollout.py](../xzboot/rollout.py)) runs the cut-over ([cutover](cutover.md)) as
 one path in one machine, each writer allowed only the blocks its package declares:
 
-1. The present loader fetches recovery.
+1. The chip starts as what the unit holds, by the run file
+   ([the start chip](#the-start-chip-kept)). The present loader fetches recovery.
 2. The services writer puts the next loader (the run file's build, the one under test) into
-   copy 2 over the present one (the run file's `[rollout] present`, the published build the
-   unit holds), then
-   copy 1; a restart after each runs it, and it fetches recovery.
-3. A restart with nothing served: the next loader rejects kernel_a's uImage and verifies and
-   starts what kernel_b holds (on the unit's snapshot, its old recovery; on stock slots,
-   nothing, and it stops at its console). Then back to recovery.
+   copy 1. Copy 2 keeps the present loader. A restart runs the next loader and it fetches
+   recovery.
+3. A restart with nothing served: the next loader starts the installed release from
+   `kernel_a`. Then back to recovery.
 4. The slot writer puts recovery into `kernel_b`; the services flash-root tool puts the system
-   volume into `ubi` (`update` on a laid-out chip, `install` on a stock one); the slot writer
-   puts the release FIT into `kernel_a`.
-5. With nothing served, a restart and then a power-on boot the release from `kernel_a`. Up to
+   volume into `ubi` (its plan must say `update`).
+5. The release is served once by TFTP, in no slot yet: its root mounts from the new system
+   volume and it stays up 100 s, past each watchdog limit once. Then back to recovery, and the
+   slot writer puts the release FIT into `kernel_a`.
+6. With nothing served, a restart and then a power-on boot the release from `kernel_a`. Up to
    init nothing may be written; then each boot is held 3 minutes, past the kernel's
    watchdog open time-out and the loader's WDOG1 period, with no reset or panic, writes
    allowed inside `ubi` only (the supervisor mounts config and data read-write).
-6. The way back, in reverse. Each restore package was made before its write, against the
+7. The way back, in reverse. Each restore package was made before its write, against the
    state the forward package declares, by the same helper as `--after` on the command line.
    Outside `ubi` the chip must be byte for byte the start. Inside it UBI moves what it
-   writes: after an update the changed blocks are bounded and the partition must attach
-   with the good, bad and corrupted counts the chip implies, no UBI warning and no write
-   (a stock start has no volumes to attach, and the case says the step was not run);
-   after an install every page reads back through ECC as at the start and every erased
-   page is still erased. The start's loader then boots again.
+   writes: the changed blocks are bounded and the partition must attach with the good, bad and
+   corrupted counts the chip implies, no UBI warning and no write. The start's loader then
+   boots again.
 
 With a private run file that names the unit's whole-chip snapshot, the rehearsal starts from
 the unit's own flash, its bad block marked. It differs from a sitting in that the FITs
-carry the emulator's tree and restarts go through the writer's tool.
+carry the emulator's tree, and the returns to recovery after a release are a reset of the
+machine.
 
 ## The start chip, kept
 
-The `release-write` cases start from a chip holding what the unit holds. Making it takes a
+The `release-write` cases and `rollout` start from a chip holding what the unit holds. Making it takes a
 machine: a recovery boot and the installed system volume written by the services'
 flash-root writer, about three minutes. It is the same bytes whenever its inputs are (four
 makings on 2026-12-25 and -26, on two emulator builds, one SHA-256), so it is kept in the

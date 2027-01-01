@@ -60,7 +60,7 @@ older contents. Take the new capture every time; do not rely on the plan to ask 
 | 1 | Serve the new recovery; restart or power on: the installed loader fetches it, when it is one that finds the boot server by itself (build 0c45dcf8 and later; 97c90f7b-ab and older do not). A unit whose loader is older writes loader copy 1 from its running release first ([the write from the release](release-write.md)) | `xs select <recovery>`; restart on the owner's word | none | the new recovery and its writer tools on the unit |
 | 2 | A whole-NAND snapshot and a loader capture, kept with the unit's records; compare with the rehearsal's start outside `ubi` (a difference: rehearse again from the new snapshot) | `xs bootloader capture --out <dir>` | none | the unit is what was rehearsed |
 | 3 | Copy 2: a capture S (step 2's, if nothing was written since), the install package, then its restore package against the state it leaves; plan, install; a restart selecting copy 2 | `xzboot boot-package --copy 2 --snapshot S --target hardware --out I`; `xzboot boot-package --copy 2 --snapshot S --target hardware --restore S/boot.raw --after I --out R`; the two checks of R ([the way back](#the-way-back)); `xs bootloader plan I`; `xs bootloader install I`; `xs bootloader restart --mode secondary I` | copy 2's declared blocks | the new loader runs on the unit and fetches recovery |
-| 4 | Copy 1 the same way, from a new capture taken after copy 2 is written (FCBs name copy 2 during the write); a normal restart | as 3 with `--copy 1`, `--mode normal` | copy 1, the FCBs | entered as primary |
+| 4 | Copy 1 the same way, from a new capture (FCBs name copy 2 during the write); a normal restart. An update may write copy 1 alone and leave step 3 until copy 1 has started cold on the unit: copy 2 then stays a loader known to start | as 3 with `--copy 1`, `--mode normal` | copy 1, the FCBs | entered as primary |
 | 5 | kernel_b: a new capture, the install package, restore package against its after-state; plan, install | `xzboot slot-package --slot b --snapshot S --fit-package <recovery> --out I`; `xzboot slot-package --slot b --snapshot S --restore S/kernel_b.raw --after I --target hardware --out R`; `xs kernel plan b I`; `xs kernel install b I` | kernel_b | |
 | 5a | Only while kernel_a holds no FIT (the first cut-over): a restart with nothing served: kernel_a's uImage rejected, kernel_b's recovery starts from flash. On a unit whose kernel_a holds a release FIT the same restart starts that release, so it proves nothing about kernel_b. There, restart into the second loader copy instead, which reads kernel_b first: `--mode secondary`, with I the loader package written last (an earlier one no longer reads as installed, and the restart is refused) | `xs select --clear`; restart, or `xs bootloader restart --mode secondary I` | none | the slot read and verify on the unit |
 | 6 | The system volume: plan (must say update), update; its save kept with the unit's records | `xs flashroot plan V`; `xs flashroot update V` | ubi only | config and data proved kept |
@@ -135,15 +135,17 @@ wired. A boot count with fallback to recovery was deferred (the owner, 2026-11-3
 
 ## What the rehearsal proves
 
-`rollout` ([testing](testing.md#the-rollout-rehearsal)) runs steps 1 to 9 and the way back in
-one emulated machine from the unit's own whole-NAND snapshot, with each writer allowed only
-its declared blocks. It also restarts with nothing served after the loader writes and
-before kernel_b is written (the loader must reject kernel_a's uImage and start kernel_b's
-FIT), and holds each release boot 3 minutes with writes allowed inside `ubi` only. The
-restore packages are made the way step 3 makes them, before each write.
+`rollout` ([testing](testing.md#the-rollout-rehearsal)) runs steps 1, 2 and 4 to 9 and the way
+back in one emulated machine, from a chip holding what the run file says the unit holds (or the
+unit's own whole-NAND snapshot), with each writer allowed only its declared blocks. It also
+restarts with nothing served after the loader write and before kernel_b is written (the next
+loader must start the installed release from kernel_a). It holds the release 100 s by TFTP and
+3 minutes at each boot from kernel_a, with writes allowed inside `ubi` only. The restore
+packages are made the way step 3 makes them, before each write. Copy 2 (step 3) is not in it:
+`loader-install` runs that write.
 
 It differs from the sitting in that the release and recovery carry the emulator's tree, and
-restarts go through the writer's tool.
+the returns to recovery after a release are a reset of the machine.
 
 ## Open
 
