@@ -103,7 +103,7 @@ down, and halving from 1 % to dark. The brightness has one level for each count 
 
 | Period | Frequency | Levels | |
 |---|---|---|---|
-| 20,000 ns | 50 kHz | 1,320 | as up to build 64ac92ac |
+| 20,000 ns | 50 kHz | 1,320 | the frequency up to build 64ac92ac, which had 248 levels |
 | 50,000 ns | 20 kHz | 3,300 | **chosen**: the lower end of the LED driver's 20 kHz to 1 MHz |
 | 992,900 ns | 1.007 kHz | 65,531 | below the driver's range |
 

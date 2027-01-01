@@ -58,26 +58,37 @@ Every case has passed on that clock, on loader build 64ac92ac (emulator v2026122
 
 Build 0f33bab8 differs from 64ac92ac in the backlight's period, levels and default in the
 board tree, the power controller's name there, and 64-bit arithmetic in U-Boot's
-pwm-backlight driver. What ran on it (2026-12-31, emulator v20261226-2, kernel 5673a1b1, all
+pwm-backlight driver. What ran on it (2026-12-31 and 2027-01-01, emulator v20261226-2, kernel 5673a1b1, all
 passed; the `selected` records of build manifest d68c0303 and the one of `loader-install-lost`):
 
 | What | Shows |
 |---|---|
 | `loader-install-lost` | the write as it will be made: from a chip holding what the unit holds (0c45dcf8 in both copies, the release and recovery in the slots), copy 1 written from recovery, the host's writer killed in a step, the same package finishing it, the new loader starting and fetching recovery, the whole chip then the start with the package's boot partition |
 | `loader-a-install`, `loader-a-faults`, `loader-states`, `loader-a-states` | the write, its power cut and its way back, and every interrupted state, from the stock loader's and the 2026-11-22 loader's chip |
-| the 20 diagnostic cases, `recovery-tftp`, 15 `auto-*` cases, `primary-stop`, both release cases | the boot paths; PWM1 enabled at 64 % with period 3298 and sample 2115 |
+| the 20 diagnostic cases, `recovery-tftp`, 15 `auto-*` cases, `primary-stop`, both release cases | the boot paths; in the 17 cases that record it (16 diagnostic, `recovery-tftp`), PWM1 enabled at 64 % with period 3298 and sample 2115 |
 
-Every interrupted state of that write from the unit's own contents was also checked once by a
-script that is not kept: 442 states, each starting a complete loader.
+Every interrupted state of that write from the unit's own contents (the start chip 7152b41b6f22
+of `loader-install-lost`) was also checked, on 2026-12-31 and again on 2027-01-01, by the same
+model as `loader-a-states` but a script that is not kept: 12 steps, 442 states, each starting a
+complete loader, 0c45dcf8 or the new one. The count equals that of `loader-a-states` because the
+steps are the same; the starting chip is not.
 
 Not run on 0f33bab8: `rollout`, `release-write` and its cases, `auto-linux-hang`,
 `loader-install`, `loader-faults`, the kernel-slot writers and the utility suite. The write is
 made from recovery and changes copy 1 only; the last passes of those cases are on 64ac92ac,
-above. So the full suite did not run on this build, by decision: the difference between the
-builds is the backlight.
+above. So the full suite did not run on this build: the coordinating session decided that on
+2026-12-31, for this build alone, because the difference between the builds is the backlight.
+The rule in [testing](testing.md) stands for every other.
 
-Build 2f225ed5 was published for the 65,531-level setting before the overflow was fixed and is
-void: its light would be near full current. It is not to be written.
+Build 410c3644, the 65,531-level setting before the overflow was fixed, would light the panel
+near full current and is never to be written; it was packaged for tests and not published.
+Build 2f225ed5, the 3,300-level setting with the same unfixed driver, lights the panel rightly
+(the product fits in 32 bits there). It was published, is void, and 0f33bab8 takes its place.
+
+The 20 kHz lasts past the loader only under a kernel whose tree has it. Kernel 5673a1b1, in
+both slots, has 20,000 ns and 248 levels: it takes PWM1 from period 3298 and sample 2115 to
+1318 and 846, the same 64 % at 50 kHz. That reading under it is expected, not a fault, until a
+kernel with the new tree is written.
 
 `rollout` on df5bd475 ran its last step, which the passes before it had skipped: the UBI
 partition, updated and then restored from the update's save, attaches with 1840 blocks good,

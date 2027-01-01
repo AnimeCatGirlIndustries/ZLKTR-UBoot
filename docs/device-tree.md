@@ -3,7 +3,7 @@
 The loader's board description is the kernel project's XDJ-XZ tree
 (`../xz-linux/arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz.dts`), imported whole by
 [tree.py](../xzboot/tree.py): every definition and pin assignment is kept and only comments
-are removed. The source commit, both hashes and the coverage are in
+are removed. The source's path, both hashes and the coverage are in
 [device-tree.json](../reference/device-tree.json); `xzboot check` fails when the kernel's
 tree has moved on, so the loader never runs a tree the kernel has corrected.
 
@@ -33,7 +33,8 @@ the tree, checked against its configuration (`build/xdj-xz*/.config`):
 | `iomuxc` `pinctrl-0` = `hoggrp` (the parked and spare pads at the board's pulls) | **Applied.** `CONFIG_PINCTRL_FULL`: the pin controller's default state is selected after its probe (`drivers/core/device.c`), which every boot does early for UART1 |
 | Every other group's GPIO-mode pins: the lines beside the microcontrollers' buses (`ERP_REQ`, `ERP_CONT`, `ERP_WRITE`, `PNL_REQ`, `PNL_CONT` in `ecspi4grp`), the SPI chip selects, `USBAHUB_xRST` | **Applied** in `board_init` from the compiled tree's cells ([xdj_xz.c](../u-boot/board/pioneerdj/xdj_xz/xdj_xz.c), `xz_tree_gpio_pads`). Without it they keep the SoC's reset setting (a 100k pull-up) through the ROM and the loader, and `ERP_CONT` and `PNL_CONT` read asserted. Function pads (SPI, audio) are left to the drivers that use them |
 | `uart1grp`, `enetgrp` | Applied when those devices probe |
-| `backlightgrp`, `gpmi_nandgrp`, the LAN switch reset pad | Not used: the board code sets these pads itself ([display.c](../u-boot/board/pioneerdj/xdj_xz/display.c), [xdj_xz.c](../u-boot/board/pioneerdj/xdj_xz/xdj_xz.c), [ethernet.c](../u-boot/board/pioneerdj/xdj_xz/ethernet.c)), to the same values the tree has (checked 2026-12-05) |
+| `backlightgrp` | **Applied** when the `backlight` node's driver probes; the board code sets neither pad |
+| `gpmi_nandgrp`, the LAN switch reset pad | Not used: the board code sets these pads itself ([xdj_xz.c](../u-boot/board/pioneerdj/xdj_xz/xdj_xz.c), [ethernet.c](../u-boot/board/pioneerdj/xdj_xz/ethernet.c)), to the same values the tree has (checked 2026-12-05) |
 | GPIO hogs (`usb-a-hub-rst` gpio3_31, `lan-switch-rst` gpio4_31, both output-high) | **Applied**: `CONFIG_GPIO_HOG`, when the loader probes gpio3 and gpio4. The board code also drives `LANHUB_xRST` high before the switch's set-up, as before |
 | PMIC and its rails | Not used: no I2C, `DM_PMIC` or `DM_REGULATOR`. The loader runs on whatever the PMIC holds. After a warm or watchdog reset that is Linux's choice (VGEN1 to 4 and 6 off, which feed only test points); the loader was shown to boot by TFTP that way on the unit |
 | `backlight` (`brightness-levels <3300 0>`, default 1184) | **Used**: U-Boot's `pwm_backlight` driver takes the period, the levels and the default from it ([display](display.md)) |
@@ -46,7 +47,7 @@ schematics and the four microcontrollers' firmware reads (the kernel project, 20
 
 | Finding (xz-linux commit) | What the loader does |
 |---|---|
-| The backlight PWM is the IS31BL3555's current trim (APWM): the light falls as the duty rises; stock's settings 5 to 0 are duties 0, 36, 64, 83, 92, 96 % (`7fae3aea0f9a`) | PWM1 at the board's default level 1184 of 3,300, a duty of (3300 - 1184) / 3300 = 64 %, stock's setting 3, at 20 kHz. Linux writes the same duty at its default, so the hand-over changes nothing. Diagnostic boots require PWM1 at that duty |
+| The backlight PWM is the IS31BL3555's current trim (APWM): the light falls as the duty rises; stock's settings 5 to 0 are duties 0, 36, 64, 83, 92, 96 % (`7fae3aea0f9a`) | PWM1 at the board's default level 1184 of 3,300, a duty of (3300 - 1184) / 3300 = 64 %, stock's setting 3, at 20 kHz. A kernel with this tree writes the same period and duty at its default, so the hand-over changes nothing; one with the tree before it (5673a1b1) keeps the duty and goes to 50 kHz. Diagnostic boots require PWM1 at that duty |
 | One rising edge on `BL_EN` starts the LED driver (`cfecc046ffe2`) | U-Boot's pwm-backlight from the tree's node, asked once by the board after whole frames of the picture (`backlight-after-frames`, 1): the trim, 200 ms (the loader's own `post-pwm-on-delay-ms`), then one edge on `BL_EN`. Up to build 0c45dcf8 the IPUv3 probe lit the panel first, before the picture, and a cold start showed white; the record is in [display](display.md) |
 | The pads' pulls as the board has them: ECSPI1 spares, `ERP_REQ`, `ERP_WRITE`, `ERP_CONT`, `PNL_CONT` (an asserted input of a microcontroller under the old pull-up), `PNL_REQ`, the jogs' ready lines (`dcf51bbc73a4`) | Applied from `hoggrp` at every boot, from the loader on, instead of the old pulls |
 | The LAN switch runs only while gpio4_31 is driven high (4.7k pull-down, `4084bb76d358`) | Driven high before the switch is set up, as before |
