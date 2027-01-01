@@ -15,7 +15,8 @@ import traceback
 import zlib
 
 from .contract import PAGE, ROOT, require, sha256, verify_build
-from .emulator import B_BOOT_FILE, emu, RunDir, answered, guest, load_framework, machine_seconds, machine_wait, recorded, tftp_put, framework_snapshot
+from . import codec
+from .emulator import B_BOOT_FILE, emu, RunDir, answered, guest, machine_seconds, machine_wait, recorded, tftp_put
 from .nand import BOOT_SIZE, RAW_PAGE, SLOTS, make_fixture, put_payload
 from .fit import load_spec, package, verify_package
 from .fit import package_dir as fit_package_dir
@@ -43,14 +44,14 @@ def ubi_writes_only(build):
 IDENTITY = b"bootdelay=-1\0bootcmd=echo STOCK_PRIMARY\0baudrate=115200\0ethaddr=02:00:00:00:00:01\0\0"
 
 
-def chip(framework, args, info, fit, nand, base=None, build=None):
+def chip(args, info, fit, nand, base=None, build=None):
     """A copy of a laid-out chip (`base`, else the run file's release_chip) with this build (or `build`, with its `info`) in both
     loader copies and an identity record in env (the unit's own address, as the unit has one)."""
     scratch = RunDir()
     try:
         fixture = scratch.path / "boot.img"
         # 'tftp-cycle': both copies modern, FCBs for this build, kernel slots untouched.
-        made = make_fixture(framework, fixture, args.boot_raw, build or args.build, info, (fit, {}), "tftp-cycle")
+        made = make_fixture(fixture, args.boot_raw, build or args.build, info, (fit, {}), "tftp-cycle")
         boot = fixture.read_bytes()[:BOOT_SIZE // PAGE * RAW_PAGE]
     finally:
         scratch.close(True)
@@ -59,12 +60,12 @@ def chip(framework, args, info, fit, nand, base=None, build=None):
     with nand.open("r+b") as stream:
         stream.write(boot)
     env = IDENTITY.ljust(0x20000 - 4, b"\0")
-    put_payload(framework["nandpack"], nand, ENV["offset"], ENV["size"], struct.pack("<I", zlib.crc32(env)) + env)
+    put_payload(nand, ENV["offset"], ENV["size"], struct.pack("<I", zlib.crc32(env)) + env)
     return dict(boot_template_sha256=made["boot_template_sha256"], firmware_sha256=made["firmware_sha256"],
                 fcb_page_counts=made["fcb_page_counts"], chip_sha256=args.run.record["release_chip"])
 
 
-def release_boot(framework, args, info, package, out, case, base=None):
+def release_boot(args, info, package, out, case, base=None):
     """Power-on into modern A as primary, which boots a kernel+fdt FIT with no ramdisk that mounts
     the UBI system volume read-only. release-tftp: by its own DHCP/TFTP. release-slot-a: the FIT is
     in kernel_a and the server has no file, so it comes from NAND in the plain start's slot
@@ -76,7 +77,7 @@ def release_boot(framework, args, info, package, out, case, base=None):
     nand = run.path / "nand.img"
     result = dict(case=case, status="failed")
     try:
-        result["fixture"] = chip(framework, args, info, package[0], nand, base)
+        result["fixture"] = chip(args, info, package[0], nand, base)
         tftp = run.path / "tftp"
         (tftp / "xdj").mkdir(parents=True)  # DHCP answers either way
         size = package[0].stat().st_size
@@ -84,13 +85,13 @@ def release_boot(framework, args, info, package, out, case, base=None):
             tftp_put(tftp, B_BOOT_FILE, package[0])
             source, tried = "tftp", []
         else:
-            result["slot_a_plan"] = put_payload(framework["nandpack"], nand, *SLOTS["a"], package[0].read_bytes())
+            result["slot_a_plan"] = put_payload(nand, *SLOTS["a"], package[0].read_bytes())
             order = slot_order(info, 'plain')
             source, tried = "nand-a", order[:order.index("a") + 1]
             result["slot_order"] = order
         from .emulator import free_port
         port = free_port()
-        with guest(framework, args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
+        with guest(args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
             from .installation import LOCKED
             qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)   # no write up to init
             start = machine_seconds()
@@ -132,7 +133,7 @@ def release_boot(framework, args, info, package, out, case, base=None):
             # host key made once on config (the root is read-only), so a unit on the release can be
             # read and restarted over the network. Log in and read the line it booted with.
             from .installation import wait_ssh
-            machine = wait_ssh(framework, void.parent, port, 60)
+            machine = wait_ssh(port, 60)
             rc, out = answered(machine, "cat /proc/cmdline; ls /var/lib/config/dropbear")
             require(rc == 0 and " dev " in f" {out.splitlines()[0]} " and "dropbear_ed25519_host_key" in out,
                     f"no SSH login on the release with its host key on config: {out[:200]!r}")
@@ -148,7 +149,7 @@ def release_boot(framework, args, info, package, out, case, base=None):
     return result
 
 
-def system_chip(framework, args, info, fit, out):
+def system_chip(args, info, fit, out):
     """The suite's chip: the run file's laid-out chip with the run file's system volume put into it
     by zlktr-services' `xs flashroot update`, run from recovery fetched through this build, as on
     the unit. The release cases then boot the volume that goes on the unit, not the one the
@@ -161,15 +162,15 @@ def system_chip(framework, args, info, fit, out):
     recovery = ensure(args.run.image("recovery"), args.build)
     keep = RunDir()
     nand = keep.path / "system.img"
-    chip(framework, args, info, fit, nand)
+    chip(args, info, fit, nand)
     tftp = keep.path / "tftp"
     (tftp / "xdj").mkdir(parents=True)
     port = free_port()
     store = out / "fixture-xs-store"
     store.mkdir(parents=True, exist_ok=True)               # made here: xs is to refuse a store that does not exist
-    with guest(framework, args, nand, out / "fixture-boot", tftp, port) as (console, qmp, void):
+    with guest(args, nand, out / "fixture-boot", tftp, port) as (console, qmp, void):
         qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=ubi_writes_only(args.build))
-        to_recovery(framework, args, console, void.parent, port, tftp, recovery)
+        to_recovery(args, console, port, tftp, recovery)
         review = flashroot(port, "plan", args.run.system_volume, out / "fixture-plan-flashroot.json", store)
         require(review.get("operation") == "update", f"the release chip is not laid out for an update: {review.get('operation')}")
         done = flashroot(port, "update", args.run.system_volume, out / "fixture-update-flashroot.json", store, timeout=3000)
@@ -195,16 +196,15 @@ def run(args):
         require(inputs["profile"] == "release" and "initrd" not in inputs["artifacts"] and "root=ubi0:system" in words
                 and not any(w.startswith("rdinit=") for w in words), "release spec must mount its root from flash, with no initrd")
         fit, manifest = verify_package(package_dir, args.build, inputs)
-        args.framework_dir = framework_snapshot(args.framework_dir)
-        framework = load_framework(args.framework_dir)
+        codec.build()
         report.update(inputs=inputs, package_manifest_sha256=sha256(package_dir / "manifest.json"))
-        report.update(source_record(args, framework))
+        report.update(source_record(args))
         for name, path in (("build-manifest.json", args.build / "manifest.json"), ("package-manifest.json", package_dir / "manifest.json"),
                            ("qemu-build.json", emu() / "build/qemu/build.json")):
             shutil.copyfile(path, out / name)
-        keep, base, report["system_volume"] = system_chip(framework, args, info, fit, out)
+        keep, base, report["system_volume"] = system_chip(args, info, fit, out)
         for case in args.only or RELEASE_CASES:
-            result = recorded(out, case, lambda: release_boot(framework, args, info, (fit, manifest), out, case, base))
+            result = recorded(out, case, lambda: release_boot(args, info, (fit, manifest), out, case, base))
             report["cases"].append(result)
             if result["status"] != "passed":
                 break

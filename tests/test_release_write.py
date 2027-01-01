@@ -93,7 +93,7 @@ class OnTheMachine(unittest.TestCase):
         machine = Answers(*((0, f"none\n{up} 1.0") for up in uptimes))
         console = types.SimpleNamespace(data=release_write.LOADER_BANNER.encode())
         with patch.object(release_write, "machine_wait", waited.append), patch.object(release_write, "new_loader", lambda *a: None):
-            release_write.restarted(None, None, console, None, None, None, None, None, "", machine, 20.0, result, lambda text: None)
+            release_write.restarted(None, console, None, None, None, None, "", machine, 20.0, result, lambda text: None)
         return waited, result["held_seconds"]
 
     def test_the_hold_is_waited_for_again_while_the_guest_s_uptime_is_short(self):
@@ -122,9 +122,9 @@ class Dispatch(unittest.TestCase):
     def run_case(self, case):
         called = []
         args = types.SimpleNamespace(release_write_start=(None, "start.img", {}))
-        with patch.object(release_write, "install_lost", lambda *a: called.append(("lost", a[3], a[5]))), \
-                patch.object(release_write, "release_write", lambda *a: called.append(("release", a[3], a[5]))):
-            rehearse.run_case({}, args, {}, None, Path("out"), case)
+        with patch.object(release_write, "install_lost", lambda *a: called.append(("lost", a[2], a[4]))), \
+                patch.object(release_write, "release_write", lambda *a: called.append(("release", a[2], a[4]))):
+            rehearse.run_case(args, {}, None, Path("out"), case)
         return called
 
     def test_the_lost_connection_is_recovery_s_case_on_the_start_chip(self):

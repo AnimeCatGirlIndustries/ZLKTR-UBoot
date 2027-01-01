@@ -5,7 +5,7 @@ names them; `--run FILE` selects it (default runs/default.toml). Paths are relat
 the repository root unless absolute. Every file entry carries its sha256, and a missing
 or changed file blocks the run. The result records the file and what it resolved to.
 
-    [tools]            emulator, services, framework: project checkouts or pinned copies
+    [tools]            emulator, services: project checkouts or pinned copies
     [loader]           build: the loader build directory under test
     [captures.NAME]    path, sha256: rom, boot_template, unit_boot (a snapshot directory, by its
                        capture.json), stock_kernel_a, stock_kernel_b, release_chip
@@ -23,7 +23,7 @@ from pathlib import Path
 from .contract import ROOT, build_store, require, sha256
 
 DEFAULT = ROOT / "runs/default.toml"
-TOOLS = ("emulator", "services", "framework")
+TOOLS = ("emulator", "services")
 CAPTURES = ("rom", "boot_template", "unit_boot", "stock_kernel_a", "stock_kernel_b", "release_chip")
 # Named only by a private run file: a whole-chip snapshot of the unit, which holds its identity.
 OPTIONAL = ("unit_chip",)
@@ -43,7 +43,7 @@ class Run:
     def __init__(self, path):
         self.path = Path(path).resolve()
         if not self.path.is_file():
-            raise Blocked(f"no run file at {self.path}; copy runs/example.toml and name your inputs")
+            raise Blocked(f"no run file at {self.path}; copy runs/default.toml and name your inputs")
         data = tomllib.loads(self.path.read_text())
         unknown = set(data) - {"tools", "loader", "captures", "images", "stores", "rollout"}
         require(not unknown, f"unknown run file sections: {sorted(unknown)}")

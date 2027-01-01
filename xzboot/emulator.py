@@ -1,6 +1,5 @@
-"""Host transport and the archived deck project's test framework for ROM-started guests."""
+"""Machines started from the boot ROM's reset: the launcher, the console, the monitor, SSH and the machine's clock."""
 import hashlib
-import importlib
 import json
 import os
 import queue
@@ -9,7 +8,6 @@ import shutil
 import signal
 import socket
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -242,7 +240,7 @@ def recorded(out, case, run):
     return result
 
 
-def prerequisite(args, out, case, run):
+def prerequisite(out, case, run):
     """A case another case needs first and runs itself: recorded as a case of its own; a
     refused machine there blocks the case that needs it."""
     result = recorded(out, case, run)
@@ -322,104 +320,13 @@ def write_tftp_manifest(tftp):
                                                    indent=2, sort_keys=True) + "\n")
 
 
-def check_tftp_tree(tftp):
-    """Every file is listed with matching bytes and every listed name exists; fewer names, or none, is valid."""
-    tftp = Path(tftp)
-    manifest = json.loads((tftp / "manifest.json").read_text())
-    require(manifest.get("kind") == "tftp-tree", "not a TFTP tree manifest")
-    files = {str(p.relative_to(tftp)) for p in tftp.rglob("*") if p.is_file() and p.name != "manifest.json"}
-    require(files == set(manifest["names"]), "TFTP tree files differ from its manifest")
-    for name, entry in manifest["names"].items():
-        data = (tftp / name).read_bytes()
-        require(len(data) == entry["bytes"] and hashlib.sha256(data).hexdigest() == entry["sha256"], f"TFTP file differs from manifest: {name}")
-    return manifest
-
-
-def framework_commit(tree):
-    """The commit a framework tree came from: a checkout's HEAD, or a snapshot's record."""
-    record = Path(tree) / ".framework-commit"
-    if record.is_file():
-        return record.read_text().strip()
-    return subprocess.check_output(["git", "-C", str(tree), "rev-parse", "HEAD"], text=True).strip()
-
-
-RECOVERY_TOOLS = ("app/sbin/mtd-block-write", "app/sbin/recovery-reboot")
-FIXTURES = ("emu/stick.img",)  # the shared USB stick the utility-recovery case detaches
-
-
-def framework_snapshot(tree):
-    """A suite's pinned copy of a checkout of the archived deck project: its tracked tree at HEAD plus the recovery
-    tools of its app build when that build is current (only the installer cases need them),
-    under this checkout's .tmp. A moving checkout cannot then change a running suite. The
-    checkout must be clean."""
-    tree = Path(tree)
-    if (tree / ".framework-commit").is_file():
-        return tree  # already a snapshot
-    commit = framework_commit(tree)
-    require(not subprocess.check_output(["git", "-C", str(tree), "status", "--porcelain", "--untracked-files=no"], text=True).strip(),
-            "the framework checkout has tracked changes; snapshot needs a clean tree")
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(tree))
-    stamps = importlib.import_module("tools.build.stamps")
-    sys.path.remove(str(tree))
-    unfit = stamps.unfit(stamps.status(tree, tree / "build"), ["app"])
-    target = ROOT / ".tmp" / f"framework-{commit[:12]}"
-    if not (target / ".framework-commit").is_file():
-        stage = Path(tempfile.mkdtemp(prefix="framework-stage.", dir=ROOT / ".tmp"))
-        archive = subprocess.run(["git", "-C", str(tree), "archive", commit], check=True, capture_output=True).stdout
-        subprocess.run(["tar", "-x", "-C", str(stage)], input=archive, check=True)
-        tools = {}
-        for name in RECOVERY_TOOLS if not unfit else ():
-            (stage / "build" / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(tree / "build" / name, stage / "build" / name)
-            os.chmod(stage / "build" / name, 0o755)
-            tools[name] = sha256(stage / "build" / name)
-        fixtures = {}
-        for name in FIXTURES:
-            (stage / "build" / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(tree / "build" / name, stage / "build" / name)
-            fixtures[name] = sha256(stage / "build" / name)
-        (stage / ".framework-app.json").write_text(json.dumps(dict(commit=commit, tools=tools, fixtures=fixtures,
-                                                             app_build=unfit[0]["why"] if unfit else "current"), indent=2) + "\n")
-        (stage / ".framework-commit").write_text(commit + "\n")
-        shutil.rmtree(target, ignore_errors=True)
-        stage.rename(target)
-    return target
-
-
-def display_tree(dtb):
-    """True for a tree that keeps the display path on (IPU1 enabled), such as the kernel
-    project's emulator display tree. Other trees carry a disabled /chosen/framebuffer too."""
-    node = subprocess.run(["fdtget", "-p", str(dtb), "/soc/ipu@2400000"], capture_output=True, text=True)
-    require(node.returncode == 0, f"no IPU1 node in {dtb}: {node.stderr.strip()}")
-    if "status" not in node.stdout.split():
-        return True  # a node without status is enabled
-    status = subprocess.run(["fdtget", str(dtb), "/soc/ipu@2400000", "status"], capture_output=True, text=True, check=True)
-    return status.stdout.strip() in ("okay", "ok")
-
-
-def load_framework(tree):
-    """The archived deck project's monitor library, MCU cases and NAND packer, read from `tree` (a checkout or a
-    pinned snapshot) without creating caches or build products there."""
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(tree))
-    modules = {key: importlib.import_module(name) for key, name in (
-        ("stamps", "tools.build.stamps"), ("steps", "tools.build.steps"),
-        ("monitor", "tests.e2e.emulator.lib"),
-        *[(name, f"tests.e2e.emulator.cases.{name}") for name in ("devices", "frames", "display")])}
-    # The NAND codec is this checkout's (xzboot/codec.py), built against xz-emu's BCH source.
-    from . import codec
-    print(f"NAND codec build destination: {codec.build()}", flush=True)
-    return dict(modules, nandpack=codec)
-
-
 class RunDir:
     """One guest run's large files, under this checkout's .tmp/runs (never the system's
     temporary directory), reached through a short /tmp link because Unix socket paths are
     short. close(True) removes it; close(False) keeps its logs, not its images."""
 
-    def __init__(self, root=ROOT):
-        runs = Path(root) / ".tmp/runs"
+    def __init__(self):
+        runs = ROOT / ".tmp/runs"
         runs.mkdir(parents=True, exist_ok=True)
         self.real = Path(tempfile.mkdtemp(prefix="xdj-xz.", dir=runs))
         self.path = Path(tempfile.mkdtemp(prefix="xz.", dir="/tmp"))
@@ -508,7 +415,7 @@ class Console:
     def send(self, command):
         for byte in (command + "\n").encode("ascii"):
             self.uart.sendall(bytes([byte]))
-            time.sleep(0.01)  # the framework's UART input FIFO pacing, as in its stock probes
+            time.sleep(0.01)  # paced, so the guest's UART input FIFO is not overrun
 
     def command(self, command, seconds=30):
         start = len(self.data)
@@ -516,13 +423,55 @@ class Console:
         return self.until(self.prompt, seconds, start).decode(errors="replace")
 
 
-def qmp_connect(framework, path):
+class Qmp:
+    """QEMU's monitor protocol over its Unix socket; events are passed over."""
+    def __init__(self, path):
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.s.connect(str(path))
+        self.f = self.s.makefile("rwb", buffering=0)
+        self._answer()                              # the greeting
+        self.cmd("qmp_capabilities")
+
+    def _answer(self):
+        while True:
+            line = self.f.readline()
+            if not line:
+                raise EOFError("qmp closed")
+            message = json.loads(line)
+            if "event" not in message:
+                return message
+
+    def cmd(self, name, **arguments):
+        self.f.write((json.dumps({"execute": name, "arguments": arguments}) + "\n").encode())
+        answer = self._answer()
+        if "error" in answer:
+            raise RuntimeError(answer["error"])
+        return answer.get("return")
+
+
+class Machine:
+    """A booted guest, reached by SSH through the port its launcher forwards."""
+    def __init__(self, port):
+        self.port = port
+
+    def ssh(self, command):
+        """(ssh's status, what the command said); 255 for a guest that did not answer or went away."""
+        try:
+            done = subprocess.run(["ssh", "-S", "none", "-p", str(self.port), "-o", "StrictHostKeyChecking=no",
+                                   "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "BatchMode=yes",
+                                   "-o", "ConnectTimeout=5", "root@127.0.0.1", command], capture_output=True, timeout=40)
+        except subprocess.TimeoutExpired:
+            return 255, ""
+        return done.returncode, done.stdout.decode(errors="replace").strip()
+
+
+def qmp_connect(path):
     """The machine's monitor. An answer is waited for as long as a machine may be stalled before
     it is taken as hung: after one time-out the connection can never be read again."""
     previous = socket.getdefaulttimeout()
     socket.setdefaulttimeout(HUNG_HOST_SECONDS)
     try:
-        return framework["monitor"].Qmp(str(path))
+        return Qmp(path)
     finally:
         socket.setdefaulttimeout(previous)
 
@@ -564,7 +513,7 @@ PCAP_KEEP = 8 * 1024 * 1024  # bytes of each SSH machine's network capture kept 
 
 
 @contextmanager
-def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=True, gdb=None, pcap_keep=None, boot_host=True):
+def guest(args, nand, directory, tftp=None, utility_port=None, link=True, boot_host=True):
     """A new CPU/RAM instance from the ROM reset vector, started by xz-emu; never restore VM state."""
     directory.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="xzb.", dir="/tmp"))  # Unix socket paths are short
@@ -585,8 +534,6 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
                 argv += ["--ssh-port", str(utility_port), "--deck", "--pcap"]
         else:
             require(utility_port is None, "utility acceptance needs its TFTP backend")
-        if gdb is not None:
-            argv += ["--gdb", str(gdb)]  # QEMU's debugger stub on a Unix socket (boot-fit --break)
         (directory / "argv.json").write_text(json.dumps(argv, indent=2) + "\n")
         # xz-emu takes the lease and becomes QEMU with this process id.
         process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=error,
@@ -604,10 +551,10 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
         uart = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         uart.connect(str(run / "uart"))
         console = Console(uart, process, directory / "console.log")
-        qmp = qmp_connect(framework, run / "qmp")
+        qmp = qmp_connect(run / "qmp")
         _clock = monitor_clock(qmp, process)
-        # The LINK cable is in, as on the unit, so the loaders' hub link waits end at
-        # once; hub-no-link leaves it out to run both 20 s waits.
+        # The LINK cable is in, as on the unit, so the loaders' link waits end at
+        # once; hub-no-link leaves it out to run them to their ends.
         qmp.cmd("qom-set", path="/machine/rtl8309", property="link-0", value=link)
         qmp.cmd("cont")
         yield console, qmp, run / "void.log"
@@ -639,6 +586,6 @@ def guest(framework, args, nand, directory, tftp=None, utility_port=None, link=T
             # Keep the start only: recovery's SSH stall shows in the first sessions, while an
             # installation streams whole partitions (hundreds of MB). A reader stops at the cut.
             with (run / "net.pcap").open("rb") as source, (directory / "net.pcap").open("wb") as kept:
-                kept.write(source.read(pcap_keep or PCAP_KEEP))
+                kept.write(source.read(PCAP_KEEP))
         error.close()
         shutil.rmtree(run, ignore_errors=True)

@@ -21,6 +21,7 @@ import struct
 import tempfile
 from pathlib import Path
 
+from . import codec
 from .contract import PAGE, ROOT, require
 from .nand import COPY_PAGES, FCB_PAGES, RAW_PAGE, fcb_fields
 
@@ -57,8 +58,8 @@ def interrupted(before, steps, sources):
 class Model:
     """The ROM's choice for a boot partition, with decoding cached by content."""
 
-    def __init__(self, codec, known):
-        self.codec, self.known, self.cache = codec, known, {}
+    def __init__(self, known):
+        self.known, self.cache = known, {}
         self.scratch = Path(tempfile.mkdtemp(prefix="states.", dir=ROOT / ".tmp")) / "copy.img"
 
     def firmware(self, image, start_page, pages):
@@ -67,11 +68,11 @@ class Model:
         key = hashlib.sha256(raw).digest()
         if key not in self.cache:
             self.scratch.write_bytes(raw)
-            first, counts = self.codec.unpack(str(self.scratch), 0, PAGE)
+            first, counts = codec.unpack(str(self.scratch), 0, PAGE)
             header = counts["uncorrectable-blocks"] == 0 and len(first) >= 0x404 and struct.unpack_from("<I", first, 0x400)[0] == IVT
             body = None
             if header:
-                data, counts = self.codec.unpack(str(self.scratch), 0, pages * PAGE)
+                data, counts = codec.unpack(str(self.scratch), 0, pages * PAGE)
                 if counts["uncorrectable-blocks"] == 0:
                     body = hashlib.sha256(data).hexdigest()
             self.cache[key] = (header, body)
@@ -104,10 +105,10 @@ class Model:
         return dict(fcb=index, redirected=redirected, starts=starts, kind=kind)
 
 
-def check(codec, before, steps, sources, known):
+def check(before, steps, sources, known):
     """Classify every interrupted state. Returns (classes, failures): classes maps a kind to
     dict(count, starts, example label, example image); failures lists states that start nothing."""
-    model, classes, failures, total = Model(codec, known), {}, [], 0
+    model, classes, failures, total = Model(known), {}, [], 0
     for label, image in interrupted(before, steps, sources):
         total += 1
         verdict = model.classify(image)

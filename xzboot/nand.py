@@ -7,8 +7,8 @@ the file stores physical interleaved data/ECC/OOB pages. No controller access.
 import hashlib
 import struct
 import zlib
-from pathlib import Path
 
+from . import codec
 from .contract import PAGE, ROM_OFFSET, require, sha256
 
 # The ROM's and this loader port's NAND facts; contract.json publishes them.
@@ -184,7 +184,7 @@ def block_plan(start, span, size, bad_blocks=()):
     raise ValueError("not enough good blocks inside the partition")
 
 
-def put_payload(codec, path, start, span, data, bad_blocks=()):
+def put_payload(path, start, span, data, bad_blocks=()):
     padded = data + b"\xff" * (-len(data) % PAGE)
     plan = block_plan(start, span, len(padded), bad_blocks)
     for at, offset, size in plan:
@@ -216,8 +216,7 @@ def erase_page(path, page):
         stream.write(b"\xff" * RAW_PAGE)
 
 
-def make_fixture(framework, path, boot_raw, build, info, package, case):
-    codec = framework["nandpack"]
+def make_fixture(path, boot_raw, build, info, package, case):
     source = boot_raw.read_bytes()
     require(len(source) == 3 * 1024 * 1024 // PAGE * RAW_PAGE,
             "boot template must be the complete 3 MiB physical-page capture")
@@ -251,7 +250,7 @@ def make_fixture(framework, path, boot_raw, build, info, package, case):
                 stream.seek(first)
                 require(stream.read(end - first) == source[first:end], "stock primary raw bytes changed")
         else:
-            put_payload(codec, path, start, COPY_SIZE, firmware)
+            put_payload(path, start, COPY_SIZE, firmware)
     selected = "b" if case == "slot-b" else "a"
     fit = package[0].read_bytes()
     corrupt = case in ("slot-hash-invalid", "slot-fallback")
@@ -264,16 +263,16 @@ def make_fixture(framework, path, boot_raw, build, info, package, case):
     start, span = SLOTS[selected]
     bad = [start + 3 * ERASE] if case == "slot-bad-block" else []
     # Network cases contain no kernel in NAND; successful boot must use TFTP.
-    plan = [] if case.startswith(("tftp-", "utility-")) or mixed or case == "recovery-tftp" else put_payload(codec, path, start, span, damaged, bad)
+    plan = [] if case.startswith(("tftp-", "utility-")) or mixed or case == "recovery-tftp" else put_payload(path, start, span, damaged, bad)
     if case == "environment" or mixed:
         # Stock U-Boot writes defaults when no valid environment exists. Give
         # the mixed-image fixture a valid synthetic manual-console environment.
         values = (b"bootdelay=-1\0bootcmd=echo STOCK_PRIMARY\0baudrate=115200\0ethaddr=02:00:00:00:00:01\0\0" if mixed else
                   b"bootdelay=0\0bootcmd=echo PERSISTENT_ENV_USED\0\0")
         env = values.ljust(0x20000 - 4, b"\0")
-        put_payload(codec, path, 0x400000, 0x100000, struct.pack("<I", zlib.crc32(env)) + env)
+        put_payload(path, 0x400000, 0x100000, struct.pack("<I", zlib.crc32(env)) + env)
     if case == "slot-fallback":
-        put_payload(codec, path, *SLOTS["b"], fit)
+        put_payload(path, *SLOTS["b"], fit)
     if case in ("slot-ecc-correctable", "slot-ecc-uncorrectable"):
         damage_page(path, start // PAGE + 100, 1 if case == "slot-ecc-correctable" else 64)
     if case in ("loader-header-fallback", "loader-headers-missing"):
@@ -297,45 +296,4 @@ def make_fixture(framework, path, boot_raw, build, info, package, case):
                 firmware_copy_offsets=list(COPY_STARTS), selected_slot=selected, slot_offset=start,
                 slot_bytes=span, fit_bytes=len(fit), fit_original_sha256=sha256(package[0]),
                 stored_fit_crc32=zlib.crc32(damaged), bad_block_offsets=bad,
-                block_plan=plan, host_preloaded_payloads=False, installer_qualified=False)
-
-
-CHIP_PAGES = 2048 * 64  # the emulated chip: 2048 blocks of 64 pages, each 2048 data + 64 spare bytes
-ENV_SECTOR = 0x20000
-
-
-def make_image(build, out, pairs):
-    """A whole erased emulator NAND image (xz-emu's raw page layout) with only an environment
-    sector programmed, error-corrected, at the start of the `env` partition. The partition is
-    read from the compiled board tree, which is the kernel project's table imported whole and
-    checked against the captured hardware by `xzboot check`; if that tree has no single `env`
-    partition of whole 0x20000-byte sectors, nothing is written. Values are the caller's: this
-    holds nothing of a unit's."""
-    from . import codec
-    from .tree import compiled_leaves, compiled_partitions
-    _, _, leaves = compiled_leaves(build)
-    env = [p for p in compiled_partitions(leaves) if p["name"] == "env"]
-    require(len(env) == 1, "the compiled board tree has no single env partition")
-    offset, size = env[0]["offset"], env[0]["bytes"]
-    require(offset % ERASE == 0 and size % ENV_SECTOR == 0 and size >= ENV_SECTOR, "env partition is not whole 0x20000-byte sectors")
-    text = b""
-    for pair in pairs:
-        name, sep, value = pair.partition("=")
-        require(sep and name and "=" not in name and all(32 < ord(c) < 127 for c in name) and
-                all(31 < ord(c) < 127 for c in value), f"not a printable name=value pair: {pair!r}")
-        text += pair.encode() + b"\0"
-    body = (text + b"\0").ljust(ENV_SECTOR - 4, b"\0")
-    require(len(body) == ENV_SECTOR - 4, "environment exceeds one 0x20000-byte sector")
-    sector = struct.pack("<I", zlib.crc32(body)) + body
-    out = Path(out)
-    require(not out.exists(), f"{out} exists")
-    codec.build()
-    blank = b"\xff" * (64 * RAW_PAGE)
-    with out.open("wb") as stream:
-        for _ in range(CHIP_PAGES // 64):
-            stream.write(blank)
-    codec.pack(str(out), offset, sector)
-    data, counts = codec.unpack(str(out), offset, ENV_SECTOR)
-    require(data == sector and counts["uncorrectable-blocks"] == counts["corrected-bits"] == 0, "environment round trip failed")
-    return dict(image=str(out), bytes=out.stat().st_size, env_offset=offset, env_bytes=size,
-                env_sector_crc32=f"{zlib.crc32(body):08x}", variables=[p.split("=", 1)[0] for p in pairs])
+                block_plan=plan)

@@ -101,7 +101,8 @@ def put_back(now, then, ubi, bound):
     return changed
 
 
-def rollout(framework, args, info, package, out, case="rollout"):
+def rollout(args, info, out):
+    case = "rollout"
     from . import bootcopy, slot
     directory = out / case
     directory.mkdir()
@@ -131,7 +132,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
             result["start"] = "the unit's whole-chip snapshot"
         else:
             from .release_write import start_chip
-            keep, start, record = start_chip(framework, args, out)
+            keep, start, record = start_chip(args, out)
             shutil.copyfile(start, nand)
             keep.close(True)
             require(record["present"] != result["next"], "the present build is the one under test: nothing to roll out")
@@ -149,7 +150,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
             result["steps"].append(text)
             print(f"  rollout: {text}", flush=True)
 
-        with guest(framework, args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
+        with guest(args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
             def guard(rows):
                 qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=rows)
 
@@ -163,22 +164,22 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 delivery(port, "restart", loader_package, directory / f"restart-{name}.json", mode=mode)
                 console.until(b"Not backgrounding", args.seconds + 60, start)
                 text = console.data[start:].decode(errors="replace")
-                wait_ssh(framework, void.parent, port, args.seconds)
+                wait_ssh(port, args.seconds)
                 return text
 
             guard(LOCKED)
-            to_recovery(framework, args, console, void.parent, port, tftp, recovery)
+            to_recovery(args, console, port, tftp, recovery)
             require(banner not in console.data.decode(errors="replace"), "the starting loader is already the next one")
             note("power-on: the present loader fetched recovery by TFTP")
 
             snapshot = directory / "capture-copy1"
             delivery(port, "capture", snapshot, directory / "capture-copy1.json")
             loader = directory / "copy1"
-            manifest = bootcopy.install(framework, nxt, 1, snapshot, loader, "emulator")
+            manifest = bootcopy.install(nxt, 1, snapshot, loader, "emulator")
             require(manifest["steps"], "copy 1 already holds the next build")
             # The way back, made now: this capture's copy, onto the state the write will leave.
             back = directory / "restore-copy1"
-            bootcopy.restore(framework, nxt, 1, snapshot / "boot.raw", forward_state(snapshot, loader, "boot", directory / "after-copy1"),
+            bootcopy.restore(nxt, 1, snapshot / "boot.raw", forward_state(snapshot, loader, "boot", directory / "after-copy1"),
                              back, "emulator")
             restores.append(("copy", 1, back))
             guard(guard_rows(manifest["steps"], 0))
@@ -200,7 +201,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 text = console.data[start:].decode(errors="replace")
                 next_loader(text, banner)
                 require(names_source(text, "tftp"), "recovery did not come back by TFTP")
-                wait_ssh(framework, void.parent, port, args.seconds)
+                wait_ssh(port, args.seconds)
 
             # A restart with nothing served before the slots are written: the next loader starts the
             # release kernel_a holds.
@@ -251,9 +252,9 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 snapshot = directory / f"capture-slot-{which}"
                 delivery(port, "capture", snapshot, directory / f"capture-slot-{which}.json")
                 slot_package = directory / f"slot-{which}"
-                manifest = slot.install(framework, nxt, which, fit[0].parent, snapshot, slot_package)
+                manifest = slot.install(nxt, which, fit[0].parent, snapshot, slot_package)
                 back = directory / f"restore-slot-{which}"
-                slot.restore(framework, nxt, which, snapshot / f"kernel_{which}.raw",
+                slot.restore(nxt, which, snapshot / f"kernel_{which}.raw",
                              forward_state(snapshot, slot_package, f"kernel_{which}", directory / f"after-slot-{which}"),
                              back, "emulator")
                 restores.append(("slot", which, back))
@@ -280,7 +281,7 @@ def rollout(framework, args, info, package, out, case="rollout"):
             cells = nand.read_bytes()
             outside = sha256_bytes(cells[:u0] + cells[u1:])
 
-        with guest(framework, args, nand, directory / "boot-2", tftp, port) as (console, qmp, void):
+        with guest(args, nand, directory / "boot-2", tftp, port) as (console, qmp, void):
             qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)
             result["cold"] = booted_release(console, qmp, release, banner, args.seconds, 0, ubi_writes_only(args.build))
             qmp.cmd("stop")
@@ -290,9 +291,9 @@ def rollout(framework, args, info, package, out, case="rollout"):
 
         # The way back, in reverse, from recovery fetched through the next loader.
         tftp_put(tftp, B_BOOT_FILE, recovery[0])
-        with guest(framework, args, nand, directory / "boot-3", tftp, port) as (console, qmp, void):
+        with guest(args, nand, directory / "boot-3", tftp, port) as (console, qmp, void):
             qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)
-            to_recovery(framework, args, console, void.parent, port, tftp, recovery)
+            to_recovery(args, console, port, tftp, recovery)
             next_loader(console.data.decode(errors="replace"), banner)
             for kind, which, back in reversed(restores):
                 if kind == "ubi":
@@ -328,13 +329,13 @@ def rollout(framework, args, info, package, out, case="rollout"):
                 raise
             result["ubi_blocks_changed"], result["ubi_blocks_bound"] = changed, bound
             note(f"outside the UBI partition the chip is byte for byte the start; inside it {changed} blocks moved (bound {bound})")
-        with guest(framework, args, nand, directory / "boot-4", tftp, port) as (console, qmp, void):
+        with guest(args, nand, directory / "boot-4", tftp, port) as (console, qmp, void):
             qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=LOCKED)
             console.until(b"Not backgrounding", args.seconds + 60)
             text = console.data.decode(errors="replace")
             require(banner not in text and names_source(text, "tftp"), "the restored chip did not boot recovery through the starting loader")
             note("power-on: the starting loader runs again and fetches recovery by TFTP")
-            result["attach"] = attach_restored(wait_ssh(framework, void.parent, port, args.seconds), qmp, args.build, begin, directory)
+            result["attach"] = attach_restored(wait_ssh(port, args.seconds), qmp, args.build, begin, directory)
             note(result["attach"]["said"])
         result["status"] = "passed"
     except Exception as exc:

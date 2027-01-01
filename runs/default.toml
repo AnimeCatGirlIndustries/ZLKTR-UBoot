@@ -12,7 +12,6 @@
 # every guard here counts on (xzboot/emulator.py).
 emulator = "$ZLKTR_BUILD_DIR/emulator/v20261226-2"
 services = "../zlktr-services"
-framework = "$ZLKTR_BUILD_DIR/framework/deck-181cd7b1b8d3"
 
 [loader]
 build = "build/xdj-xz"

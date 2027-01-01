@@ -157,7 +157,7 @@ def publish(build):
     info = verify_build(ROOT, build)
     manifest = info["manifest"]
     head = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD:u-boot"], text=True).strip()[:8]
-    require(manifest["build_id"].split("-")[0] == head == content_tree(),
+    require(manifest["build_id"] == head == content_tree(),
             f"build {manifest['build_id']} is not the committed u-boot/ ({head}); commit and rebuild first")
     store = build_store() / "loader"
     destination = store / manifest["build_id"]

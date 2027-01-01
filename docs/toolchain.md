@@ -21,8 +21,7 @@ read as `../NAME`, as the ZLKTR workspace lays them out (each `uv sync`ed):
 
 The build store is the machine's build directory, which `ZLKTR_BUILD_DIR` names and nothing
 defaults (the umbrella's `tools/env` sets it; unnamed, relative or absent is refused). It holds the kernel and
-root stores, the published loaders, the tagged emulator builds, the emulator framework
-snapshot and the chips the emulator cases keep (`chip/<key>/`, [testing.md](testing.md)); the run file names them as `$ZLKTR_BUILD_DIR/...`. The emulator cases also need
+root stores, the published loaders, the tagged emulator builds and the chips the emulator cases keep (`chip/<key>/`, [testing.md](testing.md)); the run file names them as `$ZLKTR_BUILD_DIR/...`. The emulator cases also need
 the unit's captures under ignored `unit/captures/`: its boot ROM, a boot partition, a capture
 of its boot and env partitions, and stock kernel_a and kernel_b, each named in the run file
 with its hash. They hold the unit's identity, so they are copied in from the unit's records,
@@ -36,12 +35,10 @@ never committed; without them a run is blocked.
 | `xzboot import-tree` | `--source DTS`, default xz-linux's complete XZ board DTS; refresh the imported tree and provenance, then rebuild |
 | `xzboot check` | `--build DIR`; host tests, vendor/upstream comparisons, full-tree import, image contracts and local documentation links |
 | `xzboot package` | `--image NAME`, an image of the run file (default `diagnostic`), or `--spec TOML` for a hand-kept spec; `--build DIR`; `--out DIR` (default build/packages/spec-stem) |
-| `xzboot boot-fit` | `--fit BOOT.ITB` (an emulator FIT), `--stick`, `--watch S`. Boots it by the unit's route (modern U-Boot as primary, its own DHCP/TFTP, no typed commands) and records the loader's fetch, kernel line, DHCP hostnames, WDOG1 resets, SSH and reads from inside in build/test/fit-<stamp>/result.json. Not suite evidence: a check of an image, for whoever packages it |
-| `xzboot nand-image` | `--out IMG`, `--env NAME=VALUE` (repeat). An erased emulator NAND image (xz-emu raw page layout) with one environment sector at the start of the `env` partition, which is read from the compiled board tree. Made-up values only |
 | `xzboot boot-package` | `--copy 1/2` (loader A/B); `--snapshot DIR` from `xs bootloader capture`; `--out DIR`; `--target hardware/emulator`; `--restore CAPTURE` puts a captured copy back instead of this build, with `--after FORWARD` made against the state the install package will leave, before it is written; the writer and restart tools' sha256 come from the manifest of the recovery root the run file's recovery image names. Declared-bytes nand-boot package for `xs bootloader plan/install/restore` |
 | `xzboot slot-package` | `--slot a/b`; `--build DIR` (the loader whose contract the package records); `--snapshot DIR`; `--out DIR`; `--fit-package DIR` or `--restore CAPTURE --target T` (with `--after FORWARD`, as for boot-package). Declared-bytes nand-slot package for `xs kernel plan/install/restore` |
 | `xzboot test` | Same `--spec` and `--build`; packages first, then runs the ROM suite for the spec's explicit init program. `--case NAME` repeats to select cases |
-| Run file | `--run FILE` (default [runs/default.toml](../runs/default.toml)) on `test`, `package`, `boot-fit`, `boot-package` and `slot-package`: names the emulator, services and framework checkouts, the loader build (`--build` overrides it), each image's spec and every capture by path and sha256 ([runfile.py](../xzboot/runfile.py)). A missing input or a stale emulator returns blocked status 75 |
+| Run file | `--run FILE` (default [runs/default.toml](../runs/default.toml)) on `test`, `package`, `boot-package` and `slot-package`: names the emulator and services checkouts, the loader build (`--build` overrides it), each image's spec and every capture by path and sha256 ([runfile.py](../xzboot/runfile.py)). A missing input or a stale emulator returns blocked status 75 |
 | Test limits/output | `--seconds N` per boot (5–300, default 90); `--lease-wait N` (0–600, default 30); `--out DIR` must be a new result directory |
 
 `--build` defaults to `build/xdj-xz`. A changed board source requires a rebuild.
@@ -59,11 +56,10 @@ No xzboot command publishes a package or contacts the physical controller.
 | [source.py](../xzboot/source.py) | Pinned upstream comparison and permitted board delta |
 | [tree.py](../xzboot/tree.py) | Complete board import, coverage inventory and drift checks |
 | [fit.py](../xzboot/fit.py) | Board build/memory admission; delegates packaging and payload verification to `xs` |
-| [nand.py](../xzboot/nand.py) | Disposable physical-page fixtures and bounded slot placement; imports canonical NAND/FCB rules from services |
-| [emulator.py](../xzboot/emulator.py) | xz-emu start (`zlktr-emu boot`), TFTP trees and their manifests, UART/QMP lifecycle |
+| [nand.py](../xzboot/nand.py) | The NAND's layout and FCB rules, the physical-page fixtures and bounded slot placement |
+| [emulator.py](../xzboot/emulator.py) | xz-emu start (`zlktr-emu boot`), TFTP trees and their manifests, the console, monitor and SSH of a machine |
 | [rehearse.py](../xzboot/rehearse.py) | ROM/NAND/TFTP cases, cold starts and unchanged-media proof |
 | [codec.py](../xzboot/codec.py), [codec/nandpack.c](../xzboot/codec/nandpack.c) | The machine's BCH page codec as a host tool, compiled with xz-emu's machine/bch.c by path |
-| [bootfit.py](../xzboot/bootfit.py) | `boot-fit`: an image through the unit's boot route in the emulator |
 | [bootcopy.py](../xzboot/bootcopy.py) | ROM/BCH admission and snapshot-bound loader-copy packages (copy 1 or 2), step order |
 | [slot.py](../xzboot/slot.py) | Snapshot-bound kernel-slot packages (slot A or B) |
 | [runfile.py](../xzboot/runfile.py) | The run file: every input of a run, images generated from store keys |
@@ -86,7 +82,7 @@ UART capture continues while SSH/QMP checks run, preserving the complete console
 
 A build's id (`build_id`, and `/chosen/zlktr,u-boot-build`) is the first 8 hex digits of the git
 tree object `u-boot/`'s working content would commit as, so it does not change when that
-content is committed: the evidence names the committed bytes. An id ending in `-ab` in the loader store is an A-first build from before one build held both slot orders; none is made now.
+content is committed: the evidence names the committed bytes.
 
 Each build writes `contract.json` (schema `xz-uboot.contract/1`), referenced from
 `manifest.json` by path and sha256, for xs to read instead of restating the loader's

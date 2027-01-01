@@ -7,7 +7,7 @@ suites cover and, as important, what they leave to other projects.
 ## What a run uses
 
 Every input of a run is named in a run file ([runs/default.toml](../runs/default.toml),
-or `--run FILE`): the emulator, services and framework checkouts, the loader build, the
+or `--run FILE`): the emulator and services checkouts, the loader build, the
 images by kernel and root store key, and each capture by path and SHA-256
 ([runfile.py](../xzboot/runfile.py)). No code holds a default path. A missing input
 blocks the run (exit status 75); it never passes. The result records the run file and

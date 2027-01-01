@@ -15,6 +15,7 @@ import struct
 import tempfile
 from pathlib import Path
 
+from . import codec
 from .contract import PAGE
 from .nand import ERASE, RAW_PAGE, physical
 
@@ -91,7 +92,7 @@ def actions(before, after, start):
     return result
 
 
-def decode(codec, after):
+def decode(after):
     """The slot's ECC view through the machine's BCH code; requires no correction beyond `allowed` bits."""
     with tempfile.TemporaryDirectory() as tmp:
         image = Path(tmp) / "slot.img"
@@ -99,7 +100,7 @@ def decode(codec, after):
         return codec.unpack(str(image), 0, SIZE)
 
 
-def encode_fit(codec, fit):
+def encode_fit(fit):
     """The whole slot, physical layout: the FIT BCH-encoded from the slot's start, every later page erased."""
     padded = fit + b"\xff" * (-len(fit) % PAGE)
     with tempfile.TemporaryDirectory() as tmp:
@@ -139,7 +140,7 @@ def write(out, build, slot, kind, target, before, after, ecc, record, extra):
     return manifest
 
 
-def install(framework, build, slot, fit_package, snapshot, out):
+def install(build, slot, fit_package, snapshot, out):
     """A kernel slot holding exactly one FIT, then erased pages to the end of the slot."""
     fit_package = Path(fit_package)
     fit_manifest = json.loads((fit_package / "manifest.json").read_text())
@@ -148,11 +149,10 @@ def install(framework, build, slot, fit_package, snapshot, out):
     require(fit[:4] == b"\xd0\x0d\xfe\xed" and struct.unpack_from(">I", fit, 4)[0] == len(fit), "not a whole FIT")
     require(len(fit) <= FIT_LIMIT, f"FIT of {len(fit)} bytes leaves no erase-block reserve in kernel_{slot}")
     before, record = load_before(snapshot, slot)
-    codec = framework["nandpack"]
-    encoded = encode_fit(codec, fit)
+    encoded = encode_fit(fit)
     markers_clear(encoded)
     after = driver_view(encoded)
-    ecc, counts = decode(codec, after)
+    ecc, counts = decode(after)
     expected = fit.ljust(SIZE, b"\xff")
     require(ecc == expected and counts["uncorrectable-blocks"] == counts["corrected-bits"] == 0, "slot BCH round trip failed")
     used = -(-len(fit) // ERASE)
@@ -162,7 +162,7 @@ def install(framework, build, slot, fit_package, snapshot, out):
                       erase_blocks=dict(fit=used, slot=SIZE // ERASE, reserve=SIZE // ERASE - used)))
 
 
-def restore(framework, build, slot, capture, snapshot, out, target):
+def restore(build, slot, capture, snapshot, out, target):
     """A kernel slot back to a captured copy, raw bytes exactly, including its correctable cells.
     The capture must read cleanly and hold what a slot holds: the stock uImage (CRCs checked)
     or a whole FIT."""
@@ -171,7 +171,7 @@ def restore(framework, build, slot, capture, snapshot, out, target):
     after = capture.read_bytes()
     require(len(after) == RAW_SLOT, "capture is not a whole kernel slot")
     before, record = load_before(snapshot, slot)
-    ecc, counts = decode(framework["nandpack"], after)
+    ecc, counts = decode(after)
     require(counts["uncorrectable-blocks"] == 0, "slot capture has uncorrectable pages")
     header = ecc[:64]
     held = dict(capture=str(capture.resolve()), capture_sha256=digest(after), corrected_bits=counts["corrected-bits"])

@@ -4,11 +4,11 @@ import re
 import time
 
 from .contract import require
-from .emulator import Guard, answered
+from .emulator import Guard, Machine, answered
 
 
-def verify(framework, run, directory, port, package, seconds, console):
-    machine = framework['monitor'].Machine(str(run), port)
+def verify(directory, port, package, seconds, console):
+    machine = Machine(port)
     guard = Guard(seconds)
     while not guard.passed():
         rc, _ = machine.ssh('true')

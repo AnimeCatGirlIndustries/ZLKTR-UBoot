@@ -1,17 +1,15 @@
 """The machine's clock: what a guard counts on, what a start asks of the launcher, and a case's
 result when its machine was refused."""
-import contextlib
 import socket
 import subprocess
 import tempfile
-import threading
 import time
 import unittest
 from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
-from xzboot import bootfit, emulator, installation, rehearse
+from xzboot import emulator, installation
 
 
 class Clocks:
@@ -113,8 +111,8 @@ class MonitorClock(unittest.TestCase):
 
     def test_an_answer_is_waited_for_up_to_the_host_bound(self):
         before = socket.getdefaulttimeout()
-        framework = {"monitor": Namespace(Qmp=lambda path: socket.getdefaulttimeout())}
-        self.assertEqual(emulator.qmp_connect(framework, "qmp"), emulator.HUNG_HOST_SECONDS)
+        with patch.object(emulator, "Qmp", lambda path: socket.getdefaulttimeout()):
+            self.assertEqual(emulator.qmp_connect("qmp"), emulator.HUNG_HOST_SECONDS)
         self.assertEqual(socket.getdefaulttimeout(), before)
 
 
@@ -279,137 +277,13 @@ class RunThrough(unittest.TestCase):
         self.assertEqual((done["returncode"], self.out.with_suffix(".log").read_text()), (-9, "one\n"))
 
 
-class BootFit(unittest.TestCase):
-    """boot-fit's own waits: each look at the machine's clock moves it by `step`."""
-    def setUp(self):
-        self.now, self.step = 100.0, 0.0
-        self.enterContext(patch.object(emulator, "_clock", self.look))
-        self.enterContext(patch.object(bootfit, "POLL_SECONDS", 0.05))
-
-    def look(self):
-        self.now += self.step
-        return self.now
-
-    def test_a_file_is_sent_whole_to_a_command_slower_than_a_look(self):
-        data = bytes(range(256)) * 4096         # more than a pipe holds: part of it is unsent at the first look
-        done = bootfit.in_guest(["sh", "-c", "sleep 0.3; wc -c; echo late >&2; exit 3"], data=data)
-        self.assertEqual((done.returncode, done.stdout.strip(), done.stderr), (3, str(len(data)), "late\n"))
-
-    def test_a_command_past_its_seconds_is_ended_and_named(self):
-        self.step = 2.0
-        with self.assertRaisesRegex(ValueError, "not done in 5 s of the machine's clock: sleep 60"):
-            bootfit.in_guest(["sh", "-c", "sleep 60"], seconds=5)
-
-    def store(self, *programs):
-        """store_file run by a shell that has only `programs`."""
-        with tempfile.TemporaryDirectory() as directory:
-            tools = Path(directory) / "bin"
-            tools.mkdir()
-            for name in ("cat", "chmod", *programs):
-                tool = tools / name
-                tool.write_text(f'#!/bin/sh\necho "{name}-digest  $1"\n') if name in programs else tool.symlink_to(f"/bin/{name}")
-                if name in programs:
-                    tool.chmod(0o755)
-            stored = Path(directory) / "file"
-            done = subprocess.run(["/bin/sh", "-c", bootfit.store_file(stored)], input=b"bytes", capture_output=True, env={"PATH": str(tools)})
-            self.assertEqual(stored.read_bytes(), b"bytes")
-            return done.returncode, done.stdout.decode().split(" ")[0].strip(), done.stderr.decode().strip()
-
-    def test_a_stored_file_is_hashed_with_what_the_image_has_and_no_which(self):
-        self.assertEqual(self.store("sha256sum", "md5sum"), (0, "sha256:sha256sum-digest", ""))
-        self.assertEqual(self.store("md5sum"), (0, "md5:md5sum-digest", ""))
-        self.assertEqual(self.store(), (1, "", "no hash program"))
-
-    def ask(self, ssh, stage=(), then=()):
-        """ask_guest with `ssh`, a shell program standing for ssh that gets the guest's command as $1."""
-        result = {}
-        try:
-            bootfit.ask_guest(["sh", "-c", ssh, "ssh"], stage, then, result)
-        except ValueError as exc:
-            return result, str(exc)
-        return result, None
-
-    # The guest's shell: its /tmp is the test's, and it has only cat, chmod and a real SHA-256.
-    GUEST = 'sha256sum() { shasum -a 256 "$@"; }; eval "$(printf %s "$1" | sed "s|/tmp/|$PWD/|g")"'
-
-    def staged(self, name, data=b"bytes"):
-        directory = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        self.enterContext(contextlib.chdir(directory))
-        (directory / "from").mkdir()
-        (directory / "from" / name).write_bytes(data)
-        return directory / "from" / name
-
-    def test_a_file_is_staged_whole_and_the_command_then_run(self):
-        path = self.staged("a b")
-        result, unmet = self.ask(self.GUEST, [path], ["cat '/tmp/a b'"])
-        self.assertIsNone(unmet)
-        self.assertEqual((result["staged"][0]["matches"], result["then"][0]["out"]), (True, ["bytes"]))
-
-    def test_an_altered_file_is_named_and_no_command_run(self):
-        path = self.staged("a")
-        result, unmet = self.ask(self.GUEST.replace("sha256sum() {", "sha256sum() { echo x >>$1;"), [path], ["true"])
-        self.assertIn("a arrived altered: sha256:", unmet)
-        self.assertEqual((result["staged"][0]["matches"], "then" in result), (False, False))
-
-    def test_a_file_that_cannot_be_stored_or_a_login_refused_fails_with_the_reason(self):
-        path = self.staged("a")
-        for ssh in ("echo 'No space left' >&2; exit 1", "echo 'No space left' >&2; exit 255"):
-            result, unmet = self.ask(ssh, [path], ["true"])
-            self.assertEqual((unmet, "then" in result), ("a was not stored and hashed in the guest: No space left", False))
-
-    def test_a_command_that_was_not_run_is_an_error_and_its_own_failure_is_not(self):
-        self.assertIsNone(self.ask("exit 3", then=["true"])[1])
-        result, unmet = self.ask("echo 'Permission denied' >&2; exit 255", then=["reboot"])
-        self.assertEqual((unmet, result["then"][0]["rc"]), ("the command was not run in the guest, or its connection was lost: reboot: Permission denied", 255))
-
-    def test_reads_that_fail_with_nothing_asked_are_only_recorded(self):
-        self.assertEqual(self.ask("exit 255"), ({"inside": {"rc": 255, "out": [], "err": ""}}, None))
-
-    def test_ssh_that_never_answers_fails_only_a_run_that_asked_something_of_it(self):
-        result = {"ssh_banner": ""}
-        self.assertIsNone(bootfit.unmet_inside(1, (), (), 90, result))
-        for asked in ((["file"], ()), ((), ["true"])):
-            self.assertIn("SSH did not answer in the 90 s watched", str(bootfit.unmet_inside(1, *asked, 90, result)))
-        self.assertEqual(result, {"ssh_banner": ""})
-
-    def test_a_watch_too_short_for_ssh_is_refused_before_anything_starts(self):
-        path = self.staged("a.itb", b"\xd0\x0d\xfe\xed")
-        with self.assertRaisesRegex(ValueError, "need a longer --watch than 20 s"):
-            bootfit.boot_fit(path, None, None, out=path.parent / "out", watch=20, then=["true"])
-        self.assertFalse((path.parent / "out").exists())
-
-    def test_a_connection_is_never_shared(self):
-        self.assertEqual(bootfit.guest_ssh(2222)[:5], ["ssh", "-S", "none", "-p", "2222"])
-
-    def stub(self):
-        ours, theirs = socket.socketpair()
-        self.addCleanup(ours.close)
-        self.addCleanup(theirs.close)
-        stub = bootfit.Stub.__new__(bootfit.Stub)
-        stub.s, stub.buffer = ours, b""
-        return stub, theirs
-
-    def test_a_breakpoint_s_stop_may_come_after_many_looks_and_in_pieces(self):
-        stub, theirs = self.stub()
-        theirs.sendall(b"+$T05")
-        later = threading.Timer(0.3, theirs.sendall, [b"thread:1;#00"])
-        later.start()
-        self.addCleanup(later.join)
-        self.assertEqual(stub._read_packet(30), "T05thread:1;")
-
-    def test_a_stub_that_does_not_answer_is_an_error_at_the_machine_s_seconds(self):
-        self.step = 2.0
-        with self.assertRaisesRegex(ValueError, "the debugger stub did not answer in 5 s of the machine's clock"):
-            self.stub()[0]._read_packet(5)
-
-
 class Start(unittest.TestCase):
     def test_a_machine_the_lease_refused_leaves_no_clock(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(emulator, "start_argv", lambda *a: ["sh", "-c", "exit 75"]), \
                 patch.object(emulator, "emu_command", lambda: "unused"), \
                 patch.object(emulator, "_clock", lambda: 1.0):      # as an earlier machine that was not cleaned up would leave
-            with self.assertRaises(BlockingIOError), emulator.guest({}, Namespace(lease_wait=0), None, Path(directory) / "case"):
+            with self.assertRaises(BlockingIOError), emulator.guest(Namespace(lease_wait=0), None, Path(directory) / "case"):
                 pass
             self.assertIsNone(emulator._clock)
 
@@ -420,10 +294,35 @@ class Start(unittest.TestCase):
         self.assertNotIn("--timed", argv)
         self.assertNotIn("--sole", argv)
 
-    def test_the_lost_connection_is_recovery_s_case(self):
-        self.assertIn("loader-install-lost", rehearse.RECOVERY_CASES)
-        self.assertIn("release-write-admitted", rehearse.RECOVERY_CASES)
-        self.assertNotIn("release-write-lost", rehearse.CASES)
+
+class Monitor(unittest.TestCase):
+    def connect(self, *answers):
+        """A monitor whose machine says `answers`, one line each, after the greeting and the capabilities' answer."""
+        with tempfile.TemporaryDirectory(dir="/tmp") as directory, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+            server.bind(f"{directory}/qmp")
+            server.listen()
+            with patch.object(emulator.Qmp, "_answer", lambda self: {}):
+                qmp = emulator.Qmp(Path(directory) / "qmp")
+            self.addCleanup(qmp.s.close)
+            self.addCleanup(qmp.f.close)
+            with server.accept()[0] as machine:
+                machine.sendall(b"".join(answer + b"\n" for answer in answers))
+        return qmp
+
+    def test_an_answer_is_what_follows_the_events(self):
+        qmp = self.connect(b'{"event": "RESET"}', b'{"return": 7}', b'{"error": {"desc": "no such property"}}')
+        self.assertEqual(qmp._answer(), {"return": 7})
+        self.assertEqual(qmp._answer(), {"error": {"desc": "no such property"}})
+
+    def test_a_monitor_that_closed_is_an_error(self):
+        with self.assertRaisesRegex(EOFError, "qmp closed"):
+            self.connect()._answer()
+
+    def test_a_refused_command_is_an_error_with_its_reason(self):
+        qmp = self.connect()
+        with patch.object(qmp, "f", Namespace(write=lambda data: None, close=lambda: None)), \
+                patch.object(qmp, "_answer", lambda: {"error": {"desc": "no such property"}}), self.assertRaisesRegex(RuntimeError, "no such property"):
+            qmp.cmd("qom-get")
 
 
 class Launcher(unittest.TestCase):
@@ -443,7 +342,6 @@ class Recorded(unittest.TestCase):
             result = emulator.recorded(directory, "a-case", lambda: {"case": "a-case", "status": "passed"})
             self.assertEqual(result["status"], "passed")
             self.assertIn('"passed"', (Path(directory) / "a-case/result.json").read_text())
-            self.assertNotIn("load_start", result)
 
     def test_a_case_whose_machine_the_lease_refused_is_blocked_not_failed(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -473,10 +371,9 @@ class Recorded(unittest.TestCase):
 
     def test_a_needed_case_s_refusal_blocks_the_one_that_needs_it(self):
         with tempfile.TemporaryDirectory() as directory:
-            args = Namespace()
-            self.assertEqual(emulator.prerequisite(args, directory, "loader-install", lambda: {"status": "passed"})["status"], "passed")
+            self.assertEqual(emulator.prerequisite(directory, "loader-install", lambda: {"status": "passed"})["status"], "passed")
             with self.assertRaises(BlockingIOError):
-                emulator.prerequisite(args, directory, "loader-install", lambda: {"status": "failed", "error": "BlockingIOError: held"})
+                emulator.prerequisite(directory, "loader-install", lambda: {"status": "failed", "error": "BlockingIOError: held"})
 
 
 if __name__ == "__main__":

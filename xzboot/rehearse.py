@@ -10,8 +10,9 @@ import traceback
 import zlib
 
 from .contract import ROOT, FIT, require, sha256, verify_build, check_ranges
-from .emulator import (COUNTERS, Guard, emu, machine_seconds, machine_wait, recorded, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, framework_commit, framework_snapshot, launcher_sources,
-                       guest, hub_state, load_framework, tftp_put)
+from . import codec
+from .emulator import (COUNTERS, Guard, emu, machine_seconds, machine_wait, recorded, PROMPT, SHELL_PROMPTS, RunDir, display_registers, emulator_build, free_port, launcher_sources,
+                       guest, hub_state, tftp_put)
 from .fit import XS, load_spec, load_regions, verify_package
 from .published import BOOTM
 from .nand import SLOTS, make_fixture
@@ -191,7 +192,7 @@ def pad_readback(qmp, build):
                 no_register=qmp.cmd("qom-get", path="/machine/iomuxc", property="count-no-register"))
 
 
-def inspect_board(console, qmp, build=None):
+def inspect_board(console, qmp, build):
     boot = console.data.decode(errors="replace")
     require("U-Boot 2026.10-xdj-xz" in boot and "Board: Pioneer DJ XDJ-XZ" in boot, "modern board banner missing")
     require("PERSISTENT_ENV_USED" not in boot, "saved environment was executed")
@@ -225,7 +226,7 @@ def inspect_board(console, qmp, build=None):
     # The boot ROM's last page (0x17000-0x17fff) is a bus error on the unit; neither the ROM's
     # path into the loader nor the loader may touch it.
     require(qmp.cmd("qom-get", path="/machine", property="rom-page-refused") == 0, "an access reached the boot ROM's refused last page")
-    pads = pad_readback(qmp, build) if build is not None else None
+    pads = pad_readback(qmp, build)
     # The tree's GPIO hogs (CONFIG_GPIO_HOG), both output-high: USBAHUB_xRST (gpio3_31), the
     # USB-A hub out of reset; LANHUB_xRST (gpio4_31), the LAN switch out of reset.
     for name, base in (("gpio3", 0x020a4000), ("gpio4", 0x020a8000)):
@@ -235,10 +236,9 @@ def inspect_board(console, qmp, build=None):
     pwm = pwm_model(qmp)
     if pwm is not None and lit:
         require(pwm["enabled"], f"PWM1 is not running: {pwm}")
-        if build is not None:
-            from .tree import compiled_leaves
-            want = backlight_pwm(dict(compiled_leaves(build)[2])["backlight"])
-            require((pwm["period"], pwm["sample"]) == want, f"PWM1's period and sample are not the board tree's {want}: {pwm}")
+        from .tree import compiled_leaves
+        want = backlight_pwm(dict(compiled_leaves(build)[2])["backlight"])
+        require((pwm["period"], pwm["sample"]) == want, f"PWM1's period and sample are not the board tree's {want}: {pwm}")
     regs = display_registers(qmp)
     require(bool(regs["gpio5_dr"] & (1 << 19)) == lit and regs["gpio5_gdir"] & (1 << 19),
             "backlight enable does not match the display path")
@@ -260,7 +260,7 @@ def inspect_board(console, qmp, build=None):
         require(re.search(name + r"\s+" + str(value) + " " + unit, geometry), f"wrong NAND {name}")
     return dict(registers=regs, framebuffer=int(fb[1], 16), relocation=int(reloc[1], 16), lit=lit, ipu=ipu,
                 pwm=pwm, pads=pads,
-                scanout_tested=lit, picture_tested=False)
+                scanout_tested=lit)
 
 
 def check_crc(console, size, expected):
@@ -271,8 +271,6 @@ def check_crc(console, size, expected):
 def nand_read(console, slot, size):
     start, span = SLOTS[slot]
     require(size <= span, "FIT exceeds slot")
-    # Fixture admission bounds these cases. A production reader must also bound
-    # arbitrary skip-bad expansion at the partition end.
     return console.command(f"nand read {FIT:x} {start:x} {size:x}", 60)
 
 
@@ -314,7 +312,7 @@ def boot_linux(console, package, seconds, fallback=False, utility=False, recover
     return command
 
 
-def reject_fit(console, package):
+def reject_fit(console):
     console.command("setenv verify yes")
     text = console.command(BOOTM)
     require("Bad Data Hash" in text and "Starting kernel" not in text, "corrupt FIT was accepted")
@@ -341,7 +339,7 @@ def readback(qmp, nand, baseline, attaches_ubi=False):
     return dict(counters=counts, nand_sha256=sha256(nand), raw_byte_compare=True)
 
 
-def hub_no_link(framework, args, info, package, out, case):
+def hub_no_link(args, info, package, out, case):
     """LINK cable out: stock A's 20 s port-0 wait and B's wait on every port expire; B records the link as down
     (xz_link=down), so its boot command skips the network and goes to the kernel slots.
 
@@ -352,11 +350,11 @@ def hub_no_link(framework, args, info, package, out, case):
     nand, baseline = run.path / "nand.img", run.path / "baseline.img"
     result = dict(case=case, status="failed", checks=[], hub={})
     try:
-        result["fixture"] = make_fixture(framework, nand, args.boot_raw, args.build, info, package, case)
+        result["fixture"] = make_fixture(nand, args.boot_raw, args.build, info, package, case)
         shutil.copyfile(nand, baseline)
         result["nand_before_sha256"] = sha256(nand)
         tftp = run.path / "tftp"; tftp.mkdir(); tftp_put(tftp, "boot.itb", package[0])
-        with guest(framework, args, nand, directory / "boot-1", tftp, link=False) as (console, qmp, void):
+        with guest(args, nand, directory / "boot-1", tftp, link=False) as (console, qmp, void):
             began = machine_seconds()
             stock_prompt(console, args.seconds)
             result["stock_prompt_seconds"] = round(machine_seconds() - began, 1)
@@ -405,55 +403,55 @@ def hub_no_link(framework, args, info, package, out, case):
     return result
 
 
-def run_case(framework, args, info, package, out, case):
+def run_case(args, info, package, out, case):
     if case == 'hub-no-link':
-        return hub_no_link(framework, args, info, package, out, case)
+        return hub_no_link(args, info, package, out, case)
     if case == 'primary-stop':
         from .installation import primary_stop
-        return primary_stop(framework, args, info, package, out, case)
+        return primary_stop(args, info, package, out, case)
     if case in ('auto-no-identity', 'auto-other-jack'):
         from .installation import any_network
-        return any_network(framework, args, info, package, out, case)
+        return any_network(args, info, package, out, case)
     if case.startswith('auto-'):
         from .installation import network_failure
-        return network_failure(framework, args, info, package, out, case)
+        return network_failure(args, info, package, out, case)
     if case == 'rollout':
         from .rollout import rollout
-        return rollout(framework, args, info, package, out)
+        return rollout(args, info, out)
     from . import release_write
     if case.startswith('release-write') or case == release_write.LOST:
         if not hasattr(args, 'release_write_start'):       # the chip the unit holds, made once for these cases
-            args.release_write_start = release_write.start_chip(framework, args, out)
+            args.release_write_start = release_write.start_chip(args, out)
             (out / 'release-write-start.json').write_text(json.dumps(args.release_write_start[2], indent=2) + '\n')
         run = release_write.install_lost if case == release_write.LOST else release_write.release_write
-        return run(framework, args, info, args.release_write_start[1], out, case)
+        return run(args, info, args.release_write_start[1], out, case)
     if case in ('loader-states', 'loader-a-states'):
         from .installation import copy_states
-        return copy_states(framework, args, info, package, out, case)
+        return copy_states(args, info, package, out, case)
     if case == 'loader-faults':
         from .installation import fault_campaign
-        return fault_campaign(framework, args, info, package, out)
+        return fault_campaign(args, info, package, out)
     if case == 'loader-a-install':
         from .installation import copy_case
-        return copy_case(framework, args, info, package, out, case)
+        return copy_case(args, info, package, out, case)
     if case == 'loader-a-faults':
         from .installation import copy_faults
-        return copy_faults(framework, args, info, package, out)
+        return copy_faults(args, info, package, out)
     if case in ('kernel-install', 'kernel-install-a'):
         from .installation import slot_case
-        return slot_case(framework, args, info, package, out, case)
+        return slot_case(args, info, package, out, case)
     if case == 'kernel-faults':
         from .installation import slot_faults
-        return slot_faults(framework, args, info, package, out)
+        return slot_faults(args, info, package, out)
     if case == 'loader-install':
         from .installation import run_case as install_case
-        return install_case(framework, args, info, package, out, case)
+        return install_case(args, info, package, out, case)
     directory = out / case; directory.mkdir()
     run = RunDir()
     nand, baseline = run.path / "nand.img", run.path / "baseline.img"
     result = dict(case=case, status="failed", checks=[], cold_boots=[], kernel_delivery=None)
     try:
-        result["fixture"] = make_fixture(framework, nand, args.boot_raw, args.build, info, package, case)
+        result["fixture"] = make_fixture(nand, args.boot_raw, args.build, info, package, case)
         if case in UTILITY_CASES:
             # The unit's ubi is laid out (system, config, data), and the utility kernel attaches
             # it at boot. An erased one makes UBI try to format it, against a guard that refuses
@@ -481,7 +479,7 @@ def run_case(framework, args, info, package, out, case):
                 part = package[1]["image"]["components"]["kernel"]
                 image[part["offset"] + part["bytes"] // 2] ^= 1
                 tftp_put(tftp, "boot.itb", bytes(image))
-        with guest(framework, args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
+        with guest(args, nand, directory / "boot-1", tftp, port) as (console, qmp, void):
             if secondary:
                 stock_prompt(console, args.seconds)
                 result["hub_after_stock_A"] = hub_state(qmp)  # for xz-emu; not asserted
@@ -514,13 +512,13 @@ def run_case(framework, args, info, package, out, case):
                         check_crc(console, size, zlib.crc32((tftp / "boot.itb").read_bytes()))
                         result["kernel_delivery"] = "tftp via modeled FEC"
                         if case == "tftp-corrupt":
-                            reject_fit(console, package)
+                            reject_fit(console)
                         else:
                             result["boot_command"] = boot_linux(console, package, args.seconds, utility=utility, recovery=recovery,
                                                                  lit=result["display"]["lit"])
                             if recovery:
                                 from .recovery import verify
-                                result["recovery"] = verify(framework, void.parent, directory / "boot-1", port, package, args.seconds, console)
+                                result["recovery"] = verify(directory / "boot-1", port, package, args.seconds, console)
                 else:
                     delivered = nand_read(console, result["fixture"]["selected_slot"], size)
                     if case == "slot-ecc-uncorrectable":
@@ -530,13 +528,13 @@ def run_case(framework, args, info, package, out, case):
                         check_crc(console, size, result["fixture"]["stored_fit_crc32"])
                         result["kernel_delivery"] = "nand"
                         if case == "slot-hash-invalid":
-                            reject_fit(console, package)
+                            reject_fit(console)
                         elif case == "fit-components":
                             image = package[0].read_bytes()
                             for name, part in package[1]["image"]["components"].items():
                                 offset = part["offset"] + part["bytes"] // 2
                                 console.command(f"mw.b {FIT + offset:x} {image[offset] ^ 1:x} 1")
-                                reject_fit(console, package)
+                                reject_fit(console)
                                 console.command(f"mw.b {FIT + offset:x} {image[offset]:x} 1")
                                 result["checks"].append(f"corrupt {name} rejected")
                             check_crc(console, size, zlib.crc32(image))
@@ -562,7 +560,7 @@ def run_case(framework, args, info, package, out, case):
         if case in ("tftp-cycle", "secondary-cycle", *UTILITY_CASES, "recovery-tftp"):
             # A different QEMU process gives a fresh CPU/RAM state.
             # Reuse the same NAND cells; no host restore or regenerated fixture.
-            with guest(framework, args, nand, directory / "boot-2") as (console, qmp, void):
+            with guest(args, nand, directory / "boot-2") as (console, qmp, void):
                 if secondary:
                     stock_prompt(console, args.seconds)
                     require(not secondary_register(console) & SECONDARY_BIT, "power-on retained secondary selection")
@@ -599,8 +597,7 @@ def suite_setup(args, suite):
     out = args.out or ROOT / "build/test" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=False)
     report = dict(status="failed", suite=suite, run=args.run.report(), profile="captured ROM -> NAND U-Boot -> FIT", cases=[],
-                  host_preloads="SoC ROM only", normal_init_tested=False, display_scanout_tested=False,
-                  hardware_qualified=False, production_boot_policy=False, automatic_loader_body_fallback=False)
+                  host_preloads="SoC ROM only", normal_init_tested=False)
     try:
         args.run.check()
     except BlockingIOError as exc:
@@ -615,7 +612,7 @@ def suite_setup(args, suite):
     return out, report, True
 
 
-def source_record(args, framework):
+def source_record(args):
     """Every input a suite's result depends on, by hash, to check unchanged at its end."""
     emulator = emulator_build()
     services = XS.parents[2]
@@ -625,9 +622,6 @@ def source_record(args, framework):
                 qemu_sha256=emulator["qemu_sha256"],
                 emulator=dict(checkout=str(emu()), commit=emulator["commit"], build_record_sha256=emulator["record_sha256"],
                               launcher_sha256=launcher_sources()),
-                framework_checkout=str(args.framework_dir), framework_commit=framework_commit(args.framework_dir),
-                framework_sha256={str(Path(m.__file__).relative_to(args.framework_dir)): sha256(m.__file__)
-                                  for key, m in framework.items() if key != "nandpack"},
                 sources_sha256={str(p.relative_to(ROOT)): sha256(p) for p in sorted((ROOT / "xzboot").glob("*.py")) +
                                 sorted((ROOT / "xzboot/codec").glob("*.c"))},
                 services_sha256={str(p.relative_to(services)): sha256(p) for p in
@@ -659,8 +653,6 @@ def suite_finish(args, out, report):
             services = XS.parents[2]
             for name, digest in report["sources_sha256"].items():
                 require(sha256(ROOT / name) == digest, f"tooling changed during suite: {name}")
-            for name, digest in report["framework_sha256"].items():
-                require(sha256(args.framework_dir / name) == digest, f"framework changed during suite: {name}")
             for name, digest in report['services_sha256'].items():
                 require(sha256(services / name) == digest, f"services changed during suite: {name}")
             require(emulator_build()["record_sha256"] == report["emulator"]["build_record_sha256"] and
@@ -680,8 +672,7 @@ def suite_finish(args, out, report):
                        emulator={key: report["emulator"][key] for key in ("commit", "build_record_sha256")},
                        run_file=dict(name=Path(report["run"]["file"]).name, sha256=report["run"]["sha256"]),
                        cases=[dict(case=c["case"], status=c["status"]) for c in report["cases"]],
-                       sources_sha256=report["sources_sha256"], normal_init_tested=report["normal_init_tested"], hardware_qualified=False,
-                       automatic_loader_body_fallback=False)
+                       sources_sha256=report["sources_sha256"], normal_init_tested=report["normal_init_tested"])
         index_path = ROOT / "reference/validation.json"
         index = json.loads(index_path.read_text()) if index_path.exists() else {"suites": {}}
         if args.only:
@@ -712,15 +703,14 @@ def run(args):
         require(not args.only or set(args.only) <= set(cases), "selected cases do not match the spec's init program")
         package = verify_package(args.package, args.build, inputs)
         check_ranges(load_regions(info, artifacts) + [("FIT", FIT, package[0].stat().st_size)])
-        args.framework_dir = framework_snapshot(args.framework_dir)
-        framework = load_framework(args.framework_dir)
+        codec.build()
         shutil.copyfile(args.build / "manifest.json", out / "build-manifest.json")
         shutil.copyfile(args.package / "manifest.json", out / "package-manifest.json")
         shutil.copyfile(emu() / "build/qemu/build.json", out / "qemu-build.json")
-        report.update(source_record(args, framework), inputs=inputs,
+        report.update(source_record(args), inputs=inputs,
                       package_manifest_sha256=sha256(args.package / "manifest.json"))
         for case in args.only or cases:
-            result = recorded(out, case, lambda: run_case(framework, args, info, package, out, case))
+            result = recorded(out, case, lambda: run_case(args, info, package, out, case))
             report["cases"].append(result)
             if result["status"] != "passed":
                 break
