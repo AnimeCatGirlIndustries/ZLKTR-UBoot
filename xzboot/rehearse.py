@@ -591,12 +591,10 @@ def suite_setup(args, suite):
                   host_preloads="SoC ROM only", normal_init_tested=False)
     try:
         args.run.check()
+        require(args.rom.stat().st_size == 0x18000, "expected 96 KiB ROM capture")
     except ValueError as exc:
         report["error"] = str(exc)
         print(f"ERROR: {exc}", flush=True)
-        return out, report, False
-    if args.rom.stat().st_size != 0x18000:
-        report["error"] = "expected 96 KiB ROM capture"
         return out, report, False
     return out, report, True
 

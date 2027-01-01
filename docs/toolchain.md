@@ -43,7 +43,7 @@ never committed; without them no suite runs.
 
 `--build` defaults to `build/xdj-xz`. A changed board source requires a rebuild.
 A package is admitted only against its recorded U-Boot build and the run file's current image.
-Exit status 0 means success and 1 failure, a missing input among them.
+Exit status 0 means success. A failure, a missing input among them, is another status.
 The canonical packager is sibling `zlktr-services/.venv/bin/xs`; it owns spec/manifest validation, DTB bootargs and FIT construction.
 No xzboot command publishes a package or contacts the physical controller.
 

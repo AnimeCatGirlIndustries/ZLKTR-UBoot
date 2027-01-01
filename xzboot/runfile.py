@@ -3,7 +3,8 @@
 No code holds a default path to a capture, a sibling checkout or a package. A run file
 names them; `--run FILE` selects it (default runs/default.toml). Paths are relative to
 the repository root unless absolute. Every file entry carries its sha256, and a missing
-or changed file is an error before anything starts. The result records the file and what it resolved to.
+or changed file is an error before anything starts. The result records the file and what
+it resolved to.
 
     [tools]            emulator, services: project checkouts or pinned copies
     [loader]           build: the loader build directory under test
@@ -80,6 +81,9 @@ class Run:
         for name, path in self.stores.items():
             if not path.is_dir():
                 raise ValueError(f"run file {self.path.name}: {name} store not found at {path}")
+        for volume in (self.system_volume, self.installed_system_volume):
+            if volume is not None and not (volume / "manifest.json").is_file():
+                raise ValueError(f"run file {self.path.name}: system volume {volume.name[:12]} is not in the root store")
         for name in self.images:
             self.image(name)
         return self

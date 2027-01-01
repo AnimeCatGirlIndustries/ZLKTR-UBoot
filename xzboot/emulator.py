@@ -517,8 +517,9 @@ def guest(args, nand, directory, tftp=None, utility_port=None, link=True, boot_h
         else:
             require(utility_port is None, "utility acceptance needs its TFTP backend")
         (directory / "argv.json").write_text(json.dumps(argv, indent=2) + "\n")
-        # xz-emu becomes QEMU with this process id.
-        process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=error)
+        # xz-emu becomes QEMU with this process id. The holder is the name `zlktr-emu status` shows.
+        process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=error,
+                                   env=dict(os.environ, ZLKTR_HOLDER=os.environ.get("ZLKTR_HOLDER", "xz-uboot")))
         deadline = time.monotonic() + START_SECONDS
         while not (run / "qmp").exists() or not (run / "uart").exists():
             if process.poll() is not None:
