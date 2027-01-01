@@ -29,18 +29,12 @@ release from kernel_a, seen warm and cold.
 The emulator is not the hardware: it proves logic, order and the ROM's rules, not DDR margins,
 panel timing or the unit's network ([testing](testing.md#evidence-and-its-limits)).
 
-## What has not run on build 0f33bab8
+## What has run on build 0f33bab8
 
-Its records are in [validation.json](../reference/validation.json), under build manifests d68c0303
-(the published copy) and 0ab189b0 (another checkout's build of the same id). These cases have none there; their last
-passes are on build 64ac92ac, which differs from it in the backlight's settings, the 64-bit
-arithmetic of U-Boot's backlight driver and the power controller's name in the board tree:
-`utility-tftp`, `auto-linux-hang`, `loader-install`, `loader-cut`, `loader-refused`, `kernel-install`,
-`kernel-cut` and `kernel-refused`.
-
-It was written without the full suite. That was decided on 2026-12-31 for this build alone, because
-it differs from the last one in the backlight; the rule in [testing](testing.md) stands for every
-other build.
+Every case of every suite has passed on the published copy (manifest d68c0303), on emulator v20270101-1 with the
+kernel, roots and system volume the unit holds ([validation.json](../reference/validation.json)), on 2027-01-01. The build was written to the unit
+before that, on the cases its change touched: the owner decided it on 2026-12-31 for this build alone, because
+it differs from the last one in the backlight. The rule in [testing](testing.md) stands for every other build.
 
 On the unit, not done with this build: a start with no cable, a start from copy 2 or of the
 recovery in kernel_b, and the whole-NAND snapshots before and after the write of 2027-01-01

@@ -51,7 +51,7 @@ function ([chip.py](../xzboot/chip.py)): the run file's laid-out chip, the loade
 the two copies, a made identity whose saved boot command must never run, and the kernel slots
 erased but for what the case puts there. The write cases start from the run file's `present`
 loader in both copies; where a loader copy is written whole, cut or refused, or its states are checked, copy 2 is declared a page longer, so the
-FCBs name two lengths and every write changes them, as between builds of two sizes. Every loader start
+FCBs name two lengths and every write rewrites them, as between builds of two sizes. Every loader start
 is checked by its build line and its entry line ([boot.py](../xzboot/boot.py)), so a case cannot pass on the wrong copy.
 
 Slot cases take their expectations from the build's contract, by the case's entry: a
@@ -199,22 +199,24 @@ What stays on the host's clock:
 - one SSH connection of a case: 5 s to connect and 40 s to answer. A connection that ends
   so is made again until the guest answers, under a guard (`answered`), and the commands
   sent that way can run twice;
-- the services runners' own limits: 8 s to connect (`unit.py`), and a time for each command.
-  They are the ones the unit is written with and are not retried, so a machine slowed far
+- the services runners' own limits: a time to connect and one for each command, ten times
+  the ones the unit is written with (`tests/emulator/machine.py` there). They are not retried, so a machine slowed far
   enough can still fail a case there, with the runner's error in the case's log;
 - the stamps in `console.times`, which say when this host read a line.
 
 On the counted clock the guest's four processors take turns on one host thread, so a guest
 that works is slower against the host than before, and one that idles is not. The writer's
 cases and their times are in [what a change to the writer reruns](#what-a-change-to-the-writer-reruns).
-Of the cases measured on 2026-12-26 (emulator v20261226-2; the life of a case's machines on
-the host's clock), these are over ten minutes and so are not targeted checks as they are:
+Measured on 2027-01-01 (emulator v20270101-1, two or three machines at once, host load 4 to 12; a case from
+its start to its result, on the host's clock), these are over ten minutes and so are not targeted checks:
 
 | Case | Time | Instead |
 |---|---|---|
-| `rollout` | 2,809 s; 4,854 s on 2026-12-27, the whole command, with its attach step; 3,249 s on 2027-01-01, the whole command, with the start from `kernel_b` | the full suite, before a flash |
-| `loader-a-faults`, its cut trial | 1,358 s on 2026-12-27, beside other sessions' work (host load 15 to 18): the write finished from a third machine, after the cut and a cold start, then restored | the full suite; a trial cannot be selected by name (not built, as for `kernel-faults`), so a change to the loader writer runs what is [below](#what-a-change-to-the-writer-reruns) |
-| `kernel-faults`, its cut trial | 651 s: the resumed write rewrites the slot from a second machine | not built: a campaign's trials selectable by name, so a change to the slot writer runs `kernel-install` (378 s) and the refused erase (225 s), and the cut stays in the full suite |
+| `rollout` | 5,044 s | before a flash; a targeted change runs the case of the step it touches |
+| `release-tftp`, `release-slot-a` | 1,953 s and 1,511 s; the first made its start chip. The release's guest works all through its 3 minutes, so it runs far behind the host | `release-slot-a` for the slot path, `release-tftp` for the fetch, never both for one change |
+| `loader-cut` | 686 s: two boots, the write finished from the second, then restored | `loader-a-cut` (571 s) cuts the same writer in the longer of its two orders |
+
+The boot-policy cases take about a minute each, the two states cases 20 and 45 s, and the whole diagnostic suite five minutes.
 
 ### What a change to the writer reruns
 
@@ -224,13 +226,13 @@ block writer in the recovery root) reruns these, and nothing longer:
 | Check | Shows | Measured |
 |---|---|---|
 | the services project's host tests | the plan, the position, every refusal | seconds |
-| `loader-install` | the whole write of a copy from recovery, the restart into it, the restore | 254 s |
-| `loader-faults` | one power cut resumed and one refused write | 267 s and 164 s, after its `loader-install` |
-| `loader-install-lost` | the connection lost inside a step: the writer waited for, the same package finishing, the new loader started, the whole chip then the start with the package's boot partition | 295 s |
+| `loader-install` | the whole write of copy 2 from recovery, the restart into it, the restore | 550 s |
+| `loader-a-cut` | a power cut in copy 1, finished by the same package, then restored | 571 s |
+| `loader-a-refused` | one refused erase, which stops the writer | 230 s |
+| `loader-install-lost` | the connection lost inside a step: the writer waited for, the same package finishing, the new loader started, the whole chip then the start with the package's blocks | 292 s |
 
-Measured on 2026-12-26 (emulator v20261226-2, the life of the case's machines on the host's clock,
-the wait for the emulator left out, the start chip taken from the build store; making that chip
-adds about three minutes). The cases are independent and may run beside each other.
+A change to the slot writer runs `kernel-install` (479 s), `kernel-cut` (530 s) and `kernel-refused` (398 s).
+The cases are independent and may run beside each other.
 
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's
 choices on the captured ROM image, and the order of the writers' steps. They do not
