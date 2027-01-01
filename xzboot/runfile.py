@@ -54,7 +54,6 @@ class Run:
             entry = data["captures"][name]
             self.captures[name] = resolve(entry["path"])
             self.record[name] = entry["sha256"]
-            self.laid_out = self.__dict__.get("laid_out", False) or bool(entry.get("laid_out"))
             # Erase blocks the unit has marked bad. A snapshot pads them with blank cells, which
             # would read as good, empty blocks; a case marks them bad in its copy.
             self.bad_blocks = self.__dict__.get("bad_blocks", []) + list(entry.get("bad_blocks", []))
