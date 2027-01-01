@@ -91,7 +91,7 @@ The writer does not ask for a restore package, so these are the check:
 2. When it says verified, or that everything already matches, and only if the old
    loader is wanted: `xs bootloader restore R`, from the same recovery, with no restart in between.
 
-`loader-a-faults` runs this for copy 1: the plan of the restore package, a power cut inside
+`loader-a-cut` runs this for copy 1: the plan of the restore package, a power cut inside
 the copy's firmware, the same install finished, the restore, and the whole chip compared with
 the start.
 

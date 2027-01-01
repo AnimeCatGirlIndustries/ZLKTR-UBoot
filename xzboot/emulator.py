@@ -1,9 +1,8 @@
 """Machines started from the boot ROM's reset: the launcher, the console, the monitor, SSH and the machine's clock."""
-import hashlib
+import filecmp
 import json
 import os
 import queue
-import re
 import shutil
 import signal
 import socket
@@ -20,9 +19,10 @@ PROMPT = b"XDJ-XZ=> "
 SHELL_PROMPTS = (b"\n/ # ", b"\n~ # ")
 
 
-# The router's DHCP answer names stock A's legacy file; B asks for B_BOOT_FILE.
-DHCP_BOOT_FILE = 'xdj/boot.img'
-B_BOOT_FILE = 'xdj/boot.itb'
+# The file the loader asks the boot server for, and the other one the network's DHCP answer
+# names, which the loader must not fetch.
+BOOT_FILE = "xdj/boot.itb"
+OTHER_FILE = "other.itb"
 
 
 # What a start is allowed, on the host's clock, before its sockets must exist.
@@ -218,54 +218,66 @@ def answered(machine, command, seconds=240):
         time.sleep(1)
 
 
-def recorded(out, case, run):
-    """Run a case and write its result as the case's result.json. A case that raises still gets
-    its result."""
-    try:
-        result = run()
-    except Exception as exc:
-        result = dict(case=case, status="failed", error=f"{type(exc).__name__}: {exc}", traceback=traceback.format_exc())
-    directory = Path(out) / case
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-    return result
-
-
 def start_argv(args, command, run, nand):
     """The launcher's command for a machine from the ROM's reset, on the counted clock."""
     return [str(command), "boot", "--run", str(run), "--rom", str(args.rom), "--nand", str(nand),
-            "--uart", "--halted", "--counted", "--fault", WRITE_GUARD]
+            "--uart", "--halted", "--counted", "--fault", ALL_PAGES]
 
 
-# The emulator project: machines are started only by its command, never imported.
-def emu():
-    """The emulator project: the run file's (XZ_EMU, set before any machine starts), a checkout
-    or a tagged store entry. Read when used, never at import: the command-line parser imports
-    this module before the run file is read."""
-    return Path(os.environ.get("XZ_EMU", ROOT.parent / "xz-emu"))
-WRITE_GUARD = "fail program 0-131071 times=always;fail erase 0-131071 times=always"
+# The emulator project, a checkout or a tagged store entry: machines are started only by its
+# command, never imported. Set from the run file before any machine starts (Run.select).
+PROJECT = None
+
+ALL_PAGES = "fail program 0-131071 times=always;fail erase 0-131071 times=always"
+# The write guard with no block let through.
+LOCKED = f"clear;{ALL_PAGES}"
+
+
+def allow(qmp, rules=LOCKED):
+    """Put the write guard's rules in force: by default every program and erase is refused."""
+    qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=rules)
+
+
+def refused(qmp):
+    """How many programs and erases the guard has refused under the rules in force."""
+    return qmp.cmd("qom-get", path="/machine/gpmi", property="fault-fired-fail")
+
+
+def resets(qmp):
+    return qmp.cmd("qom-get", path="/machine", property="resets")
+
+
+def except_pages(ranges):
+    """The write guard's rules that let through only these page ranges, (first, last) each."""
+    shut, cursor = [], 0
+    for first, last in sorted(ranges):
+        if cursor < first:
+            shut.append((cursor, first - 1))
+        cursor = last + 1
+    shut.append((cursor, 131071))
+    return "clear;" + ";".join(f"fail {op} {a}-{b} times=always" for a, b in shut for op in ("program", "erase"))
 
 
 def emu_command():
-    command = emu() / ".venv/bin/zlktr-emu"
+    command = PROJECT / ".venv/bin/zlktr-emu"
     require(command.is_file(), f"xz-emu is not installed at {command}; run uv sync there")
     return command
 
 
 def emulator_build():
     """xz-emu's published build record: its commit, QEMU's SHA-256 and every model source's."""
-    path = emu() / "build/qemu/build.json"
-    require(path.is_file(), f"no QEMU build at {emu()}; run xz-emu build there")
+    path = PROJECT / "build/qemu/build.json"
+    require(path.is_file(), f"no QEMU build at {PROJECT}; run xz-emu build there")
     build = json.loads(path.read_text())
     require(not build["modified"], "xz-emu QEMU was built from modified sources")
-    require(sha256(emu() / "build/qemu/qemu-system-arm") == build["qemu_sha256"], "xz-emu QEMU differs from its build record")
+    require(sha256(PROJECT / "build/qemu/qemu-system-arm") == build["qemu_sha256"], "xz-emu QEMU differs from its build record")
     return dict(build, record_sha256=sha256(path))
 
 
 def launcher_sources():
     """The launcher's Python sources by SHA-256: a suite's report names them and checks them at its end."""
-    found = {str(p.relative_to(emu())): sha256(p) for p in sorted((emu() / "src/zlktr_emu").glob("*.py"))}
-    require(found, f"no launcher sources at {emu() / 'src/zlktr_emu'}")
+    found = {str(p.relative_to(PROJECT)): sha256(p) for p in sorted((PROJECT / "src/zlktr_emu").glob("*.py"))}
+    require(found, f"no launcher sources at {PROJECT / 'src/zlktr_emu'}")
     return found
 
 
@@ -275,16 +287,8 @@ def free_port():
         return probe.getsockname()[1]
 
 
-def image_format(data):
-    if data[:4] == b"\xd0\x0d\xfe\xed":
-        return "fit"
-    if data[:4] == b"\x27\x05\x19\x56":
-        return "legacy"
-    return "other"
-
-
 def tftp_put(tftp, name, data):
-    """Write one boot file and refresh the tree's manifest, in xs export-tftp's form."""
+    """Write one boot file, a path's or bytes, and the tree's manifest, which the launcher records."""
     target = Path(tftp) / name
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data if isinstance(data, bytes) else Path(data).read_bytes())
@@ -292,14 +296,9 @@ def tftp_put(tftp, name, data):
 
 
 def write_tftp_manifest(tftp):
-    tftp = Path(tftp)
-    names = {}
-    for path in sorted(p for p in tftp.rglob("*") if p.is_file() and p.name != "manifest.json"):
-        data = path.read_bytes()
-        names[str(path.relative_to(tftp))] = dict(image=f"xzboot test file {path.name}", loader=None, format=image_format(data),
-                                                  image_id=None, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
-    (tftp / "manifest.json").write_text(json.dumps(dict(schema=1, kind="tftp-tree", names=names, catalog_sha256=None),
-                                                   indent=2, sort_keys=True) + "\n")
+    names = {str(p.relative_to(tftp)): dict(bytes=p.stat().st_size, sha256=sha256(p))
+             for p in sorted(Path(tftp).rglob("*")) if p.is_file() and p.name != "manifest.json"}
+    (Path(tftp) / "manifest.json").write_text(json.dumps(dict(schema=1, kind="tftp-tree", names=names), indent=2) + "\n")
 
 
 class RunDir:
@@ -326,11 +325,63 @@ class RunDir:
             os.unlink(self.path)
 
 
+class Case:
+    """One case: its directory of logs, its machine files, its result. A with block: a failure in
+    it is the case's result, never the suite's; result.json is written and the files removed
+    however it ends."""
+
+    def __init__(self, out, name):
+        self.name, self.directory = name, Path(out) / name
+        self.directory.mkdir(parents=True)
+        self.run = RunDir()
+        self.nand, self.tftp = self.run.path / "nand.img", self.run.path / "tftp"
+        self.tftp.mkdir()
+        self.result = dict(case=name, status="failed", steps=[])
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, error, trace):
+        if kind is not None and not issubclass(kind, Exception):
+            self.run.close(True)
+            return False
+        if error is None:
+            self.result["status"] = "passed"
+        else:
+            self.result.update(error=f"{kind.__name__}: {error}", traceback="".join(traceback.format_exception(error)))
+        self.run.close(True)
+        (self.directory / "result.json").write_text(json.dumps(self.result, indent=2) + "\n")
+        print(f"{self.result['status'].upper()}: {self.name}" + (f": {self.result['error']}" if error else ""), flush=True)
+        return True
+
+    def note(self, text):
+        self.result["steps"].append(text)
+        print(f"  {self.name}: {text}", flush=True)
+
+    def serve(self, data, name=BOOT_FILE):
+        """What the boot server offers under `name`: a file's path or its bytes."""
+        tftp_put(self.tftp, name, data)
+
+    def withdraw(self):
+        """The boot server offers no boot file."""
+        (self.tftp / BOOT_FILE).unlink(missing_ok=True)
+
+    def keep(self, name):
+        """A copy of the chip as it is now, for `unchanged`."""
+        copy = self.run.path / name
+        shutil.copyfile(self.nand, copy)
+        return copy
+
+    def unchanged(self, copy, what):
+        """The whole chip, spare bytes with it, is the kept copy's."""
+        filecmp.clear_cache()
+        require(filecmp.cmp(self.nand, copy, shallow=False), f"{what} changed the chip")
+
+
 class Console:
     def __init__(self, uart, process, path):
         self.uart, self.process = uart, process
         self.data = bytearray()
-        self.prompt = PROMPT
         self.log = path.open("wb")
         # console.times: each complete line with the host's seconds since this console opened:
         # when this host read the line, not the machine's clock and not the unit's time.
@@ -377,21 +428,21 @@ class Console:
         self.log.close()
         self.times.close()
 
-    def until(self, needle, seconds, start=0):
+    def alive(self):
+        """An error if the console or the emulator has ended."""
         if self.error:
             raise self.error
+        if self.process.poll() is not None:
+            raise RuntimeError(f"emulator exited with {self.process.returncode}")
+
+    def until(self, needle, seconds, start=0):
         needles = (needle,) if isinstance(needle, bytes) else needle
         guard = Guard(seconds)
         while not any(value in self.data[start:] for value in needles):
-            if self.error:
-                raise self.error
-            if self.process.poll() is not None:
-                raise RuntimeError(f"emulator exited with {self.process.returncode}")
+            self.alive()
             if guard.passed():
                 raise TimeoutError(f"console did not produce {needle!r} in {guard.said()}")
             time.sleep(.01)
-        if self.error:
-            raise self.error
         return bytes(self.data[start:])
 
     def send(self, command):
@@ -402,7 +453,7 @@ class Console:
     def command(self, command, seconds=30):
         start = len(self.data)
         self.send(command)
-        return self.until(self.prompt, seconds, start).decode(errors="replace")
+        return self.until(PROMPT, seconds, start).decode(errors="replace")
 
 
 class Qmp:
@@ -458,35 +509,6 @@ def qmp_connect(path):
         socket.setdefaulttimeout(previous)
 
 
-def display_registers(qmp):
-    """Read CCM/GPIO and record unmodeled IOMUX; this is not a display pass."""
-    values = {}
-    for name, address in (("gpio5_dr", 0x020ac000), ("gpio5_gdir", 0x020ac004),
-                          ("pll_video", 0x020c80a0), ("cscmr2", 0x020c4020),
-                          ("cs2cdr", 0x020c402c), ("chsccdr", 0x020c4034),
-                          ("gpr2", 0x020e0008), ("gpr3", 0x020e000c)):
-        reply = qmp.cmd("human-monitor-command", **{"command-line": f"xp /1wx {address:#x}"})
-        match = re.search(r":\s+0x([0-9a-fA-F]+)", reply)
-        require(match is not None, f"cannot read display register {name}: {reply!r}")
-        values[name] = int(match[1], 16)
-    return values
-
-
-HUB_PROPERTIES = ("ext0-mode", "ext0-ability", "select", "released", "count-resets", "count-writes", "count-reads",
-                  "count-no-page", "count-other-address", "count-status-writes")
-
-
-def hub_state(qmp):
-    """The modelled RTL8309M's registers and access counters, recorded for xz-emu; not a pass criterion."""
-    state = {}
-    for name in HUB_PROPERTIES:
-        try:
-            state[name] = qmp.cmd("qom-get", path="/machine/rtl8309", property=name)
-        except Exception as exc:  # an older model without the property
-            state[name] = f"unavailable: {exc}"
-    return state
-
-
 COUNTERS = ("bch-stat-pages-decoded", "bch-stat-pages-encoded", "bch-stat-blocks-corrected",
             "bch-stat-blocks-uncorrectable", "fault-fired-fail")
 
@@ -507,7 +529,7 @@ def guest(args, nand, directory, tftp=None, utility_port=None, link=True, boot_h
         if tftp:
             require("," not in str(tftp), "TFTP directory cannot contain a comma")
             write_tftp_manifest(tftp)
-            argv += ["--tftp", str(tftp), "--bootfile", DHCP_BOOT_FILE]
+            argv += ["--tftp", str(tftp), "--bootfile", OTHER_FILE]
             if not boot_host:
                 argv += ["--no-boot-host"]  # nothing on the network answers the loader's vendor class
             if utility_port is not None:

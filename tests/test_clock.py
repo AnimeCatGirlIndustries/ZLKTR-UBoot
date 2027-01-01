@@ -1,5 +1,8 @@
 """The machine's clock: what a guard counts on, what a start asks of the launcher, and a case's
-result when its machine was refused."""
+result however it ends."""
+import contextlib
+import io
+import json
 import socket
 import subprocess
 import tempfile
@@ -9,7 +12,7 @@ from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
-from xzboot import emulator, installation
+from xzboot import emulator, services
 
 
 class Clocks:
@@ -246,35 +249,40 @@ class Runners(unittest.TestCase):
         self.assertFalse(run.reader.is_alive())
 
 
-class RunThrough(unittest.TestCase):
-    """A loader or kernel-slot write by its services runner."""
+class ServicesTool(unittest.TestCase):
+    """A loader or kernel-slot write by its services runner: here a shell."""
     def setUp(self):
         self.out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "install.json"
         self.enterContext(patch.object(emulator, "_clock", lambda: 100.0))
-        self.enterContext(patch.object(installation, "runner_env", lambda out: None))
+        self.enterContext(patch.object(services, "PROJECT", self.out.parent))
 
-    def run_through(self, script, stop=lambda: False, check=True):
-        with patch.object(installation, "XS", self.out.parent / "a/b/xs"):
-            return installation.run_through(["sh", "-c", script], self.out, 30, "loader install", stop, check)
+    def run_tool(self, script, cut=None):
+        with patch.object(services, "argv", lambda *a: ["sh", "-c", script]):
+            return services.run(1, "slot", "install", "package", self.out, cut=cut)
 
     def test_its_result_is_what_it_wrote_and_its_words_are_in_the_log(self):
-        self.assertEqual(self.run_through(f"echo written; echo '{{\"done\": 13}}' >{self.out}"), {"done": 13})
+        self.assertEqual(self.run_tool(f"echo written; echo '{{\"done\": 13}}' >{self.out}"), {"done": 13})
         self.assertEqual(self.out.with_suffix(".log").read_text(), "written\n")
 
-    def test_a_failure_names_the_log_and_is_a_status_without_check(self):
-        with self.assertRaisesRegex(ValueError, "loader install failed: see .*install.log"):
-            self.run_through("echo refused >&2; exit 3")
-        self.assertEqual(self.run_through("echo refused >&2; exit 3", check=False), {"returncode": 3})
+    def test_a_failure_names_the_log_and_is_a_status_where_one_is_meant(self):
+        with self.assertRaisesRegex(ValueError, "slot install failed: see .*install.log"):
+            self.run_tool("echo refused >&2; exit 3")
+        self.assertEqual(self.run_tool("echo refused >&2; exit 3", cut=lambda: False), 3)
         self.assertEqual(self.out.with_suffix(".log").read_text(), "refused\n")
 
     def test_more_words_than_a_pipe_holds_do_not_stop_it(self):
-        self.assertEqual(self.run_through("head -c 300000 /dev/zero | tr '\\0' x", check=False), {"returncode": 0})
+        self.assertEqual(self.run_tool("head -c 300000 /dev/zero | tr '\\0' x", cut=lambda: False), 0)
         self.assertEqual(self.out.with_suffix(".log").stat().st_size, 300000)
 
-    def test_a_stop_ends_it_with_its_connection(self):
+    def test_a_cut_ends_it_with_its_connection(self):
         looks = iter([False, False])
-        done = self.run_through("echo one; sleep 60; echo two", stop=lambda: next(looks, True), check=False)
-        self.assertEqual((done["returncode"], self.out.with_suffix(".log").read_text()), (-9, "one\n"))
+        self.assertEqual(self.run_tool("echo one; sleep 60; echo two", cut=lambda: next(looks, True)), -9)
+        self.assertEqual(self.out.with_suffix(".log").read_text(), "one\n")
+
+    def test_its_records_go_to_the_case_s_store_and_never_the_machine_s(self):
+        with patch.dict("os.environ", {"XS_STORE": "/the/machine/s"}):
+            self.run_tool(f'echo "{{\\"store\\": \\"$XS_STORE\\"}}" >{self.out}')
+        self.assertEqual(json.loads(self.out.read_text())["store"], str(self.out.parent / "xs-store"))
 
 
 class Start(unittest.TestCase):
@@ -335,7 +343,7 @@ class Monitor(unittest.TestCase):
 
 class Launcher(unittest.TestCase):
     def test_a_report_names_the_launcher_s_sources_and_none_found_is_refused(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(emulator, "emu", lambda: Path(directory)):
+        with tempfile.TemporaryDirectory() as directory, patch.object(emulator, "PROJECT", Path(directory)):
             with self.assertRaisesRegex(ValueError, "launcher"):
                 emulator.launcher_sources()
             source = Path(directory) / "src/zlktr_emu/cli.py"
@@ -344,20 +352,35 @@ class Launcher(unittest.TestCase):
             self.assertEqual(emulator.launcher_sources(), {"src/zlktr_emu/cli.py": emulator.sha256(source)})
 
 
-class Recorded(unittest.TestCase):
-    def test_a_case_result_is_written_as_its_result_json(self):
-        with tempfile.TemporaryDirectory() as directory:
-            result = emulator.recorded(directory, "a-case", lambda: {"case": "a-case", "status": "passed"})
-            self.assertEqual(result["status"], "passed")
-            self.assertIn('"passed"', (Path(directory) / "a-case/result.json").read_text())
+class Cases(unittest.TestCase):
+    def setUp(self):
+        self.out = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
-    def test_a_case_that_raises_still_has_a_result(self):
-        with tempfile.TemporaryDirectory() as directory:
-            def raises():
-                raise ValueError("loader install: not done")
-            result = emulator.recorded(directory, "a-case", raises)
-            self.assertEqual((result["status"], result["error"]), ("failed", "ValueError: loader install: not done"))
+    def test_a_case_passes_when_nothing_in_it_failed_and_keeps_its_result(self):
+        with emulator.Case(self.out, "a-case") as case:
+            case.nand.write_bytes(b"cells")
+            case.unchanged(case.keep("before.img"), "the boot")
+        self.assertEqual(json.loads((self.out / "a-case/result.json").read_text()), dict(case="a-case", status="passed", steps=[]))
+        self.assertFalse(case.run.path.exists())
+
+    def test_a_failure_is_the_case_s_result_and_its_files_go(self):
+        with emulator.Case(self.out, "a-case") as case:
+            case.nand.write_bytes(b"cells")
+            before = case.keep("before.img")
+            case.nand.write_bytes(b"other")
+            case.unchanged(before, "the boot")
+        kept = json.loads((self.out / "a-case/result.json").read_text())
+        self.assertEqual((kept["status"], kept["error"]), ("failed", "ValueError: the boot changed the chip"))
+        self.assertFalse(case.run.path.exists())
+
+    def test_an_interrupt_ends_the_run(self):
+        with self.assertRaises(KeyboardInterrupt), emulator.Case(self.out, "a-case"):
+            raise KeyboardInterrupt
 
 
-if __name__ == "__main__":
-    unittest.main()
+class WriteGuard(unittest.TestCase):
+    def test_only_the_named_pages_are_let_through(self):
+        self.assertEqual(emulator.except_pages([(128, 191), (0, 63)]),
+                         "clear;fail program 64-127 times=always;fail erase 64-127 times=always;"
+                         "fail program 192-131071 times=always;fail erase 192-131071 times=always")

@@ -1,7 +1,7 @@
 """Chip images kept in the machine's build store by their inputs' hashes.
 
 A chip a case starts from is made by a machine (a recovery boot and a system-volume write) and
-is the same bytes whenever its inputs are: measured for the start chip (start_chip.py) on
+is the same bytes whenever its inputs are: measured for the start chip (chip.py) on
 2026-12-25 and -26, four makings on two emulator builds, one SHA-256. So it is made once and
 kept, as the kernel's builds are (`kernel/<key>/`): `chip/<key>/` holds `image.gz` and
 `manifest.json`, and the key is the SHA-256 of the kind and the inputs as sorted JSON, the

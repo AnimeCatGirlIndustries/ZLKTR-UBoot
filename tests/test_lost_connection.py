@@ -2,9 +2,8 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
-from xzboot import lost_connection, rehearse
+from xzboot import lost_connection
 
 
 class Answers:
@@ -56,13 +55,6 @@ class OnTheMachine(unittest.TestCase):
         self.assertEqual(lost_connection.plans_waiting(Answers((1, "0"))), 0)
         with self.assertRaisesRegex(ValueError, "could not be read"):
             lost_connection.plans_waiting(Answers((127, "")))
-
-
-class Dispatch(unittest.TestCase):
-    def test_the_case_is_in_the_recovery_suite_and_reaches_its_runner(self):
-        self.assertIn(lost_connection.CASE, rehearse.RECOVERY_CASES)
-        with patch.object(lost_connection, "install_lost", lambda args, info, out: out):
-            self.assertEqual(rehearse.run_case(None, {}, None, Path("out"), lost_connection.CASE), Path("out"))
 
 
 if __name__ == "__main__":

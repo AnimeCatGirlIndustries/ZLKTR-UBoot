@@ -15,7 +15,7 @@ ROM always has one complete copy to start. Steps run in an order that keeps it s
   checksum so the ROM takes the next one. A header-first order cannot do this:
   the writer programs a block's pages in order, so copy 1's IVT page lands before
   the rest of its block, and a cut between them leaves a valid header over an
-  incomplete body, which sends the ROM to its USB downloader (loader-a-faults).
+  incomplete body, which sends the ROM to its USB downloader (loader-a-cut).
   Copy 2 must be complete before the package starts; the producer requires its
   declared extent to read back cleanly.
 

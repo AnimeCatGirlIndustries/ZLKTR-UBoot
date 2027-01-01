@@ -1,15 +1,11 @@
-"""Disposable NAND fixtures for captured-ROM boot tests; never a flash installer.
-
-Reuse the captured ROM control area and the archived deck project's BCH codec, replacing the firmware
-counts and two firmware copies in a host file. All offsets are data offsets;
-the file stores physical interleaved data/ECC/OOB pages. No controller access.
+"""The chip's layout: pages with their ECC, the ROM's control blocks, the firmware copies and the
+kernel slots, in chip files. All offsets are data offsets; a chip file stores physical interleaved
+data/ECC/spare pages. Nothing here reaches a controller.
 """
-import hashlib
 import struct
-import zlib
 
 from . import codec
-from .contract import PAGE, ROM_OFFSET, require, sha256
+from .contract import PAGE, ROM_OFFSET, require
 
 # The ROM's and this loader port's NAND facts; contract.json publishes them.
 RAW_PAGE = 2112                # 2048 data + 64 OOB
@@ -202,7 +198,7 @@ def put_payload(path, start, span, data, bad_blocks=()):
 
 
 def damage_page(path, page, count=64):
-    """Change cells after ECC encoding, like the archived deck project's stock ROM fault fixture."""
+    """Change cells of a page after its ECC was made: one bit, or `count` whole bytes."""
     with path.open("r+b") as stream:
         stream.seek(page * RAW_PAGE + 10 + 16)
         data = stream.read(count)
@@ -216,84 +212,27 @@ def erase_page(path, page):
         stream.write(b"\xff" * RAW_PAGE)
 
 
-def make_fixture(path, boot_raw, build, info, package, case):
-    source = boot_raw.read_bytes()
-    require(len(source) == 3 * 1024 * 1024 // PAGE * RAW_PAGE,
-            "boot template must be the complete 3 MiB physical-page capture")
-    metadata = bytearray(source[:COPY_STARTS[0] // PAGE * RAW_PAGE])
-    mixed = case in ("secondary-cycle", "hub-no-link")
-    original_counts = []
-    redirect = case == "fcb-redirect"
-    for p in FCB_PAGES:
-        at = p * RAW_PAGE
-        original_counts.append(check_fcb(metadata[at:at + RAW_PAGE]))
-        primary_pages = original_counts[-1][0] if mixed else info["image"]["nand_pages"]
-        metadata[at:at + RAW_PAGE] = update_fcb(metadata[at:at + RAW_PAGE], primary_pages, info["image"]["nand_pages"], redirect)
-    # Validate DBBT headers through the same decoder; no hidden nonempty bad-block
-    # list is accepted by this fixture. Preserve the captured control area only.
-    for p in (256, 320, 384, 448):
-        data, counts = codec.unpack(str(boot_raw), p * PAGE, PAGE)
+def raw(offset):
+    """Where a data offset lies in a raw image, whose pages hold their spare bytes too."""
+    return offset // PAGE * RAW_PAGE
+
+
+def boot_partition(path, template, firmwares, redirect=False):
+    """Lay the boot partition into a chip file: the captured control area (`template`) with its FCBs
+    made to name these firmwares, and firmware 1 and 2 (as `firmware_payload` gives them) in the two
+    copies. `redirect`: every FCB starts firmware 1 at copy 2, as while copy 1 is rewritten."""
+    source = template.read_bytes()
+    require(len(source) == raw(BOOT_SIZE), "boot template must be the complete 3 MiB physical-page capture")
+    # The bad-block tables are decoded: one that lists a bad block is not accepted unseen.
+    for p in DBBT_PAGES:
+        data, counts = codec.unpack(str(template), p * PAGE, PAGE)
         require(counts["uncorrectable-blocks"] == 0 and data[4:8] == b"DBBT" and
                 struct.unpack_from("<I", data, 16)[0] == 0, "unsupported DBBT template")
-    with path.open("wb") as stream:
-        stream.write(metadata)
-        blank = b"\xff" * (512 * RAW_PAGE)
-        for _ in range(255):
-            stream.write(blank)
-    firmware = firmware_payload(build, info)
-    for start in COPY_STARTS:
-        if mixed and start == COPY_STARTS[0]:
-            first, end = start // PAGE * RAW_PAGE, (start + COPY_SIZE) // PAGE * RAW_PAGE
-            with path.open("r+b") as stream:
-                stream.seek(first); stream.write(source[first:end])
-            with path.open("rb") as stream:
-                stream.seek(first)
-                require(stream.read(end - first) == source[first:end], "stock primary raw bytes changed")
-        else:
-            put_payload(path, start, COPY_SIZE, firmware)
-    selected = "b" if case == "slot-b" else "a"
-    fit = package[0].read_bytes()
-    corrupt = case in ("slot-hash-invalid", "slot-fallback")
-    if corrupt:
-        component = package[1]["image"]["components"]["kernel"]
-        index = component["offset"] + component["bytes"] // 2
-        damaged = bytearray(fit); damaged[index] ^= 1
-    else:
-        damaged = fit
-    start, span = SLOTS[selected]
-    bad = [start + 3 * ERASE] if case == "slot-bad-block" else []
-    # Network cases contain no kernel in NAND; successful boot must use TFTP.
-    plan = [] if case.startswith(("tftp-", "utility-")) or mixed or case == "recovery-tftp" else put_payload(path, start, span, damaged, bad)
-    if case == "environment" or mixed:
-        # Stock U-Boot writes defaults when no valid environment exists. Give
-        # the mixed-image fixture a valid synthetic manual-console environment.
-        values = (b"bootdelay=-1\0bootcmd=echo STOCK_PRIMARY\0baudrate=115200\0ethaddr=02:00:00:00:00:01\0\0" if mixed else
-                  b"bootdelay=0\0bootcmd=echo PERSISTENT_ENV_USED\0\0")
-        env = values.ljust(0x20000 - 4, b"\0")
-        put_payload(path, 0x400000, 0x100000, struct.pack("<I", zlib.crc32(env)) + env)
-    if case == "slot-fallback":
-        put_payload(path, *SLOTS["b"], fit)
-    if case in ("slot-ecc-correctable", "slot-ecc-uncorrectable"):
-        damage_page(path, start // PAGE + 100, 1 if case == "slot-ecc-correctable" else 64)
-    if case in ("loader-header-fallback", "loader-headers-missing"):
-        damage_page(path, COPY_STARTS[0] // PAGE)
-    if case == "loader-headers-missing":
-        damage_page(path, COPY_STARTS[1] // PAGE)
-    if case in ("loader-body-fault", "fcb-redirect"):
-        # fcb-redirect: the same broken copy 1 body, but every FCB starts firmware 1 at
-        # copy 2, so the ROM must never read copy 1 (the loader-A rewrite's safe state).
-        damage_page(path, COPY_STARTS[0] // PAGE + 50)
-    if case == "fcb-fallback":
-        erase_page(path, FCB_PAGES[0])
-    if case == "fcb-missing":
-        for p in FCB_PAGES:
-            erase_page(path, p)
-    return dict(boot_template_sha256=sha256(boot_raw), original_fcb_page_counts=original_counts,
-                firmware_pages=info["image"]["nand_pages"], firmware_sha256=hashlib.sha256(firmware).hexdigest(),
-                primary_loader="captured stock bytes" if mixed else "modern", secondary_loader="modern",
-                fcb_firmware1_start_page=COPY_PAGES[1] if redirect else COPY_PAGES[0],
-                fcb_page_counts=[primary_pages, info["image"]["nand_pages"]],
-                firmware_copy_offsets=list(COPY_STARTS), selected_slot=selected, slot_offset=start,
-                slot_bytes=span, fit_bytes=len(fit), fit_original_sha256=sha256(package[0]),
-                stored_fit_crc32=zlib.crc32(damaged), bad_block_offsets=bad,
-                block_plan=plan)
+    control = bytearray(source[:raw(COPY_STARTS[0])])
+    for p in FCB_PAGES:
+        at = p * RAW_PAGE
+        control[at:at + RAW_PAGE] = update_fcb(control[at:at + RAW_PAGE], *(len(data) // PAGE for data in firmwares), redirect)
+    with path.open("r+b") as stream:
+        stream.write(control + b"\xff" * (2 * raw(COPY_SIZE)))
+    for start, firmware in zip(COPY_STARTS, firmwares):
+        put_payload(path, start, COPY_SIZE, firmware)

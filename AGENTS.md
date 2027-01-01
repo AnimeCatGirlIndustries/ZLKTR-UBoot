@@ -15,8 +15,8 @@ contract and its checks current. Run only the affected cases while iterating.
   profile from filenames or substitute an old artifact for a missing one.
 - New U-Boot is FIT-only, and so is the shared packager: both loader copies on the
   unit are modern, so nothing needs a legacy image. Emulator cases reach recovery
-  through a modern loader's own DHCP/TFTP of xdj/boot.itb (from stock A's prompt, by
-  the ROM's secondary selection).
+  through the loader's own DHCP/TFTP of xdj/boot.itb. Every chip is made by
+  `xzboot/chip.py`; a case adds only what it is about.
 - Emulator tests start at captured ROM reset. Firmware is in NAND. Kernel data
   must arrive through the delivery mechanism being tested. No entry trampolines,
   debugger function replacements or guest-code patches to make a test pass.

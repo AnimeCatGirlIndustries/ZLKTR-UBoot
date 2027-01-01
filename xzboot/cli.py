@@ -1,7 +1,6 @@
 """The command surface for building, packaging and testing the boot chain."""
 import argparse
 import os
-import tomllib
 import subprocess
 from pathlib import Path
 
@@ -43,7 +42,7 @@ def parser():
     k = commands.add_parser("package", help="create a reproducible FIT from an image of the run file")
     k.add_argument("--out", type=Path, help="output directory; default build/packages/<build id>/<kernel key>/<image>")
     t = commands.add_parser("test", help="package inputs and test from captured ROM through NAND/TFTP")
-    from .rehearse import CASES
+    from .suite import CASES
     t.add_argument("--case", dest="only", choices=CASES, action="append", help="repeat to select cases; default all")
     t.add_argument("--out", type=Path, help="new results directory; default build/test/<timestamp>")
     t.add_argument("--seconds", type=int, default=90, help="per boot deadline, in seconds of the machine's clock (5..300)")
@@ -65,9 +64,8 @@ def main(argv=None):
             setattr(args, name, value.resolve())
     try:
         if hasattr(args, "run"):
-            # Before any module that starts the emulator or services is imported.
             args.run = Run(args.run)
-            args.run.environment()
+            args.run.select()
             args.build = args.build or args.run.build
             if hasattr(args, "image"):
                 args.spec = args.run.image(args.image)
@@ -118,16 +116,13 @@ def main(argv=None):
                     snapshot = slot.forward_state(args.snapshot, args.after, f"kernel_{args.slot}", args.out.with_name(args.out.name + ".after-state"))
                 result = slot.restore(args.build, args.slot, args.restore, snapshot, args.out, args.target)
             print(f"PACKAGED: {args.out}; {result['operation']} {result['partition']['name']}; {len(result['actions'])} erase blocks to write")
-        elif args.command == "test" and tomllib.loads(args.spec.read_text()).get("profile") == "release":
-            from .release import run
-            return run(args)
         else:
             from .fit import package, package_dir
             directory = package_dir(args.build, args.spec)
             package(args.spec, args.build, args.out if args.command == "package" and args.out else directory)
             if args.command == "test":
-                from .rehearse import run
-                args.package = directory
+                from .suite import run
+                args.package_dir = directory
                 return run(args)
         return 0
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:

@@ -35,8 +35,8 @@ Its records are in [validation.json](../reference/validation.json), under build 
 (the published copy) and 0ab189b0 (another checkout's build of the same id). These cases have none there; their last
 passes are on build 64ac92ac, which differs from it in the backlight's settings, the 64-bit
 arithmetic of U-Boot's backlight driver and the power controller's name in the board tree:
-`utility-tftp`, `auto-linux-hang`, `loader-install`, `loader-faults`, `kernel-install`,
-`kernel-install-a` and `kernel-faults`.
+`utility-tftp`, `auto-linux-hang`, `loader-install`, `loader-cut`, `loader-refused`, `kernel-install`,
+`kernel-cut` and `kernel-refused`.
 
 It was written without the full suite. That was decided on 2026-12-31 for this build alone, because
 it differs from the last one in the backlight; the rule in [testing](testing.md) stands for every

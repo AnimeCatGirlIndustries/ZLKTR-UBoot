@@ -41,10 +41,17 @@ line, and reached its init. What the image then does is its own project's test:
 
 | Suite | Image | What it covers |
 |---|---|---|
-| diagnostic | `diagnostic` (a console shell as init) | The loader's own mechanisms at its prompt: reading a FIT from each kernel slot, bad blocks, correctable and uncorrectable ECC, a corrupted FIT and corrupted components, slot fallback, the RAM-only environment, TFTP delivery, missing and corrupted files, the ROM's choices (`fcb-fallback`, `fcb-missing`, `fcb-redirect`, `loader-header-fallback`, `loader-headers-missing`, `loader-body-fault`), selecting copy 2 from the stock loader (`secondary-cycle`), and no Ethernet link (`hub-no-link`) |
-| utility | `utility` | `utility-tftp`: the loader fetches, verifies and starts the utility image and its kernel reaches init. The `ubi` range is laid out, from the run file's `release_chip`, as on the unit |
-| recovery | `recovery` | Unattended boot (`auto-*`: no DHCP, no file, a corrupted file, a kernel that hangs until the watchdog, each kernel slot, fallback between slots, recovery in B chosen over a kernel in A when the second copy was named, TFTP first, an erased environment in `auto-no-identity`, the cable in the switch's port 5 in `auto-other-jack`), the stop at the console (`primary-stop`), the interrupted-write states (`loader-states`, `loader-a-states`), the writers end to end (`loader-install`, `loader-a-install`, `kernel-install`, `kernel-install-a`, each with its restore, and one power cut resumed plus one refused write per kind in `loader-faults`, `loader-a-faults`, `kernel-faults`; after the cut in `loader-a-faults` the restore package made before the write also puts the whole chip back), a connection lost inside a step of that write from recovery (`loader-install-lost`) and `rollout` |
+| diagnostic | `diagnostic` (a console shell as init) | The loader's own mechanisms at its prompt: the board as it leaves it and a FIT read from a kernel slot (`slot-a`), correctable and uncorrectable ECC (`slot-ecc-*`), each part of a FIT refused when corrupted (`fit-components`), and the ROM's choices (`fcb-fallback`, `fcb-missing`, `fcb-redirect`, `loader-header-fallback`, `loader-headers-missing`, `loader-body-fault`) |
+| utility | `utility` | `utility-tftp`: the loader fetches, verifies and starts the utility image and its kernel reaches init |
+| recovery | `recovery` | The first copy at a power-on: recovery fetched (`recovery-tftp`, with an erased environment in `auto-no-identity`, with the cable in the switch's port 5 in `auto-other-jack`), and the stop at the console with no file (`primary-stop`) or no cable (`hub-no-link`). The second copy by its own policy (the other `auto-*`): no DHCP, no boot server, no file, a corrupted file, a kernel that hangs until the watchdog, each kernel slot, a bad block, a FIT too long or corrupted, fallback between slots, recovery in B chosen over a kernel in A, TFTP first. The writes, over the loader the unit holds: every interrupted state (`loader-states`, `loader-a-states`), each writer whole with its restore (`loader-install`, `loader-a-install`, `kernel-install`), with one power cut resumed and then restored (`*-cut`) and with one refused erase (`*-refused`), a connection lost inside a step (`loader-install-lost`), and `rollout` |
 | release | `release` (no ramdisk) | `release-tftp`, `release-slot-a`: a kernel and device tree only, on a chip whose `ubi` holds the run file's system volume, put there by `xs flashroot update` from recovery as on the unit. The kernel mounts `ubi0:system` read-only and starts `/sbin/supervisor` with no NAND write up to init; then it stays up 3 minutes with no reset, writes only inside `ubi`, and answers an SSH login (the development plan, its host key on config) |
+
+Every case is selectable by name (`--case`) and starts from its own chip, laid down by one
+function ([chip.py](../xzboot/chip.py)): the run file's laid-out chip, the loaders the case names in
+the two copies, a made identity whose saved boot command must never run, and the kernel slots
+erased but for what the case puts there. The write cases start from the run file's `present`
+loader in both copies. Every boot with both copies checks the loader's build line and its
+entry line, so a case cannot pass on the wrong copy.
 
 Slot cases take their expectations from the build's contract, by the case's entry: a
 case that restarts into the second copy from the first expects the recovery order (B, then
@@ -107,24 +114,24 @@ of the machine.
 
 ## The start chip, kept
 
-`rollout` and `loader-install-lost` start from a chip holding what the unit holds
-([start_chip.py](../xzboot/start_chip.py)). Making it takes a machine: a recovery boot and the
-installed system volume written by the services' flash-root writer, about three minutes. It is the same bytes whenever its inputs are (four
+`rollout` and the release cases start from a chip that holds a system volume (`start_chip` in
+[chip.py](../xzboot/chip.py)). Making it takes a machine: a recovery boot and the volume written by the services'
+flash-root writer, about three minutes. It is the same bytes whenever its inputs are (four
 makings on 2026-12-25 and -26, on two emulator builds, one SHA-256), so it is kept in the
 build store, `$ZLKTR_BUILD_DIR/chip/<key>/` with `image.gz` and `manifest.json`
-(`xzboot/kept.py`).
+(`xzboot/kept.py`). The FITs in the kernel slots are laid down afterwards, and are not part of it.
 
 The key is the SHA-256 of the kind (`start-chip`) and the inputs as sorted JSON,
 the scheme of the kernel's store (`kernel/<key>/`). The inputs, each a SHA-256: the
-laid-out chip capture, the boot template capture, the present loader's manifest, the
-installed system volume, the FITs in `kernel_a` and `kernel_b`; and a scheme number raised
+laid-out chip capture, the boot template capture, the loader's image and the
+system volume; and a scheme number raised
 by hand when the layout code changes the bytes it lays down. The programs that write the
 chip (the recovery image, the flash-root writer, the emulator) are not in the key, so a
 change to the writer still finds the chip.
 
 The rule, shared with the kernel's store: data in the key; a tool either in the key (the
 kernel keys its build image) or left out with a named remake-and-compare. Here the remake is
-the full recovery suite, run by whoever runs it before a cut.
+a full suite.
 
 A selection of cases (`--case`) takes the kept chip; a miss, or an entry that fails its
 check (its manifest is for other inputs, or its image is not the bytes the manifest names),
@@ -132,17 +139,11 @@ makes it again and keeps it. An error reading an entry, a full disk among them, 
 it is never taken for a miss. A full suite always makes the chip and compares. If the bytes
 differ the suite fails, with both SHA-256s and what wrote the kept entry (its manifest
 records the loader commit, whether that tree was modified, the emulator build's commit and
-the services commit): either the programs that write the chip changed their bytes or the
-making is not repeatable (four equal makings say it is). The scheme number is then raised so
+the services commit). The scheme number is then raised so
 a new entry is kept, and the targeted checks are run again. A sound entry is never replaced
 under its key; two runs keeping at once are settled under the directory's lock, and the one
 that comes second with other bytes is refused. The `start` of the case's `result.json`
-says whether the chip was made or taken (`made`) and its key (`kept`); the checked-in
-summary in `reference/validation.json` does not.
-
-The build store holds three forms side by side: the kernel's builds and these chips keyed
-by a hash of their inputs, the root images keyed by the image's own hash, and the
-emulator's builds by tag.
+says whether the chip was made or taken (`made`) and its key (`kept`).
 
 ## Evidence and its limits
 
@@ -159,13 +160,11 @@ and the next full pass of the suite removes it. One whose every case has a newer
 same loader build may be taken out before that, in a commit that says so. A passed case keeps its logs and records but not
 its bulk (captures, package images, network captures); a failed case keeps everything.
 
-The entries in that file are the latest full campaign, each naming the loader, kernel,
-roots and emulator it ran on, and the run file it took them from (`run_file`: its name and hash); the rollout runs from the unit's own snapshot when a private run file names one. Per-case evidence, which lets an edit rerun only
-the cases it touches, is not built yet.
-
-A campaign is every suite on one loader, kernel and emulator, against a clone of
+The entries in that file are each suite's latest full pass, each naming the loader, kernel,
+roots and emulator it ran on, and the run file it took them from (`run_file`: its name and hash); the rollout runs from the unit's own snapshot when a private run file names one. 
+A loader is qualified by every suite on one loader, kernel and emulator, against a clone of
 ZLKTR-Services pinned at one commit (the run file names it), so a change landing there
-mid-campaign does not restart the tool under a suite. Suites and selections may run
+does not change the tool under a suite. Suites and selections may run
 beside each other. Nothing limits how many machines run: look at `zlktr-emu status` and the
 host's load first. A counted machine takes one
 host thread and its clock does not move with what else the host does.
@@ -181,8 +180,8 @@ runs and stands while the machine is stopped. No case asserts a time on the host
 | A guard: a wait for a console line, an SSH answer, a services runner | the machine's clock (`/machine` `clock-ns`), for the seconds the case names; and 3,600 s of the host's clock for a machine that has stopped | `Guard`, `guarded`, `Console.until`, `answered` |
 | A services runner that says nothing while a line of its is waited for | 600 s of the machine's clock | `Runner.lines` |
 | A hold: the release up 180 s with no reset (`release-*`, `rollout`; 100 s for the one `rollout` fetches by TFTP); 5 s for a stopped loader that must not restart | the machine's clock, with no reset in the hold, which makes it the guest's uptime | `machine_wait` |
-| The hung kernel returned by the watchdog no sooner than 55 s after the loader started it (`auto-linux-hang`) | the machine's clock, from the loader's `WDOG1 started` line to the reset (`/machine` `reset-ns`) | `network_failure` |
-| A time a result reports (`seconds_to_root`, `write_seconds`, `stock_prompt_seconds`) | the machine's clock | |
+| The hung kernel returned by the watchdog no sooner than 55 s after the loader started it (`auto-linux-hang`) | the machine's clock, from the loader's `WDOG1 started` line to the reset (`/machine` `reset-ns`) | `second_copy` |
+| A time a result reports (`seconds_to_root`, `watchdog_seconds`) | the machine's clock | |
 
 An emulator that has exited, or whose monitor fails, ends every such wait at its next look,
 by name (`MachineGone`).
@@ -203,9 +202,6 @@ What stays on the host's clock:
   They are the ones the unit is written with and are not retried, so a machine slowed far
   enough can still fail a case there, with the runner's error in the case's log;
 - the stamps in `console.times`, which say when this host read a line.
-
-A case a fault campaign needs first and runs itself
-(`loader-install` for `loader-faults`) is recorded as a case of its own.
 
 On the counted clock the guest's four processors take turns on one host thread, so a guest
 that works is slower against the host than before, and one that idles is not. The writer's

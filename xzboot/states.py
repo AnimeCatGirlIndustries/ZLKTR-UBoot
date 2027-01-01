@@ -17,31 +17,30 @@ Every state must start a complete, known loader. Each distinct kind of state is 
 once in the emulator from ROM reset, so the model itself is checked against the real ROM.
 """
 import hashlib
+import shutil
 import struct
 import tempfile
 from pathlib import Path
 
 from . import codec
 from .contract import PAGE, ROOT, require
-from .nand import COPY_PAGES, FCB_PAGES, RAW_PAGE, fcb_fields
+from .nand import COPY_PAGES, FCB_PAGES, RAW_BLOCK, RAW_PAGE, fcb_fields
 
-BLOCK = 64 * RAW_PAGE
 IVT = 0x402000d1
 ERASED = b"\xff" * RAW_PAGE
 
 
-def interrupted(before, steps, sources):
-    """Yield (label, boot partition) for every state the write can be cut in, physical layout."""
+def interrupted(before, blocks, kinds):
+    """Yield (label, boot partition) for every state the write can be cut in, physical layout: `blocks`
+    are the write's (raw offset, new bytes) in order, `kinds` what each is."""
     state = bytearray(before)
     yield "before", bytes(state)
-    for index, step in enumerate(steps):
-        at = step["offset"] // PAGE * RAW_PAGE
-        new = sources[step["source"]][at:at + BLOCK]
-        name = f"{index:02d}-{step['kind']}-{step['offset']:06x}"
+    for index, ((at, new), kind) in enumerate(zip(blocks, kinds, strict=True)):
+        name = f"{index:02d}-{kind}-{at // RAW_PAGE * PAGE:06x}"
         half = bytearray(state)
-        half[at:at + BLOCK // 2] = b"\xff" * (BLOCK // 2)
+        half[at:at + RAW_BLOCK // 2] = b"\xff" * (RAW_BLOCK // 2)
         yield f"{name}:erase-torn", bytes(half)
-        state[at:at + BLOCK] = b"\xff" * BLOCK
+        state[at:at + RAW_BLOCK] = b"\xff" * RAW_BLOCK
         yield f"{name}:erased", bytes(state)
         for page in range(64):
             data = new[page * RAW_PAGE:(page + 1) * RAW_PAGE]
@@ -61,6 +60,12 @@ class Model:
     def __init__(self, known):
         self.known, self.cache = known, {}
         self.scratch = Path(tempfile.mkdtemp(prefix="states.", dir=ROOT / ".tmp")) / "copy.img"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        shutil.rmtree(self.scratch.parent)
 
     def firmware(self, image, start_page, pages):
         """(header readable, body sha256 or None) of the firmware at a page, over `pages` pages."""
@@ -105,20 +110,19 @@ class Model:
         return dict(fcb=index, redirected=redirected, starts=starts, kind=kind)
 
 
-def check(before, steps, sources, known):
-    """Classify every interrupted state. Returns (classes, failures): classes maps a kind to
-    dict(count, starts, example label, example image); failures lists states that start nothing."""
-    model, classes, failures, total = Model(known), {}, [], 0
-    for label, image in interrupted(before, steps, sources):
-        total += 1
-        verdict = model.classify(image)
-        key = (verdict["kind"], verdict["starts"], verdict["fcb"])
-        entry = classes.setdefault(key, dict(kind=verdict["kind"], starts=verdict["starts"], first_valid_fcb=verdict["fcb"],
-                                             count=0, example=label, image=image))
-        entry["count"] += 1
-        if verdict["starts"] is None:
-            failures.append(dict(state=label, **verdict))
-    model.scratch.unlink(missing_ok=True)
-    model.scratch.parent.rmdir()
-    require(total > len(steps), "no interrupted states were generated")
+def check(before, blocks, kinds, known):
+    """Classify every interrupted state. Returns (classes, failures, how many): classes are
+    dict(kind, count, starts, example label, example image); failures are the states that start nothing."""
+    classes, failures, total = {}, [], 0
+    with Model(known) as model:
+        for label, image in interrupted(before, blocks, kinds):
+            total += 1
+            verdict = model.classify(image)
+            key = (verdict["kind"], verdict["starts"], verdict["fcb"])
+            entry = classes.setdefault(key, dict(kind=verdict["kind"], starts=verdict["starts"], first_valid_fcb=verdict["fcb"],
+                                                 count=0, example=label, image=image))
+            entry["count"] += 1
+            if verdict["starts"] is None:
+                failures.append(dict(state=label, **verdict))
+    require(total > len(blocks), "no interrupted states were generated")
     return list(classes.values()), failures, total

@@ -57,13 +57,19 @@ No xzboot command publishes a package or contacts the physical controller.
 | [tree.py](../xzboot/tree.py) | Complete board import, coverage inventory and drift checks |
 | [fit.py](../xzboot/fit.py) | Board build/memory admission; delegates packaging and payload verification to `xs` |
 | [nand.py](../xzboot/nand.py) | The NAND's layout and FCB rules, the physical-page fixtures and bounded slot placement |
-| [emulator.py](../xzboot/emulator.py) | xz-emu start (`zlktr-emu boot`), TFTP trees and their manifests, the console, monitor and SSH of a machine |
-| [rehearse.py](../xzboot/rehearse.py) | ROM/NAND/TFTP cases, cold starts and unchanged-media proof |
+| [emulator.py](../xzboot/emulator.py) | xz-emu start (`zlktr-emu boot`), the boot files served, the console, monitor, write guard and SSH of a machine, and one case's directory and record |
+| [services.py](../xzboot/services.py) | The services' tools as programs: `xs` and the NAND writers' runner |
+| [chip.py](../xzboot/chip.py) | The chip every case starts from, and the kept one with a system volume |
+| [boot.py](../xzboot/boot.py) | What every boot is checked by: a machine from ROM reset, the loader's build and entry lines, copy 2, a restart, recovery reached |
 | [codec.py](../xzboot/codec.py), [codec/nandpack.c](../xzboot/codec/nandpack.c) | The machine's BCH page codec as a host tool, compiled with xz-emu's machine/bch.c by path |
 | [bootcopy.py](../xzboot/bootcopy.py) | ROM/BCH admission and snapshot-bound loader-copy packages (copy 1 or 2), step order |
 | [slot.py](../xzboot/slot.py) | Snapshot-bound kernel-slot packages (slot A or B) |
 | [runfile.py](../xzboot/runfile.py) | The run file: every input of a run, images generated from store keys |
-| [installation.py](../xzboot/installation.py) | The writers end to end (loader copies and kernel slots through the services writer), unattended boot cases, one cut and one refused write per kind |
+| [suite.py](../xzboot/suite.py) | The suites: each image's cases, a run of them, its evidence |
+| [diagnostic.py](../xzboot/diagnostic.py) | The loader at its prompt and the ROM's choices |
+| [unattended.py](../xzboot/unattended.py) | The loader's boot by its own policy, in either copy |
+| [writes.py](../xzboot/writes.py) | The writers end to end, one cut and one refused write each, and the interrupted states |
+| [lost_connection.py](../xzboot/lost_connection.py) | A connection lost inside a step of a loader write |
 | [states.py](../xzboot/states.py) | Every interrupted loader-write state, checked on the host by the boot ROM's rules |
 | [rollout.py](../xzboot/rollout.py) | The rollout rehearsal: loader, slots, release boot, and the way back |
 | [release.py](../xzboot/release.py) | A release image (no ramdisk) from TFTP and from a kernel slot |

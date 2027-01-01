@@ -26,7 +26,7 @@ build = "build/xdj-xz"
 present = "$ZLKTR_BUILD_DIR/loader/0c45dcf8"
 system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
 # The system volume that goes with that start, with the images `installed-release` and
-# `installed-recovery` below: what the start chip (xzboot/start_chip.py) is made from. These three move with
+# `installed-recovery` below: what the start chip (xzboot/chip.py) is made from. These three move with
 # `present`.
 installed_system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
 
@@ -123,22 +123,7 @@ sha256 = "d75a3532cb39c4e66623f1bf0105863ee83280ee06e6e8a99860b913e4cd9309"
 path = "unit/captures/boot-template.raw"
 sha256 = "e33085f2bb5a059e9ec1217143252d36f18ac74ad02d8a8c6a936f1e4a8d2cb6"
 
-# a capture of the unit's boot and env partitions (boot.raw, env.raw, capture.json) for the unit-layout cases
-[captures.unit_boot]
-path = "unit/captures/unit-boot"
-sha256 = "e9d90d5cd93b1910b1713735bab9d981b69bbc4884d8d2e5e5571bd9bb515e22"
-
-# kernel_a as the unit shipped, raw with spare bytes
-[captures.stock_kernel_a]
-path = "unit/captures/stock-kernel_a.raw"
-sha256 = "17747c80027c5a7c06435ccfbfcd2f4ab8280cc9d899353d4344bbcdca98585b"
-
-# kernel_b as the unit shipped
-[captures.stock_kernel_b]
-path = "unit/captures/stock-kernel_b.raw"
-sha256 = "daf9f66562caa595a954ef12f2e2f26d18b60bae2fe6d81e078c27c28f445adb"
-
-# a laid-out emulator chip with a UBI system volume, no identity; the release cases get this build's loader packed into a copy
+# a laid-out emulator chip: a UBI partition with its volumes, no identity. Every chip a case starts from is made on it
 [captures.release_chip]
 path = "$ZLKTR_BUILD_DIR/flashroot-trial/nand-laid.cells"
 sha256 = "ce5f138d67f1086a0974704bf80a90ba323f9e245b0ad0f7198a383d751cb8f7"

@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from xzboot import rollout
+from xzboot import chip, rollout
 from xzboot.contract import PAGE
 from xzboot.nand import RAW_PAGE
 
@@ -43,45 +43,6 @@ class Attach(unittest.TestCase):
                 self.attach(**arguments)
 
 
-NEXT, PRESENT = "Build: 0f33bab8\r", "Build: 0c45dcf8\r"
-
-
-def said(build, *lines, stops="failure stops at the console"):
-    """What a loader says at a start, and the kernel after it."""
-    return "\n".join(("U-Boot 2026.10-xdj-xz", build, stops) + lines)
-
-
-class WhichLoader(unittest.TestCase):
-    """Both copies' loaders say one version: only the build line and the entry tell them apart."""
-
-    def test_the_next_loader_from_copy_1_alone(self):
-        rollout.next_loader(said(NEXT), NEXT)
-        for why, text in (("not the next one", said(PRESENT)), ("not the next one", said(NEXT) + said(NEXT)),
-                          ("not entered as primary", said(NEXT, stops="failure restarts the primary"))):
-            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
-                rollout.next_loader(text, NEXT)
-
-    def booted(self, build=NEXT, source="tftp", fired=0):
-        text = said(build, "sha256+ OK", "sha256+ OK", f"root=ubi0:system zlktr.source={source}")
-        console = SimpleNamespace(data=text.encode(), until=lambda *a: None)
-        with patch.object(rollout, "machine_seconds", lambda: 0.0), patch.object(rollout, "machine_wait", lambda s, check, poll: check()):
-            return rollout.booted_release(console, SimpleNamespace(cmd=lambda *a, **k: fired), None, NEXT, 1, 0, "", source="tftp", hold=7)
-
-    def test_the_release_by_tftp_is_the_next_loader_s(self):
-        self.assertEqual(self.booted()["held_seconds"], 7)
-        for why, arguments in (("not the next one", dict(build=PRESENT)), ("started from tftp", dict(source="nand-a")), ("NAND write", dict(fired=1))):
-            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
-                self.booted(**arguments)
-
-    def test_recovery_from_kernel_b_is_the_present_loader_s(self):
-        lines = ("XZ_NETWORK_BOOT_FAILED", "Slot B: FIT of 9 bytes read from kernel_b") + ("sha256+ OK",) * 3 + ("zlktr.source=nand-b",)
-        rollout.recovery_from_slot(said(PRESENT, *lines), NEXT, 9)
-        for why, text in (("did not run the present loader", said(NEXT, *lines)), ("kernel_b first", said(PRESENT, "Slot A: no bootable FIT", *lines)),
-                          ("network step", said(PRESENT, *lines[1:])), ("started from kernel_b", said(PRESENT, *lines[:-1], "zlktr.source=tftp"))):
-            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
-                rollout.recovery_from_slot(text, NEXT, 9)
-
-
 class PutBack(unittest.TestCase):
     """A chip of four blocks, the middle two UBI's."""
     UBI = dict(offset=0x20000, bytes=0x40000)
@@ -100,11 +61,21 @@ class PutBack(unittest.TestCase):
             with self.subTest(blocks=blocks), self.assertRaisesRegex(ValueError, why):
                 self.changed(*blocks)
 
-    def test_a_plan_that_is_no_update_is_refused(self):
-        rollout.update_only(dict(operation="update"))
-        for operation in ("install", None):
-            with self.assertRaisesRegex(ValueError, "not laid out for an update"):
-                rollout.update_only(dict(operation=operation))
+
+
+class Volume(unittest.TestCase):
+    def put(self, review, done):
+        answers = [review, done]
+        with patch.object(chip.services, "run", lambda *a, **k: answers.pop(0)):
+            return chip.put_volume(1, Path("/store/volume"), Path("/out"))
+
+    def test_only_an_update_that_kept_config_and_data_is_a_volume_put_in(self):
+        good = dict(passed=True, image_sha256="volume", kept=["config", "data"])
+        self.assertEqual(self.put(dict(operation="update"), good), good)
+        for why, review, done in (("not laid out for an update", dict(operation="install"), good), ("not put into", dict(operation="update"), good | dict(image_sha256="x")),
+                                  ("config and data were kept", dict(operation="update"), good | dict(kept=[]))):
+            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
+                self.put(review, done)
 
 
 if __name__ == "__main__":

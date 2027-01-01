@@ -1,28 +1,18 @@
 """Board memory/build admission around the canonical zlktr-services Linux packager."""
 import json
-import os
-import subprocess
 import tomllib
 from pathlib import Path
 
 from .contract import ROOT, FDT, FIT, INITRD, KERNEL, SCRATCH, check_ranges, require, sha256, verify_build
 from .published import FIT_CONFIG
+from . import services
 
-# XZ_SERVICES names another services checkout (a read-only clone of a branch under
-# qualification); suites record its source hashes either way.
-XS = Path(os.environ.get('XZ_SERVICES') or ROOT.parent / 'zlktr-services').resolve() / '.venv/bin/xs'
 UNPACK_START, UNPACK_SIZE = 0x10008000, 0x1ff8000
-
-
-def xs(*args):
-    result = subprocess.run([str(XS), *map(str, args)], capture_output=True, text=True)
-    require(result.returncode == 0, result.stderr.strip() or result.stdout.strip())
-    return json.loads(result.stdout)
 
 
 def load_spec(path, build):
     # The plan checks the kernel against this loader's contract (unpack room, ramdisk policy).
-    inputs = xs('package', Path(path).resolve(), '--plan', '--loader', Path(build).resolve())
+    inputs = services.xs('package', Path(path).resolve(), '--plan', '--loader', Path(build).resolve())
     return {name: Path(record['path']) for name, record in inputs['artifacts'].items()}, inputs
 
 
@@ -42,7 +32,7 @@ def package(spec, build, out):
     for relative in ('tools/mkimage', 'scripts/dtc/dtc'):
         require(relative in info['manifest']['artifacts'], 'build lacks packaging tools')
     # xs reads this build's contract.json (addresses, configuration) and its mkimage and dtc.
-    result = xs('package', spec, '--out', out, '--loader', build, '--epoch', info['manifest']['source_date_epoch'])
+    result = services.xs('package', spec, '--out', out, '--loader', build, '--epoch', info['manifest']['source_date_epoch'])
     check_ranges(load_regions(info, artifacts) + [('FIT', FIT, result['image']['bytes'])])
     result['uboot'] = dict(build_manifest_sha256=sha256(build / 'manifest.json'),
                           sources_sha256={str(p.relative_to(ROOT)): sha256(p) for p in (Path(__file__), ROOT / 'xzboot/contract.py')})
@@ -73,12 +63,12 @@ def ensure(spec, build):
 
 def verify_package(directory, build, inputs):
     manifest = json.loads((directory / 'manifest.json').read_text())
-    admitted = xs('image', 'inspect', directory)
+    admitted = services.xs('image', 'inspect', directory)
     require(manifest['inputs'] == inputs, 'package spec/inputs differ; repackage')
     require(manifest['uboot']['build_manifest_sha256'] == sha256(build / 'manifest.json'), 'package build differs; repackage')
     for name, expected in manifest['uboot']['sources_sha256'].items():
         require(sha256(ROOT / name) == expected, f'packaging adapter changed: {name}')
-    packager = XS.parents[2] / 'src/zlktr_services/image'
+    packager = services.PROJECT / 'src/zlktr_services/image'
     require({p.name: sha256(p) for p in packager.glob('*.py')} == manifest['packager_sha256'], 'canonical packager changed; repackage')
     require(admitted['bootargs'] == inputs['bootargs'] and admitted['target'] == inputs['target'], 'package boot policy differs')
     require(manifest['image']['load'] == FIT and manifest['image']['configuration'] == FIT_CONFIG, 'unexpected FIT contract')
