@@ -8,13 +8,12 @@ import json
 import subprocess
 
 from . import kept
-from .contract import PAGE, ROOT, build_store, published_image, require, sha256
+from .contract import ROOT, build_store, published_image, require, sha256
 from .emulator import emulator_build, free_port, guest
 from .fit import XS, ensure
 from .installation import flashroot, to_recovery
 from .nand import SLOTS, put_payload
-from .release import chip
-from .tree import partition
+from .release import chip, ubi_writes_only
 
 # The chip's kind in the build store's kept chips (xzboot/kept.py), and the number raised by
 # hand when this module, release.chip or the NAND codec changes the bytes they lay down.
@@ -78,11 +77,8 @@ def make_start_chip(args, directory, slots, nand):
     store = directory / "start-xs-store"
     store.mkdir(parents=True, exist_ok=True)               # made here: xs is to refuse a store that does not exist
     volume = args.run.installed_system_volume
-    ubi = partition("ubi", args.build)
-    first, last = ubi["offset"] // PAGE, (ubi["offset"] + ubi["bytes"]) // PAGE - 1
     with guest(args, nand, directory / "start-boot", tftp, port) as (console, qmp, void):
-        qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value="clear;" + ";".join(
-            f"fail {op} {a}-{b} times=always" for a, b in ((0, first - 1), (last + 1, 131071)) for op in ("program", "erase")))
+        qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=ubi_writes_only(args.build))
         to_recovery(args, console, port, tftp, recovery)
         review = flashroot(port, "plan", volume, directory / "start-plan-flashroot.json", store)
         require(review.get("operation") == "update", f"the release chip is not laid out for an update: {review.get('operation')}")

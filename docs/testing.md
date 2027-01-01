@@ -232,9 +232,13 @@ block writer in the recovery root) reruns these, and nothing longer:
 | `loader-faults` | one power cut resumed and one refused write | 267 s and 164 s, after its `loader-install` |
 | `loader-install-lost` | the connection lost inside a step: the writer waited for, the same package finishing, the new loader started, the whole chip then the start with the package's boot partition | 295 s |
 
-The cases are independent and may run beside each other.
+Measured on 2026-12-26 (emulator v20261226-2, the life of the case's machines on the host's clock,
+the wait for the emulator left out, the start chip taken from the build store; making that chip
+adds about three minutes). The cases are independent and may run beside each other.
 
 The emulator is not the hardware. These suites prove the loader's logic, the ROM's
 choices on the captured ROM image, and the order of the writers' steps. They do not
 prove DDR margins, panel timing, the unit's network, or anything about a build that has
-not been installed on the unit. [status.md](status.md) lists what is proven where.
+not been installed on the unit. The emulator's NAND has no worn cells: it shows no bit error that
+was not injected, so not the real margin of the ECC, no block goes bad during a write, and an
+erase or a program takes no time, so not how long a step takes on the unit. [status.md](status.md) lists what is proven where.

@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import tomllib
 from pathlib import Path
 
 from .contract import ROOT, FDT, FIT, INITRD, KERNEL, SCRATCH, check_ranges, require, sha256, verify_build
@@ -54,10 +55,10 @@ def package(spec, build, out):
 def package_dir(build, spec):
     """Where a spec's package lives: per loader build and per kernel, so a package made for one
     loader or kernel is never overwritten by, or mistaken for, another's."""
-    import re
     build_id = json.loads((Path(build) / 'manifest.json').read_text())['build_id']
-    kernel = re.search(r'/kernel/([0-9a-f]{12})', Path(spec).read_text())[1]
-    return ROOT / 'build/packages' / build_id / kernel / Path(spec).stem
+    kernel = tomllib.loads(Path(spec).read_text())['inputs']['kernel']['path']
+    key = Path(kernel).parents[1].name[:12]                 # STORE/KEY/VARIANT/zImage
+    return ROOT / 'build/packages' / build_id / key / Path(spec).stem
 
 
 def ensure(spec, build):

@@ -56,8 +56,10 @@ point, and what `xs flashroot restore` can put `ubi` back from. Writing back a w
 
 Every write is made from recovery. With both loader copies unreadable there is no way back over
 the network: what is left is the ROM's USB download and the serial console, and neither has been
-exercised on this unit. So a copy is written only while the other is whole, and that one is read
-through ECC before the first step.
+exercised on this unit. So a copy is written only while the other is whole: its package is made
+only if the other copy decodes cleanly in the capture, and a write of copy 1 also reads copy 2
+through ECC on the unit before the first control block is pointed at it. Copy 1 was written on the
+unit in 74 s, 12 steps (2026-12-24, build 0c45dcf8, from a release of kernel b895ea0c).
 
 ## The way back
 

@@ -41,7 +41,7 @@ def parser():
     boot.add_argument("--after", type=Path, metavar="FORWARD", help="with --restore: the install package about to be written from the same "
                       "snapshot; the restore is made against the state it will leave, before it is written")
     k = commands.add_parser("package", help="create a reproducible FIT from an image of the run file")
-    k.add_argument("--out", type=Path, help="output directory; default build/packages/<build id>/<kernel key>/<spec stem>")
+    k.add_argument("--out", type=Path, help="output directory; default build/packages/<build id>/<kernel key>/<image>")
     t = commands.add_parser("test", help="package inputs and test from captured ROM through NAND/TFTP")
     from .rehearse import CASES
     t.add_argument("--case", dest="only", choices=CASES, action="append", help="repeat to select cases; default all")

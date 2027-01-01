@@ -57,6 +57,7 @@ class OnTheMachine(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "could not be read"):
             lost_connection.plans_waiting(Answers((127, "")))
 
+
 class Dispatch(unittest.TestCase):
     def test_the_case_is_in_the_recovery_suite_and_reaches_its_runner(self):
         self.assertIn(lost_connection.CASE, rehearse.RECOVERY_CASES)

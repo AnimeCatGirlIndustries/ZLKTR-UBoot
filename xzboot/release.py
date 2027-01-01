@@ -15,6 +15,7 @@ import traceback
 import zlib
 
 from .contract import PAGE, ROOT, require, sha256, verify_build
+from .tree import partition
 from . import codec
 from .emulator import B_BOOT_FILE, emu, RunDir, answered, guest, machine_seconds, machine_wait, recorded, tftp_put
 from .nand import BOOT_SIZE, RAW_PAGE, SLOTS, make_fixture, put_payload
@@ -34,8 +35,7 @@ LOADER_BANNER = "U-Boot 2026.10-xdj-xz"
 def ubi_writes_only(build):
     """The write guard for a running release: program and erase refused everywhere but the ubi
     partition, where the supervisor mounts config and data read-write."""
-    from .tree import compiled_leaves, compiled_partitions
-    ubi = next(p for p in compiled_partitions(compiled_leaves(build)[2]) if p["name"] == "ubi")
+    ubi = partition("ubi", build)
     first, last = ubi["offset"] // PAGE, (ubi["offset"] + ubi["bytes"]) // PAGE - 1
     return "clear;" + ";".join(f"fail {op} {a}-{b} times=always" for a, b in ((0, first - 1), (last + 1, 131071))
                                for op in ("program", "erase"))
@@ -156,8 +156,7 @@ def system_chip(args, info, fit, out):
     captured chip happened to hold."""
     from .emulator import free_port
     from .fit import ensure
-    from .installation import to_recovery
-    from .installation import flashroot
+    from .installation import flashroot, to_recovery
     require(args.run.system_volume is not None, "the run file names no [rollout] system_volume for the release to boot")
     recovery = ensure(args.run.image("recovery"), args.build)
     keep = RunDir()

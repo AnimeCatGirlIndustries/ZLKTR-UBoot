@@ -222,10 +222,7 @@ def rollout(args, info, out):
             def flash_root():
                 """The system volume, by the services flash-root install from the running recovery."""
                 require(args.run.system_volume is not None, "the run file names no [rollout] system_volume")
-                ubi = partition("ubi", args.build)
-                first, last = ubi["offset"] // PAGE, (ubi["offset"] + ubi["bytes"]) // PAGE - 1
-                guard("clear;" + ";".join(f"fail {op} {a}-{b} times=always" for a, b in ((0, first - 1), (last + 1, 131071))
-                                          for op in ("program", "erase")))
+                guard(ubi_writes_only(args.build))
                 review = flashroot(port, "plan", args.run.system_volume, directory / "plan-flashroot.json", store)
                 update_only(review)
                 done = flashroot(port, "update", args.run.system_volume, directory / "update-flashroot.json", store, timeout=3000)
@@ -295,10 +292,7 @@ def rollout(args, info, out):
             next_loader(console.data.decode(errors="replace"), banner)
             for kind, which, back in reversed(restores):
                 if kind == "ubi":
-                    ubi = partition("ubi", args.build)
-                    first, last = ubi["offset"] // PAGE, (ubi["offset"] + ubi["bytes"]) // PAGE - 1
-                    qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value="clear;" + ";".join(
-                        f"fail {op} {a}-{b} times=always" for a, b in ((0, first - 1), (last + 1, 131071)) for op in ("program", "erase")))
+                    qmp.cmd("qom-set", path="/machine/gpmi", property="fault", value=ubi_writes_only(args.build))
                     flashroot(port, "restore", back, directory / "restore-flashroot.json", store, timeout=3000)
                     note(f"the UBI partition restored from the flash-root {which}'s save")
                     continue

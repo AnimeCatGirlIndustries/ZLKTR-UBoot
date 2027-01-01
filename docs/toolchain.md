@@ -34,15 +34,15 @@ never committed; without them a run is blocked.
 | `xzboot publish` | `--build DIR`. Copies a verified build whose id is the committed `u-boot/` to the build store's `loader/<build_id>/`: manifest.json, contract.json, u-boot-dtb.imx, tools/mkimage, scripts/dtc/dtc, at the build directory's relative paths. Write-once and read-only; xs reads loaders from there |
 | `xzboot import-tree` | `--source DTS`, default xz-linux's complete XZ board DTS; refresh the imported tree and provenance, then rebuild |
 | `xzboot check` | `--build DIR`; host tests, vendor/upstream comparisons, full-tree import, image contracts and local documentation links |
-| `xzboot package` | `--image NAME`, an image of the run file (default `diagnostic`); `--build DIR`; `--out DIR` (default build/packages/spec-stem) |
+| `xzboot package` | `--image NAME`, an image of the run file (default `diagnostic`); `--build DIR`; `--out DIR` (default `build/packages/<build id>/<kernel key>/<image>`) |
 | `xzboot boot-package` | `--copy 1/2` (loader A/B); `--snapshot DIR` from `xs bootloader capture`; `--out DIR`; `--target hardware/emulator`; `--restore CAPTURE` puts a captured copy back instead of this build, with `--after FORWARD` made against the state the install package will leave, before it is written; the writer and restart tools' sha256 come from the manifest of the recovery root the run file's recovery image names. Declared-bytes nand-boot package for `xs bootloader plan/install/restore` |
 | `xzboot slot-package` | `--slot a/b`; `--build DIR` (the loader whose contract the package records); `--snapshot DIR`; `--out DIR`; `--fit-package DIR` or `--restore CAPTURE --target T` (with `--after FORWARD`, as for boot-package). Declared-bytes nand-slot package for `xs kernel plan/install/restore` |
 | `xzboot test` | Same `--image` and `--build`; packages first, then runs the ROM suite for the image's init program. `--case NAME` repeats to select cases |
-| Run file | `--run FILE` (default [runs/default.toml](../runs/default.toml)) on `test`, `package`, `boot-package` and `slot-package`: names the emulator and services checkouts, the loader build (`--build` overrides it), each image's spec and every capture by path and sha256 ([runfile.py](../xzboot/runfile.py)). A missing input or a stale emulator returns blocked status 75 |
+| Run file | `--run FILE` (default [runs/default.toml](../runs/default.toml)) on `test`, `package`, `boot-package` and `slot-package`: names the emulator and services checkouts, the loader build (`--build` overrides it), each image by its store keys and every capture by path and sha256 ([runfile.py](../xzboot/runfile.py)). A missing input or a stale emulator returns blocked status 75 |
 | Test limits/output | `--seconds N` per boot (5–300, default 90); `--lease-wait N` (0–600, default 30); `--out DIR` must be a new result directory |
 
 `--build` defaults to `build/xdj-xz`. A changed board source requires a rebuild.
-A package is admitted only against its recorded U-Boot build and current spec.
+A package is admitted only against its recorded U-Boot build and the run file's current image.
 Exit status 0 means success, 1 failure, and 75 a blocked emulator/capture input.
 The canonical packager is sibling `zlktr-services/.venv/bin/xs`; it owns spec/manifest validation, DTB bootargs and FIT construction.
 No xzboot command publishes a package or contacts the physical controller.

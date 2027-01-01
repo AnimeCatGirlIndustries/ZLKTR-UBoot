@@ -25,7 +25,7 @@ key; the spec `xs package` reads is generated from those and the stores' manifes
 (`build/specs/`).
 
 Each spec pins the kernel, target DTB, matching System.map and any initramfs
-by SHA-256. Relative inputs resolve from the spec. The kernel project supplies
+by SHA-256. Its input paths are the stores'. The kernel project supplies
 the trees and kernel. ZLKTR-XZ supplies the roots. Use the run file's exact
 keys with the corresponding store manifests. Preserve producer revisions
 and hashes. Never substitute a local build with a matching filename.
