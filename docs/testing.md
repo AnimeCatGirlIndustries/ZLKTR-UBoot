@@ -63,8 +63,7 @@ known loader. The rules are the ones the diagnostic suite proves against the cap
 ROM. Then one state of each kind is booted from ROM reset with the flash locked, and
 must start the loader the model named.
 
-The two cases cover about 900 states and seven boots in about a minute. They replace
-matrices that booted the emulator about 130 times. The model is not vacuous: given the
+The two cases cover about 900 states and seven boots in about a minute. The model is not vacuous: given the
 unsafe order (copy 1 written while the FCBs still name it), it rejects the write from
 the first programmed page.
 
@@ -73,7 +72,7 @@ FIT's hashes, which `auto-slot-b-corrupt` and the diagnostic slot cases prove by
 
 ## The rollout rehearsal
 
-`rollout` ([rollout.py](../xzboot/rollout.py)) runs the cut-over ([cutover](cutover.md)) as
+`rollout` ([rollout.py](../xzboot/rollout.py)) runs the whole write ([writing the unit](cutover.md)) as
 one path in one machine, each writer allowed only the blocks its package declares:
 
 1. The chip starts as what the unit holds, by the run file
@@ -140,10 +139,6 @@ under its key; two runs keeping at once are settled under the directory's lock, 
 that comes second with other bytes is refused. `release-write-start.json` in a run's output
 says whether the chip was made or taken (`made`) and its key (`kept`); the checked-in
 summary in `reference/validation.json` does not.
-
-Measured on 2026-12-26, `release-write-refused` alone, before the counted clock, twice
-each: 461 s and 327 s making and keeping the chip (a wait for the emulator inside both),
-166 s and 142 s taking it. The entry is 10.7 MB.
 
 The build store holds three forms side by side: the kernel's builds and these chips keyed
 by a hash of their inputs, the root images keyed by the image's own hash, and the

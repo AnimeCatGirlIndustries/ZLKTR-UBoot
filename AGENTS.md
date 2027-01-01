@@ -1,6 +1,6 @@
 # Working in xz-uboot
 
-Start with README.md, docs/toolchain.md, docs/delivery.md and docs/status.md.
+Start with README.md, docs/architecture.md, docs/toolchain.md and docs/status.md.
 Work on a branch and push tested commits. Write a failing host case before
 a behavior change. Use generated fixtures in host tests. Keep the affected
 contract and its checks current. Run only the affected cases while iterating.

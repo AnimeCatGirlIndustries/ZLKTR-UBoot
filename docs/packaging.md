@@ -3,9 +3,8 @@
 The canonical Linux spec, identity and envelope implementation is
 [zlktr-services packaging](../../zlktr-services/docs/packaging.md). `xzboot package`
 invokes that service interface and adds admission against this exact U-Boot build
-and its memory reservations. This port uses FIT for NAND, TFTP and kexec; the
-packager makes nothing else, and specs carry no `format`. The new loader has no
-legacy image support.
+and its memory reservations. Every image is a FIT, for NAND,
+TFTP and kexec alike.
 
 ```sh
 uv run xzboot package --image recovery-hardware
@@ -59,6 +58,4 @@ all inside `bootm_size`. U-Boot and its framebuffer sit above that window; each 
 checks it.
 
 The three SHA-256 hashes detect corruption; signed-configuration enforcement is
-not enabled. [Delivery](delivery.md) maps the handoffs and [NAND strategy](nand-strategy.md)
-describes persistent installation. A recovery kexec boot exercises Linux and RAM
-delivery; it does not install or qualify the secondary bootloader on hardware.
+not enabled.

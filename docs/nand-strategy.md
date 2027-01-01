@@ -1,167 +1,62 @@
-# NAND strategy and constraints
+# The NAND: layout and rules
 
-The NAND's geometry, the regions the loader owns, and the contracts between the loader, the
-kernel slots and the flash root. The unit's present contents are in [status](status.md); the
-writes that put them there, and the way back from each, in [cutover](cutover.md). Captured
-contents are kept with the unit's records, outside the repository; no identity value is quoted here.
+The chip's geometry, the regions the loader owns, and the rules the loader, the kernel slots and
+the flash root keep. What each region holds now is in [status](status.md); how it is written, and
+the way back, in [writing the unit](cutover.md).
 
-## Confirmed layout
+## Layout
 
-Live Linux MTD, its device tree and the chip log agree: Macronix MX30LF2G18AC,
-256 MiB SLC NAND, 2,048-byte data plus 64-byte OOB pages, 64 pages per 128 KiB
-erase block, BCH8 per 512 bytes. Offsets below are data offsets, excluding OOB.
+Macronix MX30LF2G18AC, 256 MiB SLC NAND: 2,048-byte data plus 64-byte OOB pages, 64 pages per
+128 KiB erase block, BCH8 per 512 bytes. Offsets are data offsets, excluding OOB. The table is
+the kernel project's tree, which the loader's tree carries ([device-tree](device-tree.md)):
 
-The table the unit runs with since the flash root was laid out (2026-12-05), the kernel
-project's tree, which the loader's tree carries ([device-tree](device-tree.md)):
+| MTD | Name | Offset | Size | Holds |
+|---|---|---:|---:|---|
+| 0 | boot | `0x00000000` | 3 MiB | the ROM's control blocks (erase blocks 0 to 7), loader copy 1 at 1 MiB, copy 2 at 2 MiB |
+| 1 | bb1 | `0x00300000` | 1 MiB | as shipped, never written |
+| 2 | env | `0x00400000` | 1 MiB | the unit's identity: read, never written |
+| 3 | kernel_a | `0x00500000` | 10 MiB, 80 blocks | the release FIT |
+| 4 | kernel_b | `0x00f00000` | 10 MiB, 80 blocks | the recovery FIT |
+| 5 | ubi | `0x01900000` | 230 MiB, 1,840 blocks | system, config and data volumes |
+| 6 | bbt | `0x0ff00000` | 1 MiB | as shipped, never written |
 
-| MTD | Name | Offset | Size |
-|---|---|---:|---:|
-| 0 | boot | `0x00000000` | 3 MiB |
-| 1 | bb1 | `0x00300000` | 1 MiB |
-| 2 | env | `0x00400000` | 1 MiB |
-| 3 | kernel_a | `0x00500000` | 10 MiB |
-| 4 | kernel_b | `0x00f00000` | 10 MiB |
-| 5 | ubi | `0x01900000` | 230 MiB |
-| 6 | bbt | `0x0ff00000` | 1 MiB |
+One block is bad: eraseblock 1486 at `0x0b9c0000`, inside `ubi` (its PEB 1286), marked at the
+spare area's first byte of its first two pages.
 
-`ubi` spans what stock divided into rootfs, settings, pdj, bb2, core, gui, quickboot and the
-second bb2 (`0x01900000` to `0x0ff00000`); stock's contents there were saved in the whole-NAND
-snapshot taken before the rollout (2026-12-05, this project). There is one bad
-block, eraseblock 1486 at `0x0b9c0000`, now inside `ubi` (its PEB 1286), marked at the spare
-area's first byte of its first two pages. The audit reported none in boot, env or either
-kernel slot. The cut-over's layout, before and after, is in [cutover](cutover.md#the-layout).
+MTD reports every partition writable, and U-Boot's `nand` commands enforce nothing: what may be
+written is the writers' declared blocks, not a protection of the chip.
 
-The running kernel uses fixed DT partitions; `CONFIG_MTD_CMDLINE_PARTS` is off.
-Its old `mtdparts=` command-line text is not the authoritative layout. MTD reports
-the partitions writable. Neither Linux's current DT nor U-Boot's compiled `nand`
-commands enforce a read-only hardware trial. `ENV_IS_NOWHERE` only removes the
-new loader's persistent environment path.
+## The loader's region
 
-## What was preserved and checked
+- **Control blocks.** Four FCBs at pages 0, 64, 128 and 192; four empty DBBT headers at pages
+  256, 320, 384 and 448; firmware at pages 512 and 1024. An empty DBBT does not mean the chip
+  has no bad block.
+- **Length.** The ROM reads the page count its FCB names. It comes from the built image and is
+  checked by `xzboot check`; the stock image's count is never copied (it says 113 pages where
+  114 are occupied).
+- **Span.** A copy has eight erase blocks. A write never spills into the other copy or `bb1`,
+  and the writer refuses a bad block anywhere in `boot` or `env`: it does not relocate.
+- **Padding.** The image starts at its first IVT and needs a 0x400-byte prefix in NAND, and zero
+  padding, programmed with its parity, to the end of the page count. With the last page erased
+  the ROM's copy returns `0x33`, a failure, although every executable byte was read; padded it
+  returns `0xf0`.
+- **Fallback.** An unreadable header selects the other copy. A failed read of the body does not:
+  the ROM enters its USB downloader. So no valid FCB may name a copy that is being written
+  ([architecture](architecture.md#the-loader-copies-and-how-they-are-written)).
 
-All 14 partition ranges were streamed to the host through existing BusyBox
-`nanddump -n -o --bb padbad` and `/dev/mtdNro`. Boot, environment and both kernel
-banks were read twice with identical raw hashes, then compared against separate
-ECC-enabled reads. NAND/UBI was unmounted in the running system during capture. The reads
-were taken by this project on 2026-11-18; their manifest's hash is in
-[hardware-audit.json](../reference/hardware-audit.json).
+Mainline's GPMI driver returns data and OOB apart with the bad-block marker swapped; stock's raw
+reads are in the physical order. A dump is converted before its BCH is decoded, or a good page
+reads as damaged.
 
-The installation baseline (2026-11-19, before the first loader install), with its
-all-partition readback and raw-read variation audit, is kept with the unit's flash snapshots.
-That baseline has matching paired reads of all 14 partitions. Earlier GUI raw
-cell differences corrected to identical data through BCH; raw equality and
-corrected-data equality are recorded separately. Known bad-block cells remain
-unreadable and are represented by padding.
+## The kernel slots
 
-Two qualifications matter for restoration:
+A slot's reader checks the size, reads inside the slot only, skips its bad blocks and refuses a
+FIT that the good blocks cannot hold ([architecture](architecture.md#kernel-slots)). The images are
+small against a slot: the release FIT 20 blocks, the recovery FIT 30. The utility image (about
+5.6 MB) is delivered by TFTP.
 
-- Mainline GPMI returns separated data/OOB with the marker swapped. Stock GPMI
-  raw captures use physical interleaving. The host analysis reverses the mainline
-  transform, checks every page's round trip, and verifies BCH-decoded boot/env/A/B
-  bytes against the controller's ECC reads. Feeding the unconverted dump into
-  the archived deck project's physical-page codec gives false failures. The rejected direct-decode
-  result is labeled and retained with the corrected analysis.
-- `padbad` preserves offsets by substituting `0xff`. The cells and OOB of known
-  bad block 1486 were not read. Other partitions have one raw capture each;
-  corrected-read comparison was performed on boot/env/A/B. This is not a complete,
-  restore-qualified chip backup. A full-chip restore is not qualified. The bounded B installer requires good
-  boot/environment regions and preserves the captured A and redundant FCBs.
+## The environment
 
-The decoded boot partition matches the stock capture. The two stock kernel
-images are identical after ECC, with valid header/data CRCs and image length
-4,359,916 bytes. Their raw bytes differ because of correctable cells (six bits in
-A, seven in B, at most one per BCH chunk). The boot decode corrects one bit and
-reports 12 uncorrectable BCH chunks in its four differently encoded FCB pages;
-all four FCBs independently pass their proper checksum and Hamming checks.
-Those expected BCH failures are not evidence that the FCBs are damaged.
-
-The environment has one valid 128 KiB CRC record at the start of its 1 MiB search
-region. It includes the unit's Ethernet/serial identity. Active bank is A,
-`bootdelay=0`, and `bootcmd` currently runs network boot before NAND fallback.
-The prior NAND-only boot-command snapshot is no longer current. At capture, both stock NAND
-commands read just `0x700000` bytes (7 MiB).
-
-## Three separate persistence contracts
-
-### Loader and ROM metadata
-
-Retain the current boot-region boundaries while evaluating the modern plugin:
-four FCBs at pages 0, 64, 128, 192; four empty DBBT headers at pages 256, 320, 384,
-448; firmware starts at pages 512 and 1024 (1 and 2 MiB). The absence of DBBT
-entries does not mean the whole chip has no bad blocks.
-
-The ROM length is generated from the modern image and checked by
-`xzboot check`; consult build/checks/image-contract.json for the current value.
-The current loader occupies four erase blocks within an eight-block span. That
-nominal fit leaves four blocks unused. The bounded installer refuses bad
-blocks anywhere in boot/environment; it does not relocate firmware or consume
-that reserve automatically, and never spills into the other copy or `bb1`.
-The `.imx` file starts at its first IVT: it still needs the 0x400-byte NAND prefix,
-ROM-length padding, correct FCB fields, Hamming control pages, BCH firmware pages
-and DBBT policy. It is not a full NAND image.
-
-The stock FCB says 113 pages while 114 pages are occupied. Its two firmware
-copies match, but that length discrepancy remains unexplained. Do not copy the
-stock count into a modern image or treat occupied pages as the ROM's definition.
-The stock discrepancy remains historical; the new fixture uses the modern
-image's declared extent and exercises it through the captured ROM.
-
-The current suite proves header corruption can select copy two. On body-read
-failure, the plugin returns failure after cache/MMU teardown and the captured
-ROM enters downloader setup. Automatic body-copy fallback and actual USB
-recovery transport remain open. Two stored copies alone do not establish those
-recovery behaviors.
-
-A mixed stock-A/modern-B fixture is also tested. The ROM's volatile selector
-chooses B, and modern board init consumes it so Linux reboot returns to stock A;
-a fresh power-on does too. This returns to the stock loader prompt, not the full
-stock application. See [the delivery contract](delivery.md#warm-selection-and-cold-return)
-for the exact sequence and crash boundary. Preparing B and its FCB length on
-hardware persistently replaces the redundant stock copy and modifies shared
-metadata. The installer and its interruption tests are the recovery suite's
-([testing](testing.md#interrupted-loader-writes)).
-
-The fixture must also program padding through the declared read extent. An
-erased final page caused the copy API to return `0x33` despite having loaded all
-executable bytes; zero padding with BCH parity produces the successful `0xf0`
-return. This was checked at the actual plugin return point in the emulator.
-
-The installer stages exact erase-block images, verifies all of B, then replaces
-FCB copies 3, 2, 1 and 0, checking raw bytes after each operation. Its manifest
-binds the original boot/environment, qualified tools and exact expected result.
-An erase/program error stops at that block. Interrupted installation can resume
-only from that same package with protected bytes intact and at least two intact
-FCB copies. See the canonical
-[services contract](../../zlktr-services/docs/packaging.md#loader-b-updates).
-The factory environment's save operation is not a transactional selector.
-
-### Kernel and root payload
-
-Preserve A/B slot boundaries. The fault suite uses the same current utility FIT
-bytes with shell-only boot arguments. At 79 of 80 erase blocks it can exercise
-one skipped bad block, but has no useful production growth reserve. It exceeds
-the stock 7 MiB read command. A slot reader must validate size,
-read only inside that slot, skip bad blocks within it and reject insufficient
-capacity. The ROM suite boots FITs from both slots, tests bad-block/ECC
-handling and rejection of corrupted FITs, and exercises an explicit RAM-only
-A-to-B script. The slot reader (`xzslot`) is the loader's, in the order of its entry; the
-slot writer is zlktr-services', from recovery ([cutover](cutover.md)).
-
-The images in the slots today are small against the 10 MiB slots: the release FIT about 2.5 MB
-(20 blocks), the recovery FIT about 3.9 MB (30 blocks), leaving room for bad blocks inside each
-slot. The utility image (about 5.6 MB) is delivered by TFTP. A boot count with fallback is
-deferred by the owner ([status](status.md#remaining-work)).
-
-### Environment, identity and settings
-
-The modern environment remains RAM-only. The board's identity reader searches
-the whole factory environment region, validates ECC reads and CRC, and imports
-only a valid MAC. Booting does not depend on finding one. It does not execute saved commands. DHCP supplies the
-address and a boot server's answer the server; the FIT supplies bootargs. No persistent selector or retry counter repurposes factory identity or
-settings storage.
-
-The factory environment has no redundant transaction. Stock default-environment
-recovery can write NAND automatically; the services trial command writes the
-environment too. Neither is a read-only trial mechanism. A future selector needs
-its own reviewed persistence contract and ownership, without repurposing identity
-or proprietary settings space by assumption.
+The factory environment is one 128 KiB CRC record at the start of its region, with no second copy,
+so a cut write of it would lose the unit's Ethernet address and serial number. Nothing here writes
+it: no selector, retry counter or saved setting of ours goes there.

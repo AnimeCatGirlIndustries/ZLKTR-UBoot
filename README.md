@@ -38,10 +38,9 @@ a loader build. ROM-reset trials require separately provisioned captures.
 
 The documents that matter most:
 
-- [docs/architecture.md](docs/architecture.md): how the pieces fit.
+- [docs/architecture.md](docs/architecture.md): how the pieces fit, and the boot policy.
 - [docs/toolchain.md](docs/toolchain.md): every command and flag, and the loader contract.
-- [docs/delivery.md](docs/delivery.md): the boot policy and how images reach the unit.
-- [docs/nand-strategy.md](docs/nand-strategy.md): the NAND layout and what is preserved.
+- [docs/nand-strategy.md](docs/nand-strategy.md): the NAND's layout and the rules for what it holds.
 - [docs/testing.md](docs/testing.md): the emulator suites and what they prove.
 - [docs/cutover.md](docs/cutover.md): writing the loader copies, the kernel slots and the system volume on the unit, and the way back.
 - [docs/status.md](docs/status.md): what is done and what is not.
