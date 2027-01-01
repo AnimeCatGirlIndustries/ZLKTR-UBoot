@@ -24,7 +24,12 @@ One block is bad: eraseblock 1486 at `0x0b9c0000`, inside `ubi` (its PEB 1286), 
 spare area's first byte of its first two pages.
 
 A restore of the whole chip is not qualified. The way back is by region: the loader copies and the
-kernel slots by their restore packages, `ubi` by `xs flashroot restore`. The bad block's cells were never read, and a dump holds `0xff` in its place.
+kernel slots by their restore packages, `ubi` by `xs flashroot restore`. The bad block's cells were
+never read, and a dump holds `0xff` in its place.
+
+The cells have correctable errors: in the unit's first captures (November 2026) the same image in
+both kernel slots differed by six bits in kernel_a's raw pages and seven in kernel_b's, at most one
+in each 512 bytes, all corrected.
 
 MTD reports every partition writable, and U-Boot's `nand` commands enforce nothing: what may be
 written is the writers' declared blocks, not a protection of the chip.
