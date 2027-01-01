@@ -118,7 +118,7 @@ def backlight_pwm(body):
 
 
 def pwm_model(qmp):
-    """xz-emu's PWM1 state, or None for a machine without the PWM model. Recorded only."""
+    """xz-emu's PWM1 state, or None for a machine without the PWM model."""
     try:
         return {name: qmp.cmd("qom-get", path="/machine/pwm1", property=name)
                 for name in ("enabled", "period", "sample", "duty-permille", "count-samples",
