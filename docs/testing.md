@@ -82,8 +82,10 @@ one path in one machine, each writer allowed only the blocks its package declare
    copy 1. Copy 2 keeps the present loader. A restart runs the next loader and it fetches
    recovery.
 3. A restart with nothing served: the next loader starts the installed release from
-   `kernel_a`. Then back to recovery.
-4. The slot writer puts recovery into `kernel_b`; the services flash-root tool puts the system
+   `kernel_a`. It runs until its data
+   volume is mounted, with no write outside `ubi`. Then back to recovery.
+4. The slot writer puts recovery into `kernel_b`. A restart into copy 2 with nothing served
+   starts it from there, through the present loader. From it the services flash-root tool puts the system
    volume into `ubi` (its plan must say `update`).
 5. The release is served once by TFTP, in no slot yet: its root mounts from the new system
    volume and it stays up 100 s, past each watchdog limit once. Then back to recovery, and the
@@ -101,8 +103,8 @@ one path in one machine, each writer allowed only the blocks its package declare
 
 With a private run file that names the unit's whole-chip snapshot, the rehearsal starts from
 the unit's own flash, its bad block marked. It differs from a sitting in that the FITs
-carry the emulator's tree, and the returns to recovery after a release are a reset of the
-machine.
+carry the emulator's tree, and the returns to recovery after a release, and step 3's restart, are a reset
+of the machine.
 
 ## The start chip, kept
 
@@ -183,7 +185,7 @@ runs and stands while the machine is stopped. No case asserts a time on the host
 |---|---|---|
 | A guard: a wait for a console line, an SSH answer, a services runner | the machine's clock (`/machine` `clock-ns`), for the seconds the case names; and 3,600 s of the host's clock for a machine that has stopped | `Guard`, `guarded`, `Console.until`, `answered` |
 | A services runner that says nothing while a line of its is waited for | 600 s of the machine's clock | `Runner.lines` |
-| A hold: the release up 180 s with no reset (`release-*`, `rollout`); 5 s for a stopped loader that must not restart | the machine's clock, with no reset in the hold, which makes it the guest's uptime | `machine_wait` |
+| A hold: the release up 180 s with no reset (`release-*`, `rollout`; 100 s for the one `rollout` fetches by TFTP); 5 s for a stopped loader that must not restart | the machine's clock, with no reset in the hold, which makes it the guest's uptime | `machine_wait` |
 | The deck held past the watchdog's period before the restart (`release-write` and its cut cases, 150 s) | the guest's own uptime, read over SSH at the hold's start and end | `restarted` in `xzboot/release_write.py` |
 | The hung kernel returned by the watchdog no sooner than 55 s after the loader started it (`auto-linux-hang`) | the machine's clock, from the loader's `WDOG1 started` line to the reset (`/machine` `reset-ns`) | `network_failure` |
 | A time a result reports (`seconds_to_root`, `write_seconds`, `stock_prompt_seconds`) | the machine's clock | |

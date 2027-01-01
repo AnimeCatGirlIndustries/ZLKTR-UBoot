@@ -19,8 +19,9 @@ packages, restore packages and logs are kept with the unit's records, outside th
 | Release | `release-hardware`: kernel and tree, no ramdisk; mounts `ubi0:system` read-only, then config and data read-write | the same kernel key |
 | System volume | the run file's `[rollout] system_volume` | zlktr-xz's root store |
 
-The rehearsal and the sitting use the same keys: the run file is committed with them before
-the rehearsal that the owner's word rests on.
+The rehearsal and the sitting use the same keys: the run file that names them is
+fixed before the rehearsal that the owner's word rests on. It is the committed one, or a private
+one, whose name and hash the run's record in validation.json holds.
 
 ## The layout
 
@@ -135,17 +136,19 @@ wired. A boot count with fallback to recovery was deferred (the owner, 2026-11-3
 
 ## What the rehearsal proves
 
-`rollout` ([testing](testing.md#the-rollout-rehearsal)) runs steps 1, 2 and 4 to 9 and the way
+`rollout` ([testing](testing.md#the-rollout-rehearsal)) runs steps 1 and 4 to 9, with 5a, and the way
 back in one emulated machine, from a chip holding what the run file says the unit holds (or the
 unit's own whole-NAND snapshot), with each writer allowed only its declared blocks. It also
 restarts with nothing served after the loader write and before kernel_b is written (the next
 loader must start the installed release from kernel_a). It holds the release 100 s by TFTP and
 3 minutes at each boot from kernel_a, with writes allowed inside `ubi` only. The restore
 packages are made the way step 3 makes them, before each write. Copy 2 (step 3) is not in it:
-`loader-install` runs that write.
+`loader-install` runs that write. Nor is step 2's whole-NAND snapshot: the case reads the loader
+and slot captures only.
 
 It differs from the sitting in that the release and recovery carry the emulator's tree, and
-the returns to recovery after a release are a reset of the machine.
+the returns to recovery after a release, and that restart with nothing served, are a reset of the
+machine.
 
 ## Open
 

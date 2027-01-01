@@ -26,7 +26,7 @@ way back from every point, each with its restore package made before the write, 
 | Kernel slots | reading, ECC, bad blocks, corrupt FITs, fallback A to B, the writers with power cuts | kernel_b and kernel_a written and booted; fallback from a rejected kernel_a to kernel_b |
 | Display and backlight | the mode and clocks from the tree; the 336 pad values read back; PWM1 at 64 % | white before the picture at a cold start and a wake, clean at a restart with the power kept, up to build 0c45dcf8; clean to magenta on build 0f33bab8 at two power-ons and a wake from standby ([display](display.md)); its 20 kHz kept by the kernel whose tree has it (6820ceec: 32,046 of 50,000 ns read back); the hand-over held by every kernel variant |
 | Release from flash | booted from kernel_a, held 3 minutes, SSH login, writes only inside ubi | booted, SSH, the supervisor and the deck |
-| The cut-over and its way back | the whole path from the unit's own snapshot, restores byte for byte outside ubi | done on the unit, step by step |
+| The cut-over and its way back | the whole path, from the unit's own snapshot and from a chip built to hold what the unit holds; restores byte for byte outside ubi | done on the unit, step by step |
 
 The emulator is not the hardware: it proves logic, order and the ROM's rules, not DDR margins,
 panel timing or the unit's network ([testing](testing.md#evidence-and-its-limits)).
@@ -50,12 +50,13 @@ evidence):
 
 | Sources | Cases |
 |---|---|
-| df5bd475, with zlktr-services cb2c1cb (2026-12-27 and 28) | `rollout`, `loader-a-install`, `loader-a-faults` (the way back after a cut, whole), 12 `auto-*` cases, `kernel-install-a`, `loader-states`, `loader-a-states`, 17 cases of diagnostic |
+| df5bd475, with zlktr-services cb2c1cb (2026-12-27 and 28) | `loader-a-install`, `loader-a-faults` (the way back after a cut, whole), 12 `auto-*` cases, `kernel-install-a`, `loader-states`, `loader-a-states`, 17 cases of diagnostic |
 | a3e406ab | `release-write` |
 | e7002047, the last of the clock's change | `auto-linux-hang`, `loader-install`, `loader-faults`, `loader-install-lost`, `kernel-install`, `kernel-faults`, `release-write-admitted`, `release-write-refused` |
 | 1e9a56e4, before the waits on SSH and on services runners took their last form | the two cut cases of `release-write`, `recovery-tftp`, `auto-slot-b`, `auto-tftp-missing`, `auto-server-missing`, `primary-stop`, `slot-a`, `secondary-cycle`, `hub-no-link`; the utility and release suites |
 
-Every case has passed on that clock, on loader build 64ac92ac (emulator v20261226-2).
+Every case has passed on that clock, on loader build 64ac92ac (emulator v20261226-2); `rollout`
+last on 0f33bab8 (emulator v20261231-1).
 
 Build 0f33bab8 differs from 64ac92ac in the backlight's period, levels and default in the
 board tree, the power controller's name there, and 64-bit arithmetic in U-Boot's
@@ -74,10 +75,10 @@ model as `loader-a-states` but a script that is not kept: 12 steps, 442 states, 
 complete loader, 0c45dcf8 or the new one. The count equals that of `loader-a-states` because the
 steps are the same; the starting chip is not.
 
-Not run on 0f33bab8: `rollout`, `release-write` and its cases, `auto-linux-hang`,
+Not run on 0f33bab8: `release-write` and its cases, `auto-linux-hang`,
 `loader-install`, `loader-faults`, the kernel-slot writers and the utility suite. The write was
 made from recovery and changed copy 1 only; the last passes of those cases are on 64ac92ac,
-above. So the full suite did not run on this build: the coordinating session decided that on
+above. `rollout` ran on it afterwards, with kernel 6820ceec ([below](#the-write-of-kernel-6820ceec-on-the-unit-2027-01-01)). So the full suite did not run on this build: the coordinating session decided that on
 2026-12-31, for this build alone, because the difference between the builds is the backlight.
 The rule in [testing](testing.md) stands for every other.
 
@@ -109,7 +110,8 @@ start with no network, a start from copy 2. Its starts from flash with nothing s
 
 ## The write of kernel 6820ceec on the unit, 2027-01-01
 
-On the owner's word for the whole sequence, in the order `rollout` rehearsed it that morning on
+On the owner's word, given once in the session that made it for a list naming each write and
+restart, in the order `rollout` rehearsed it that morning on
 loader 0f33bab8 (emulator v20261231-1, the record in validation.json: every step and the whole
 way back, the chip outside `ubi` then byte for byte the start's). The rehearsal wrote loader
 copy 1 as well; on the unit that was done before, above. Each slot's restore package was made
@@ -127,12 +129,16 @@ from a fresh capture before its write, and the system volume's old contents were
 
 After both starts from flash the health tool read every link, the programs, the screen, both
 decks and the network good, and no error in the kernel log. It could not judge the two sound
-outputs: it reads `/proc/asound`, which the release kernel leaves out (`SND_PROC_FS`). The sound
-DMA's interrupts were rising at both; the outputs were not listened to for this record. UBI
+outputs: it reads `/proc/asound`, which the release kernel leaves out (`SND_PROC_FS`). With the
+release started by TFTP the deck held both outputs open and its counts showed no underrun. The
+DMA controller's one interrupt count, which the two share, rose by about 700 a second then and
+after both starts from flash. The outputs were not listened to for this record. UBI
 attached with 1839 blocks good, eraseblock 1486 bad as before, none corrupted.
 
-Not done: a start of the new recovery from kernel_b, a start with no network, and the whole-NAND
-snapshot after the write ([cutover](cutover.md), step 10).
+Not done: a start of the new recovery from kernel_b ([cutover](cutover.md), step 5a), a start
+with no network, and the whole-NAND snapshots before and after the write (steps 2 and 10). What
+was compared with the earlier captures is the boot partition, the environment and both kernel
+slots, from the captures made before each slot's write.
 
 ## Measured on the unit on 2026-12-24, and not
 
