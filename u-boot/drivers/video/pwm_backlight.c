@@ -65,7 +65,7 @@ static int set_pwm(struct pwm_backlight_priv *priv)
 	int ret;
 
 	if (priv->period_ns) {
-		width = priv->period_ns * (priv->cur_level - priv->min_level);
+		width = (u64)priv->period_ns * (priv->cur_level - priv->min_level);
 		duty_cycle = div_u64(width,
 				     (priv->max_level - priv->min_level));
 		ret = pwm_set_config(priv->pwm, priv->channel, priv->period_ns,
@@ -254,7 +254,7 @@ static int pwm_backlight_of_to_plat(struct udevice *dev)
 		for (i = 1; i < count; i++)
 			for (j = 0; j < steps; j++)
 				priv->levels[x++] = (int)given[i - 1] +
-					((int)given[i] - (int)given[i - 1]) * j / (int)steps;
+					(int)div_s64(((s64)given[i] - given[i - 1]) * j, steps);
 		priv->levels[x] = given[count - 1];
 		free(given);
 	} else if (cell && count > index) {
