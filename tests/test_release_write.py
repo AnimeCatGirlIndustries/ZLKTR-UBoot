@@ -119,6 +119,10 @@ class Chip(unittest.TestCase):
 
 
 class Dispatch(unittest.TestCase):
+    def test_the_cases_are_in_the_recovery_suite(self):
+        self.assertIn("loader-install-lost", rehearse.RECOVERY_CASES)
+        self.assertIn("release-write-admitted", rehearse.RECOVERY_CASES)
+
     def run_case(self, case):
         called = []
         args = types.SimpleNamespace(release_write_start=(None, "start.img", {}))

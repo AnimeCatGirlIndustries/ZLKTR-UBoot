@@ -31,10 +31,23 @@ framework.
 
 ## When the light comes on
 
-With the light on within tens of milliseconds of the panel's signal and the PWM starting, cold
-starts showed a white or very bright first frame (seven builds tried, 2026-12-06 to 2027-01-01;
-two of them are also on record as clean once). At 200 ms every cold start watched was clean. Two
-causes fit and were not separated: the panel needs that long on a valid signal, or the LED driver
+What the owner saw of the loader's first frame at a cold start, by the time from the panel's
+signal and the PWM starting to `BL_EN`. A restart with the power kept was clean throughout.
+
+| Date | Build | Time | Seen |
+|---|---|---|---|
+| 2026-12-06 | 902229b8 | not known | very bright with a line, then settled |
+| 2026-12-06 | 38d05757 | 10 ms | the same |
+| 2026-12-06 | 97b8ea2f | 200 ms | clean |
+| 2026-12-06 | 4a0a9170-ab, e62b23e5 | none | the records disagree: clean once, and very bright with a line |
+| 2026-12-06 | cf54e799 | about 52 ms | very bright with a line |
+| 2026-12-06 | 58680191-ab | none | clean |
+| 2026-12-23 | 97c90f7b-ab | none | white, dark for a frame, then the magenta |
+| 2026-12-24, 2027-01-01 | 0c45dcf8 | none | white or garbage, then the magenta |
+| 2027-01-01 | 0f33bab8 | 200 ms, after a whole frame | clean at two power-ons and a wake from standby |
+
+Without the 200 ms most cold starts were bright or white and some are recorded as clean; with it
+none was anything but clean. Two causes fit and were not separated: the panel needs that long on a valid signal, or the LED driver
 (IS31BL3555, whose current the PWM sets) needs its trim running that long before `BL_EN`. So the
 loader gives both their time: the light only after a whole frame of the picture, and the trim
 200 ms before one rising edge on `BL_EN`. Three things hold it:

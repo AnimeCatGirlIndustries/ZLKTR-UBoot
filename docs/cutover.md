@@ -50,8 +50,9 @@ older contents. Take the new capture every time; do not rely on the plan to ask 
 | 9 | Nothing served; a restart, then the owner's power-on | `xs select --clear`; restart; power-on | config and data | the release from kernel_a, warm and cold |
 | 10 | Every capture, package, restore package, the flash-root save and the logs kept with the unit's records; a whole-NAND snapshot after; the run file's `[rollout] present`, `installed_system_volume` and `installed-*` images moved to what the unit now holds, at the latest with the next loader build (while the unit's loader is the build under test the cases that install it refuse such a start), and [status](status.md) to what each region holds | | none | the unit can be put back to any point, and the next rehearsal starts from what the unit holds |
 
-A whole-NAND snapshot is taken after each stage (read only), so the unit can be recreated
-from any point.
+A whole-NAND snapshot is taken after each stage (read only): the record of every region at that
+point, from which a region's restore package is made. Writing back a whole chip is not qualified
+([the NAND](nand-strategy.md#layout)).
 
 ## The way back
 

@@ -32,14 +32,20 @@ panel timing or the unit's network ([testing](testing.md#evidence-and-its-limits
 ## What has not run on build 0f33bab8
 
 Its records are in [validation.json](../reference/validation.json), under build manifests d68c0303
-and 0ab189b0 (the published copy of the same build). These cases have none there; their last
+(the published copy) and 0ab189b0 (another checkout's build of the same id). These cases have none there; their last
 passes are on build 64ac92ac, which differs from it in the backlight's settings, the 64-bit
 arithmetic of U-Boot's backlight driver and the power controller's name in the board tree:
 `utility-tftp`, `auto-linux-hang`, `loader-install`, `loader-faults`, `kernel-install`,
 `kernel-install-a`, `kernel-faults`, and the `release-write` cases.
 
-On the unit, not done with this build: a start with no cable, and a start from copy 2 or of the
-recovery in kernel_b.
+It was written without the full suite. That was decided on 2026-12-31 for this build alone, because
+it differs from the last one in the backlight; the rule in [testing](testing.md) stands for every
+other build.
+
+On the unit, not done with this build: a start with no cable, a start from copy 2 or of the
+recovery in kernel_b, and the whole-NAND snapshots before and after the write of 2027-01-01
+([writing the unit](cutover.md), steps 2 and 10). The boot partition, the environment and both
+kernel slots were captured before each slot's write.
 
 Build 410c3644, a 65,531-level backlight on a driver that overflowed, lights the panel near full
 current and is never to be written. Build 2f225ed5 is void: 0f33bab8 takes its place.
@@ -52,7 +58,10 @@ answer the jump at 15.95 s.
 
 Owed: the watchdog's margin (the loader's jump to the release's root mounted) as a stated
 figure, and a start with no cable, with whether port 6 reports a link then
-([architecture](architecture.md#the-network-step)).
+([architecture](architecture.md#the-network-step)). Owed by the deck's side, listed here until its
+project has them: audio period lateness over a held run with a track playing and the jog moved,
+the lights of PLAY, CUE, LOOP IN and LOOP OUT in each state, what the jog displays show in
+standby, and a jog trace across a start and stop.
 
 ## Remaining work
 

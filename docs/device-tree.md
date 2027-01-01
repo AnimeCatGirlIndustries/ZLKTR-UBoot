@@ -15,7 +15,8 @@ uv run xzboot check
 
 The import covers 30 SoC overrides, 17 pin groups, 197 pad assignments and the kernel's
 7 partitions (boot, bb1, env, kernel_a, kernel_b, ubi, bbt), which must tile the chip and
-leave the loader regions as captured. The [companion DTSI](../u-boot/arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi)
+leave the loader regions as read from the unit
+([hardware-audit.json](../reference/hardware-audit.json)). The [companion DTSI](../u-boot/arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi)
 holds the only U-Boot differences: UART before relocation, IPU1 only, the ramoops
 reservation, the reboot watchdog, and no Linux bootargs in the control tree (the package's
 own tree supplies them).
