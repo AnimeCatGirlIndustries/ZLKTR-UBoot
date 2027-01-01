@@ -1,17 +1,18 @@
 # Current status and remaining work
 
-## Last recorded hardware configuration (2026-12-24)
+## Last recorded hardware configuration (2027-01-01)
 
 | Region | Holds | Since |
 |---|---|---|
-| Loader copies 1 and 2 | build 0c45dcf8: the boot server from its answer to the loader's class, then TFTP (skipped with no link on any of the switch's jacks), then kernel_a, then kernel_b; no factory address record needed; the display from the board tree. Build 0f33bab8 (the panel lit once, after its picture; the backlight at 20 kHz) is the next to be written, and is not yet; what has run on it is below. It takes the place of 64ac92ac, which was never written | 2026-12-24 |
+| Loader copy 1 | build 0f33bab8: as copy 2's below, with the panel lit once, after its picture, and the backlight at 20 kHz | 2027-01-01 |
+| Loader copy 2 | build 0c45dcf8: the boot server from its answer to the loader's class, then TFTP (skipped with no link on any of the switch's jacks), then kernel_a, then kernel_b; no factory address record needed; the display from the board tree. Kept as the way back: a start from it shows white before the picture | 2026-12-24 |
 | kernel_a | the release FIT of kernel 5673a1b1 (no ramdisk; root `ubi0:system`, the supervisor's development plan with SSH; kexec) | 2026-12-24 |
 | kernel_b | the recovery FIT of kernel 5673a1b1 (root 185ec1d3) | 2026-12-24 |
 | ubi | system volume 2521eee2 (zlktr-xz da531f1, zlktr-core dfcca8f); config and data kept since the flash root was laid out | 2026-12-24 |
 | env | the unit's identity, never written | stock |
 
 With nothing served by TFTP the unit boots the release from kernel_a. Seen on the unit: the
-magenta frame recorded as lit cleanly warm and cold (contradicted since: white at a cold start on 2026-12-23 and 2026-12-24, [display](display.md)); the kernel holds the handed-over
+magenta frame recorded as lit cleanly warm and cold (contradicted since: white at a cold start on 2026-12-23 and 2026-12-24, and gone with build 0f33bab8, [display](display.md)); the kernel holds the handed-over
 display (simpledrm, then imx-drm) through its turning off of unused clocks; SSH, the supervisor
 and the deck up; the release taking the watchdog over. How it got there, step by step, with the
 way back from every point, each with its restore package made before the write, is [cutover](cutover.md).
@@ -23,7 +24,7 @@ way back from every point, each with its restore package made before the write, 
 | ROM and loader copies | the ROM's choices on the captured ROM; every interrupted loader write (about 900 states) starts a known loader | both copies installed and restored several times through the declared-bytes writer; copy-2 selection and primary entry |
 | Network boot | DHCP and TFTP, missing and corrupted files, no link, five ARP tries | TFTP boots on every restart of the sittings; the no-link skip to kernel_a; the TFTP window |
 | Kernel slots | reading, ECC, bad blocks, corrupt FITs, fallback A to B, the writers with power cuts | kernel_b and kernel_a written and booted; fallback from a rejected kernel_a to kernel_b |
-| Display and backlight | the mode and clocks from the tree; the 336 pad values read back; PWM1 at 64 % | white before the picture at a cold start and a wake, clean at a restart with the power kept, up to build 0c45dcf8 ([display](display.md)); build 0f33bab8 not seen; the hand-over held by every kernel variant |
+| Display and backlight | the mode and clocks from the tree; the 336 pad values read back; PWM1 at 64 % | white before the picture at a cold start and a wake, clean at a restart with the power kept, up to build 0c45dcf8; clean to magenta on build 0f33bab8 at two power-ons and a wake from standby ([display](display.md)); its 20 kHz kept by the kernel whose tree has it (6820ceec: 32,046 of 50,000 ns read back); the hand-over held by every kernel variant |
 | Release from flash | booted from kernel_a, held 3 minutes, SSH login, writes only inside ubi | booted, SSH, the supervisor and the deck |
 | The cut-over and its way back | the whole path from the unit's own snapshot, restores byte for byte outside ubi | done on the unit, step by step |
 
@@ -32,8 +33,8 @@ panel timing or the unit's network ([testing](testing.md#evidence-and-its-limits
 
 ## Evidence by loader build
 
-The four full suites (diagnostic, utility, recovery, release) passed on build 0c45dcf8, the
-build on the unit (2026-12-23; the entries of the release and utility suites in
+The four full suites (diagnostic, utility, recovery, release) passed on build 0c45dcf8, now
+in copy 2 (2026-12-23; the entries of the release and utility suites in
 validation.json have since been replaced by their passes on 64ac92ac, as a suite's entry is
 its last full pass). The recovery suite's 33 cases are held as three selected runs (21, 10 and 2
 cases) beside an older full pass, because one run of all of them exceeds the two hours a
@@ -93,6 +94,18 @@ kernel with the new tree is written.
 `rollout` on df5bd475 ran its last step, which the passes before it had skipped: the UBI
 partition, updated and then restored from the update's save, attaches with 1840 blocks good,
 none bad or corrupted, no UBI warning and no write.
+
+## The write of build 0f33bab8 on the unit, 2027-01-01
+
+From recovery (kernel 5673a1b1, over TFTP), on the owner's word, copy 1 alone: 12 steps in
+about 30 s, each read back; copy 2, the environment and both kernel slots byte for byte as
+before. The capture taken first held the same boot partition, `kernel_b` and environment as
+the end of the 2026-12-24 sitting. Then three starts with the power off before them, the boot
+server serving the deck's image on kernel 6820ceec: two power-ons by the switch and a wake
+from standby, each clean to magenta (the owner). The logs of the second power-on and the
+wake were read: loader 0f33bab8, a cold start, the config and data volumes closed in order
+before it. The first power-on's log was not read. Not done on the unit with this build: a
+start from flash with nothing served, a start with no network, a start from copy 2.
 
 ## Measured on the unit on 2026-12-24, and not
 

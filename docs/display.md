@@ -6,8 +6,8 @@ backlight lit by the board alone once a whole frame of it has been scanned, its 
 200 ms before its enable. Every kernel variant takes the running display over (simpledrm
 holding the tree's simple-framebuffer clocks, then imx-drm). Seen on the unit: the hand-over
 held in recovery and release (2026-12-06). Up to build 0c45dcf8 the panel was lit before the
-picture and showed white at a cold start (below); the build that lights it after the picture
-has not been seen on the unit yet.
+picture and showed white at a cold start (below). Build 0f33bab8 lights it after the picture
+and came up clean on the unit at two power-ons and a wake from standby (2027-01-01).
 Jog displays use separate controllers and are outside this change.
 
 ## Source and sequence
@@ -66,14 +66,16 @@ with the power kept was clean throughout.
 | 2026-12-06 | 58680191-ab | none | recorded clean warm and cold (8b632adf; carried unchanged in [status](status.md) when 97c90f7b-ab was written on 2026-12-11, with no observation of that date) |
 | 2026-12-23 | 97c90f7b-ab | none | white for a frame or two, dark for a frame, then the magenta |
 | 2026-12-24 | 0c45dcf8 (frame count ten) | none | a frame or two of white or garbage, then the magenta, at a cold start and at a wake from standby |
+| 2027-01-01 | 0c45dcf8 | none | white at a start with the power off before it, hours before the write of 0f33bab8 |
+| 2027-01-01 | 0f33bab8 (lit by the board alone, after one whole frame of the picture) | 200 ms, after the frame | clean to magenta at two power-ons and a wake from standby |
 
 What the record supports: with no time or tens of milliseconds between the signal's start and
 the light, a cold start shows a bright or white first frame or two; with 200 ms it was clean.
 Two causes fit and the trials do not separate them: the panel needs that long on a valid signal
 before it shows the picture, or the LED driver (IS31BL3555; PWM1 is its current trim, low
 meaning full current, and it sits low from the backlight's probe until the PWM starts) needs
-its trim running that long before `BL_EN`. This build gives both their time: the light only
-after a whole frame of the picture, and the trim 200 ms before the enable.
+its trim running that long before `BL_EN`. Build 0f33bab8 gives both their time, the light only
+after a whole frame of the picture and the trim 200 ms before the enable, and came up clean.
 
 Wrong turns, on record so they are not taken again:
 
@@ -149,9 +151,8 @@ The order agrees. The difference is the enable itself: one edge here, the pulse 
 200 ms after the trim was seen clean on this unit (2026-12-06), and one edge starts the driver
 from off with the display running (the kernel's record). Stock's pulse was tried here only
 while the panel was being lit before the picture (builds 2d258634 and cf54e799), so it has not
-been tried in its right place. What settles it: the owner watching a cold start and a wake
-from standby on this build. If white still shows, the next trial is stock's pulse after the
-picture and the trim, in the backlight driver, as its own build.
+been tried in its right place. It is not needed: with one edge, build 0f33bab8 was clean at
+two power-ons and a wake from standby, the owner watching (2027-01-01).
 
 The upstream glitch-avoiding LDB parent switch runs in `board_early_init_f()`,
 before UART/NAND setup, because it temporarily gates shared clock parents. The
