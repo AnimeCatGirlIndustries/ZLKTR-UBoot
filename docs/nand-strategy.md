@@ -23,8 +23,8 @@ the kernel project's tree, which the loader's tree carries ([device-tree](device
 One block is bad: eraseblock 1486 at `0x0b9c0000`, inside `ubi` (its PEB 1286), marked at the
 spare area's first byte of its first two pages.
 
-A restore of the whole chip is not qualified: the way back is by region, each with its own
-restore package. The bad block's cells were never read, and a dump holds `0xff` in its place.
+A restore of the whole chip is not qualified. The way back is by region: the loader copies and the
+kernel slots by their restore packages, `ubi` by `xs flashroot restore`. The bad block's cells were never read, and a dump holds `0xff` in its place.
 
 MTD reports every partition writable, and U-Boot's `nand` commands enforce nothing: what may be
 written is the writers' declared blocks, not a protection of the chip.

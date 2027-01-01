@@ -48,10 +48,10 @@ older contents. Take the new capture every time; do not rely on the plan to ask 
 | 7 | The release FIT by TFTP once, before it goes into a slot: root mounted, supervisor up, held 3 minutes with no reset | `xs select <release>`; restart | config and data (the supervisor's mounts) | the release on the unit |
 | 8 | Back to recovery first (step 7 leaves the release running, and the slot writer runs only from recovery): `xs select <recovery>`, a restart on the owner's word. Then kernel_a: a new capture, the install and restore packages; plan, install | as 5 with `--slot a`, the release package | kernel_a | |
 | 9 | Nothing served; a restart, then the owner's power-on | `xs select --clear`; restart; power-on | config and data | the release from kernel_a, warm and cold |
-| 10 | Every capture, package, restore package, the flash-root save and the logs kept with the unit's records; a whole-NAND snapshot after; the run file's `[rollout] present`, `installed_system_volume` and `installed-*` images moved to what the unit now holds, at the latest with the next loader build (while the unit's loader is the build under test the cases that install it refuse such a start), and [status](status.md) to what each region holds | | none | the unit can be put back to any point, and the next rehearsal starts from what the unit holds |
+| 10 | Every capture, package, restore package, the flash-root save and the logs kept with the unit's records; a whole-NAND snapshot after; the run file's `[rollout] present`, `installed_system_volume` and `installed-*` images moved to what the unit now holds, at the latest with the next loader build (while the unit's loader is the build under test the cases that install it refuse such a start), and [status](status.md) to what each region holds | | none | the unit can be put back to any point, region by region, and the next rehearsal starts from what the unit holds |
 
 A whole-NAND snapshot is taken after each stage (read only): the record of every region at that
-point, from which a region's restore package is made. Writing back a whole chip is not qualified
+point, and what `xs flashroot restore` can put `ubi` back from. Writing back a whole chip is not qualified
 ([the NAND](nand-strategy.md#layout)).
 
 ## The way back
