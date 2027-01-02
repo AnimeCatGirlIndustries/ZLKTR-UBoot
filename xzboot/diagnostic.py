@@ -317,14 +317,14 @@ START_WORDS = (
 
 
 def start_words(args, out, name):
-    """Each word a restart can leave, on a unit with the image in both slots and no cable: the loader takes the word
+    """Each word a restart can leave, on a unit with the image in both slots and no file served: the loader takes the word
     and clears it, keeps the register's bits that are the kernel's, shows the picture that goes with it, reads the slot
     it asks for first, and tells Linux the word and the copy. One machine, which a reset takes from each start to the next."""
     with Case(out, name) as case:
         package = args.package[0].read_bytes()
         chip(args, case.nand, args.build, args.build, dict(a=package, b=package))
         before = case.keep("before.img")
-        with guest(args, case.nand, case.directory / "boot-1", case.tftp, link=False) as (console, qmp, void):
+        with guest(args, case.nand, case.directory / "boot-1", case.tftp) as (console, qmp, void):
             stop_loader(console, void, args.seconds)
             require("Start: copy 1, no word" in console.data.decode(errors="replace"), "a power-on left a word")
             for word, second, colour, slot, told in START_WORDS:

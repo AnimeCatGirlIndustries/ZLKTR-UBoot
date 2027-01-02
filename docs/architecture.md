@@ -26,8 +26,9 @@ each section; this page says how the pieces fit.
 2. **A DDR plugin** inside the loader image sets up the memory. It is a port of the
    vendor's 85 DDR register writes ([port.md](port.md)).
 3. **U-Boot starts.** Board code notes whether it was entered as the secondary copy and
-   clears that bit, so the next reset returns to copy 1 (`xdj_xz.c`). It puts a solid
-   magenta 800x480 frame on the panel ([display.md](display.md)) and brings up the
+   [the word a restart left](#the-word-a-restart-leaves), and clears both, so the next reset
+   returns to copy 1 with no word (`xdj_xz.c`). It puts one solid colour on the panel, magenta,
+   or amber when recovery is asked for ([display.md](display.md)), and brings up the
    Ethernet hub the way the stock software does (`ethernet.c`).
 4. **Identity.** The U-Boot environment lives only in RAM. The board reads the factory
    environment region of NAND only to find a CRC-checked Ethernet address, and runs
@@ -50,9 +51,9 @@ The boot command is written out in full in `board/pioneerdj/xdj_xz/boot.c`. In o
    verifies, the loader boots it.
 2. **The kernel slots, in the order of the entry.** Slot A holds the kernel the unit
    runs and slot B holds recovery. On a plain start (copy 1, or the ROM's own fallback
-   from a copy 1 it could not read) the order is A, then B. When a restart named the
-   second copy (the persistent secondary selection, with copy 1's header intact), that is
-   the request for recovery, and the order is B, then A. The `xzslot` command reads a FIT
+   from a copy 1 it could not read) the order is A, then B. When the restart left a word for
+   recovery, or named the second copy (the persistent secondary selection, with copy 1's
+   header intact), that is the request for recovery, and the order is B, then A. The `xzslot` command reads a FIT
    from a slot (see [Kernel slots](#kernel-slots)). The first one that reads and verifies
    is booted.
 3. **If every source fails**, the loader prints `XZ_SLOT_BOOT_FAILED`. Then:
@@ -63,12 +64,13 @@ The boot command is written out in full in `board/pioneerdj/xdj_xz/boot.c`. In o
      back from an unreadable copy 1.
 
 Linux learns which source booted it from `zlktr.source=tftp`, `nand-a` or `nand-b`, which
-the loader appends to the kernel command line.
+the loader appends to the kernel command line, with the copy it is (`zlktr.copy=1` or `2`) and the
+word, when there was one (`zlktr.start=`).
 
 Both orders are in the one build, and its `contract.json` records them as `order` and
 `recovery_order`. While copy 1's header is unusable the ROM enters copy 2 by its own
-fallback, which is a plain start: recovery cannot then be asked for by the restart
-selection. It is reached only when slot A fails or from the network, and when every
+fallback, which is a plain start unless the restart left a word: naming the second copy
+cannot then ask for recovery. Without a word it is reached only when slot A fails or from the network, and when every
 source fails the loader stops at its console instead of restarting. Neither order counts failed boots: a kernel that boots and then panics is booted again on each reset. A boot
 count is not implemented.
 
@@ -115,7 +117,8 @@ root from flash.
 - **Only a FIT** is accepted: legacy images are not built in, and `bootm` is the FIT command too.
 - **The kernel command line** comes from the image's device tree (`/chosen/bootargs`).
   The loader clears its own `bootargs` so nothing overrides it, and appends only
-  `zlktr.source`.
+  `zlktr.source`, `zlktr.copy` and, after a restart that left a word, `zlktr.start`. It refuses a
+  tree that names one of them itself.
 - **The loader's build id** is placed in `/chosen/zlktr,u-boot-build`, and said on the console as `Build: ID` before the identity is read.
 - **FITs are made by** ZLKTR-Services' `xs package --loader BUILD`, from a spec. It takes
   the addresses and the configuration name from the build's contract (below).
@@ -166,6 +169,25 @@ loading, so the next restart is copy 1's again. `xs bootloader restart --mode se
 it from recovery by the kernel's named restart. A crash before U-Boot has cleared the bit
 keeps copy 2 selected across warm restarts.
 
+## The word a restart leaves
+
+A restart can say how the next start is to go, as one number in bits 4:2 of the same register. The
+kernel writes it ([its spec](../../xz-linux/xz/docs/kernel/spec/README.md), "The restart words"); the
+loader takes it where it takes bit 30, before anything of its own can hang, and clears both, so a
+watchdog's reset repeats nothing. Bits 0 and 1 are the kernel's, and the loader leaves them.
+
+| Bits 4:2 | Word | The loader |
+|---|---|---|
+| 0, 1 | none (a power-on), `normal` | as it starts without one |
+| 2 | `maintenance` | amber; slot B, then A; `zlktr.start=maintenance` |
+| 3 | `update` | the same; `zlktr.start=update` |
+| 4 | `failed`: the deck's program would not stay up | the same; `zlktr.start=failed` |
+| 5 to 7 | no word | as with none |
+
+The network still comes before the slots, as at every start. The word goes with either copy; a restart
+that names copy 2 and leaves no word is for recovery too, and amber. A word is a hint: a start that
+loses it is a plain one.
+
 ## The compiled settings that hold this
 
 | Setting | Purpose |
@@ -174,7 +196,7 @@ keeps copy 2 selected across warm restarts.
 | `BOOTDELAY=-1` | The compiled default; the board always sets `bootdelay=1` with its boot command |
 | `NET_RETRY_COUNT=5`, `ARP_TIMEOUT=1000` | The ARP tries (also scales TFTP's default count, which the boot command overrides) |
 | `BOOTM_LINUX` on; the other `bootm` systems and `CMD_ELF` off | Only our Linux boot path is built |
-| `OF_BOARD_SETUP` | Adds `zlktr.source` after the FIT is verified |
+| `OF_BOARD_SETUP` | Adds `zlktr.source`, `zlktr.copy` and `zlktr.start` after the FIT is verified |
 | `SYSRESET_WATCHDOG`, `IMX_WATCHDOG`; `WATCHDOG_AUTOSTART` off | WDOG1 is the reset, and is idle until the jump to Linux. Once started it cannot be stopped: the kernel or supervisor must service it, and a kernel started by kexec inherits it |
 
 U-Boot's NAND write and erase commands still exist at its prompt: this is not hardware write

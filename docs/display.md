@@ -1,8 +1,9 @@
 # The loader's display
 
 The loader lights the main screen in `board_late_init()`, before a kernel is loaded: the
-panel's mode, its clocks and the backlight from the board tree, a solid magenta frame, and the
-backlight once a whole frame of it has been scanned. Every kernel variant takes the running
+panel's mode, its clocks and the backlight from the board tree, a frame of one solid colour, and the
+backlight once a whole frame of it has been scanned. The colour says which kernel the start asks for
+first: magenta the release's, amber recovery's ([the word a restart leaves](architecture.md#the-word-a-restart-leaves)). Every kernel variant takes the running
 display over (simpledrm, then imx-drm). On the unit it comes up clean to magenta at power-on
 and at a wake from standby, and the hand-over holds (2027-01-01, build 0f33bab8). The jogs'
 displays are not the loader's.

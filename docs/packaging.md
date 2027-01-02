@@ -38,7 +38,7 @@ target, input digest, ambiguous flags or unsafe memory layout.
 The manifest records original input hashes separately from the packaged DTB,
 which receives the complete bootargs and derived `zlktr.image` identity. Changing
 boot policy changes FIT bytes. The loader clears `bootargs`, so the DTB's line is
-the one Linux sees; the boot route adds `zlktr.source`. TFTP publication alone does
+the one Linux sees; the boot route adds `zlktr.source`, `zlktr.copy` and, after a restart that left a word, `zlktr.start`. TFTP publication alone does
 not start the image.
 
 The FIT uses the addresses below. Each build publishes them, with the boot file,
