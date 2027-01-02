@@ -149,9 +149,10 @@ The image's own stands from there through the kernel's start, to the program's f
 - The light's order does not change: the picture in memory, a whole frame of it scanned, the trim,
   200 ms, `BL_EN`. The later change of picture writes the buffer being scanned and touches neither
   the light nor the scan-out, so one frame can show parts of both.
-- Each picture is a run-length table made by the build from a source kept in this repository, its
-  words included: the loader has no font. Their size together has a bound that `xzboot check`
-  holds, set when the pictures are drawn. Build 0f33bab8 is 405,548 bytes of a copy's 1 MiB; one
+- Each picture is a run-length table of RGB565 kept in this repository, its words included: the
+  loader has no font. Core's painter makes it on the host from a drawing in Core's scene, and the
+  file names the Core commit, so the loader builds with no Core beside it. The two together have a
+  bound that `xzboot check` holds, 64 KB until the pictures are drawn. Build 0f33bab8 is 405,548 bytes of a copy's 1 MiB; one
   raw frame would be 768,000.
 - `/bootstage`'s first record becomes `picture visible`. No record says which picture.
 - A kexec runs no loader and shows neither: the kernel's shutdown turns the panel off.
