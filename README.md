@@ -43,7 +43,7 @@ The documents that matter most:
 - [docs/nand-strategy.md](docs/nand-strategy.md): the NAND's layout and the rules for what it holds.
 - [docs/testing.md](docs/testing.md): the emulator suites and what they prove.
 - [docs/cutover.md](docs/cutover.md): writing the loader copies, the kernel slots and the system volume on the unit, and the way back.
-- [docs/flash-tool.md](docs/flash-tool.md): the adopted design, with no code yet, of the unit's own tools, a release as a package, and an update from the Mac or a stick.
+- [docs/flash-tool.md](docs/flash-tool.md): the adopted design, in part built, of the unit's own tools, a release as a package, and an update from the Mac or a stick.
 - [docs/status.md](docs/status.md): what is done and what is not.
 
 ## Build and test
