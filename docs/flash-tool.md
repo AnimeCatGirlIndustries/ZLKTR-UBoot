@@ -41,7 +41,7 @@ three volumes. A tool finds each by the partition names and sizes of the running
 | `zlktr-mount`, `zlktr-dismount` | `config`, `data`, `system`, `usb1` or `usb2`, and a directory | a volume, or the stick in that socket (exFAT), mounted (read-only unless `--write`), and let go, its data written out first |
 | `zlktr-release` | `check`, `compare`, `apply --saves DIR` or `--no-backup`, the package as a file or on standard input | a whole release, over the same libraries. `compare` prints what differs and the steps that are left, in order |
 | `zlktr-restart` | `normal` or `secondary` | today's `recovery-reboot`, moved |
-| `zlktr-load` | a FIT on standard input, or `--release FILE` for the recovery in a package; `--start` | puts that kernel in memory for kexec, with the unit's own address in its tree; writes nothing. The start is the supervisor's own orderly stop, which finds a loaded kernel and starts it: `--start` asks for it, and the deck asks itself. `--release` adds the word `zlktr.go` to the command line; it is the deck's way, and the Mac sends the FIT. `--unload` takes a loaded kernel out again, as the deck does when the restart is not reached: a later restart would else start recovery. This one and `zlktr-release` are in the utility and system images too; there `zlktr-release` only checks and compares |
+| `zlktr-load` | a FIT on standard input, or `--release FILE` for the recovery in a package; `--start` | puts that kernel in memory for kexec, with the unit's own address in its tree; writes nothing. The start is the supervisor's own orderly stop, which finds a loaded kernel and starts it: `--start` asks for it, and the deck asks itself. `--release` adds the word `zlktr.go` to the command line; it is the deck's way, and the Mac sends the FIT. `--unload` takes a loaded kernel out again, as the deck does when the restart is not reached, removing the go with it: a later restart would else start recovery. This one and `zlktr-release` are in the utility and system images too; there `zlktr-release` only checks and compares |
 
 Rules they all keep:
 
@@ -69,8 +69,9 @@ Rules they all keep:
 
 Today's loader and slot packages hold the partition before and after, made on the Mac from a capture of the unit. They go. The tool
 gets the plain loader or FIT, and writes it through the kernel's error correction; only the ROM's four control blocks are made and written raw.
-The first test of the lift is that the chip then holds, bit for bit, what today's package writes. If it does not for a loader copy,
-the release carries that copy's raw blocks instead, and the rest of this stands.
+The kernel writes a loader copy as today's package does, every bit that the error correction covers (`loader-kernel-ecc`, 2027-01-01, on the emulator; [testing](testing.md)). The last two bytes of
+a page's 2,112 are covered by nothing and read by nobody: the package and the stock software have them 0, the kernel leaves them erased. The captured ROM starts both copies written so. On the unit that is first
+seen in step 6 of an update, where copy 2 starts while copy 1 is as it was.
 
 ## A release is a package
 
@@ -128,7 +129,7 @@ The first of these that applies is the next step:
 - Linux is told the loader's build, not the copy. In step 6 copy 1 or the running system still differs, so the build of T says it was copy 2; with the same loader in both it does not matter which. A set of saves may hold two loaders, as the unit does today: T's is then the one for copy 2.
 - A step whose content T does not have, as in a set of saves that never held that region or holds it not whole, ends the update there with nothing changed by it. A release package has every region.
 - When the restart of step 6 comes up as anything else, the update ends there, before copy 1. The set of saves notes the restart before it is made, and the note is removed when T's recovery comes up from `kernel_b` by T's loader. While the note stands nothing restarts by itself: the
-  update stops and says so. A person's new go, on the Mac or on the deck, removes the note, so an update cut after the restart is finished as any other. With `--no-backup` there is no set to note it in, and `apply` only says that the restart is next.
+  update stops and says so. A person's new go, on the Mac, on the deck or written on the stick by a computer, removes the note, so an update cut after the restart is finished as any other. With `--no-backup` there is no set to note it in, and `apply` only says that the restart is next.
 - Closing `kernel_a` is new: today a cut in `system` leaves a release that cannot mount its root and restarts without end.
 
 **Saves.** A tool has nowhere safe to keep what it is about to overwrite, as the unit's memory goes with the power. So before its first write a region's content is streamed to the Mac, or put on the stick, and read back there.
@@ -193,9 +194,9 @@ environment writers' follow): each check there has a case for the Zig tool befor
 
 | # | Lifted | From | Its first test |
 |---|---|---|---|
-| 1 | the lock, and the libraries' chip: geometry, a block erased, programmed and read back, `mtd-block-write` and `recovery-reboot` | ZLKTR-XZ `src/recovery/`, `src/os/mtd.zig` | first of all, a loader copy written through the kernel's error correction gives the same bits as today's package, on the emulator; then the recovery start of ZLKTR-XZ, with the programs taken from zlktr-tools |
+| 1 | the lock, and the libraries' chip: geometry, a block erased, programmed and read back, `mtd-block-write` and `recovery-reboot` | ZLKTR-XZ `src/recovery/`, `src/os/mtd.zig` | first of all `loader-kernel-ecc` (done); then the recovery start of ZLKTR-XZ, with the programs taken from zlktr-tools |
 | 2 | `zlktr-state`, `zlktr-backup` | Services' captures | they say of a prepared chip what it was prepared with; a bad block, and a page past mending, each said |
-| 3 | `zlktr-flash kernel_a`, `kernel_b`; the FIT packaging comes here | `delivery/slot.py`, `image/package.py`, and `xzboot slot-package` here | `kernel-install`: the same chip, bit for bit, as today's package leaves; then `kernel-cut`, `kernel-refused`, and a closed slot |
+| 3 | `zlktr-flash kernel_a`, `kernel_b`; the FIT packaging comes here | `delivery/slot.py`, `image/package.py`, and `xzboot slot-package` here | `kernel-install`: the same chip as today's package leaves, but for each page's last two bytes; then `kernel-cut`, `kernel-refused`, and a closed slot |
 | 4 | `zlktr-flash loader-1`, `loader-2` | `delivery/bootloader.py`, `image/bootloader.py`, and `xzboot boot-package` here | a loader's own length and hash at its end, in the build here; the same for both copies; the model's every interrupted state over the blocks `--plan` prints; then the cut, refused and lost-connection cases |
 | 5 | `zlktr-flash system`, `zlktr-format`, `zlktr-mount`, `zlktr-dismount` | `delivery/flashroot.py` | `config` and `data` the same before and after; a power cut in the volume's update (today's case stops the write, not the power) |
 | 6 | `zlktr-flash env` | `delivery/bootenv.py` | another unit's block refused; a cut write put right from the backup |

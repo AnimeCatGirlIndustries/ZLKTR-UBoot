@@ -75,6 +75,13 @@ The two cases cover about 900 states and seven boots in about a minute. The mode
 unsafe order (copy 1 written while the FCBs still name it), it rejects the write from
 the first programmed page.
 
+## A loader copy written by the kernel
+
+`loader-kernel-ecc` gives recovery's kernel the plain loader for both copies, through its own error correction, and
+compares the chip with the loader package: every byte is the same but the last two of each written page's 2,112, which
+lie past the four ECC blocks. The package has them 0, the kernel leaves them erased. The captured ROM then starts copy 1,
+and copy 2 with copy 1's header erased. It is the ground of the writer to come ([flash tool](flash-tool.md)); about a minute and a half.
+
 Kernel-slot writes have no host state check yet. A half-written slot is rejected by the
 FIT's hashes, which `auto-slot-b-corrupt` and the diagnostic slot cases prove by boot.
 
