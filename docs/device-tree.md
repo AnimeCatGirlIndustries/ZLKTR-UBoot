@@ -13,7 +13,7 @@ uv run xzboot build
 uv run xzboot check
 ```
 
-The import covers 30 SoC overrides, 17 pin groups, 197 pad assignments and the kernel's
+The import covers 30 SoC overrides, 18 pin groups, 205 pad assignments and the kernel's
 7 partitions (boot, bb1, env, kernel_a, kernel_b, ubi, bbt), which must tile the chip and
 leave the loader regions as read from the unit
 ([hardware-audit.json](../reference/hardware-audit.json)). The [companion DTSI](../u-boot/arch/arm/dts/imx6q-xdj-xz-u-boot.dtsi)
@@ -32,15 +32,15 @@ the tree, checked against its configuration (`build/xdj-xz*/.config`):
 | Part of the tree | In the loader |
 |---|---|
 | `iomuxc` `pinctrl-0` = `hoggrp` (the parked and spare pads at the board's pulls) | **Applied.** `CONFIG_PINCTRL_FULL`: the pin controller's default state is selected after its probe (`drivers/core/device.c`), which every boot does early for UART1 |
-| Every other group's GPIO-mode pins: the lines beside the microcontrollers' buses (`ERP_REQ`, `ERP_CONT`, `ERP_WRITE`, `PNL_REQ`, `PNL_CONT` in `ecspi4grp`), the SPI chip selects, `USBAHUB_xRST` | **Applied** in `board_init` from the compiled tree's cells ([xdj_xz.c](../u-boot/board/pioneerdj/xdj_xz/xdj_xz.c), `xz_tree_gpio_pads`). Without it they keep the SoC's reset setting (a 100k pull-up) through the ROM and the loader, and `ERP_CONT` and `PNL_CONT` read asserted. Function pads (SPI) are left to the drivers that use them, and the audio links' are the next row's |
-| `audmuxgrp`, the audio links' eight pads | **Taken off the links** by the loader's first code, the plugin the ROM runs before it loads the rest ([plugin.S](../u-boot/board/pioneerdj/xdj_xz/plugin.S)). A restart with no ordered stop (a panic, the watchdog) keeps the pads' functions and puts the audio mux back to its defaults (both read on the unit at the kernel's probe of the mux; the values and the date are in the kernel project's audio spec, "The links through a restart"). By the reference manual those defaults drive the mixer DSP's clocks and deck 1's data while the outputs' mute is open. The kernel puts the pads back once its routes are written. Left: the ROM's own time before the plugin. Case `audio-pads` |
+| Every other group's GPIO-mode pins: the lines beside the microcontrollers' buses (`ERP_REQ`, `ERP_CONT`, `ERP_WRITE`, `PNL_REQ`, `PNL_CONT` in `ecspi4grp`), the SPI chip selects, `USBAHUB_xRST`, and the audio links' eight pads at rest (`audmuxrestgrp`) | **Applied** in `board_init` from the compiled tree's cells ([xdj_xz.c](../u-boot/board/pioneerdj/xdj_xz/xdj_xz.c), `xz_tree_gpio_pads`). Without it they keep the SoC's reset setting (a 100k pull-up) through the ROM and the loader, and `ERP_CONT` and `PNL_CONT` read asserted. Function pads (SPI) are left to the drivers that use them. The audio pads are off the links before this (the next row): here they get their mux again and their pad control, with the output driver off on the six that only receive |
+| `audmuxgrp`, the audio links' eight pads | **Taken off the links** by the loader's first code, the plugin the ROM runs before it loads the rest ([plugin.S](../u-boot/board/pioneerdj/xdj_xz/plugin.S)). A restart with no ordered stop (a panic, the watchdog) keeps the pads' functions and puts the audio mux back to its defaults (both read on the unit at the kernel's probe of the mux; the values and the date are in the kernel project's audio spec, "The links through a restart"). By the reference manual those defaults drive the mixer DSP's clocks and deck 1's data while the outputs' mute is open. The kernel puts the pads back once its routes are written. Left: the ROM's own time before the plugin. Case `audio-pads`, which counts the plugin's write of each pad and `board_init`'s |
 | `uart1grp`, `enetgrp` | Applied when those devices probe |
 | `backlightgrp` | **Applied** when the `backlight` node's driver probes; the board code sets neither pad |
 | `gpmi_nandgrp`, the LAN switch reset pad | Not used: the board code sets these pads itself ([xdj_xz.c](../u-boot/board/pioneerdj/xdj_xz/xdj_xz.c), [ethernet.c](../u-boot/board/pioneerdj/xdj_xz/ethernet.c)), to the same values the tree has (checked 2026-12-05) |
 | GPIO hogs (`usb-a-hub-rst` gpio3_31, `lan-switch-rst` gpio4_31, both output-high) | **Applied**: `CONFIG_GPIO_HOG`, when the loader probes gpio3 and gpio4. The board code also drives `LANHUB_xRST` high before the switch's set-up |
 | PMIC and its rails | Not used: no I2C, `DM_PMIC` or `DM_REGULATOR`. The loader runs on whatever the PMIC holds. After a warm or watchdog reset that is Linux's choice (VGEN1 to 4 and 6 off, which feed only test points); the loader was shown to boot by TFTP that way on the unit |
 | `backlight` (`brightness-levels <3300 0>`, default 1184) | **Used**: U-Boot's `pwm_backlight` driver takes the period, the levels and the default from it ([display](display.md)) |
-| Audio, microcontroller SPI, I2C peripherals, USB, USDHC, LEDs | Described for completeness. The loader has no SPI, I2C or audio code and drives no audio pin, link or microcontroller line |
+| Audio, microcontroller SPI, I2C peripherals, USB, USDHC, LEDs | Described for completeness. The loader has no SPI, I2C or audio code beyond putting the audio links' pads at rest, and drives no audio pin, link or microcontroller line |
 
 ## Board findings the loader follows
 
@@ -73,7 +73,7 @@ all 590 IOMUXC registers with the reference manual's reset values), reads the pa
 back at the loader's prompt and requires the value the compiled tree implies for each: the
 whole of the groups the loader applies or sets in board code, and every GPIO-mode pin of the
 others, as U-Boot's i.MX pin controller writes them (mux mode with SION, pad control, input
-select): 336 registers, each written by the loader. It also requires the pin controller and
+select): 352 registers, each written by the loader. It also requires the pin controller and
 `hoggrp` probed, both hog lines driven high, and PWM1 at the default duty. The emulator does
 not model what a pull does to a line; that is the board's, read by the kernel project's
 `pads.py --check` on the running unit.

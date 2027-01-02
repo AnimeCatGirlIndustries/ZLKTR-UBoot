@@ -123,7 +123,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/xdj_xz.c",
-      "sha256": "5f4d29711b30cf69ba81f34c41526caf242a649e3ed87d83e1134678f9419ba8"
+      "sha256": "f2ce2cc8bdf9bb13aba229537acec7cfc8d81aebe371739db4c0bc7b1b7ed358"
     },
     {
       "path": "configs/xdj_xz_defconfig",

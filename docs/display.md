@@ -128,8 +128,8 @@ records on its own clock. `board_init` starts the counter when it is stopped; `s
   failures. The video uclass's fill, the PWM arithmetic, the scanout address and the
   software-reset timeout are compiled from the driver sources and checked too.
 - **In the emulator**, every loader prompt must log the lit line, drive GPIO5_IO19 high, leave
-  IPU1 scanning channel 23 with frames advancing, give an 800x480 all-magenta screendump, and
+  IPU1 scanning channel 23 with frames advancing, give an 800x480 screendump all of the start's colour (magenta, or amber after a word for recovery), and
   run PWM1 at the period and sample computed from the compiled tree. The framebuffer and
   relocation addresses must lie above the Linux boot window ending at `0x20000000`.
 - **Not checked**: the panel's own timing margins, and whether red and blue are swapped (the
-  magenta frame does not tell them apart).
+  magenta frame does not tell them apart; an amber one would).

@@ -62,8 +62,8 @@ def compose(build, partitions):
     require(source.get("XZ_BOOT_FILE") == f'"{BOOT_FILE}"', "board source boot file differs")
 
     # The order the compiled boot command tries its sources.
-    # After the network the slots come in one of two compiled orders, chosen by how the copy was
-    # entered: A then B on a plain start, B then A when a restart named the second copy (recovery).
+    # After the network the slots come in one of two compiled orders: A then B on a plain start, B
+    # then A when a restart named the second copy or left a word for recovery.
     def slots(first, second):
         text = "".join(f"setenv xz_source nand-{s}; if xzslot {s} {FIT:x}; then bootm {FIT:x}#{FIT_CONFIG}; fi; " for s in (first, second))
         require(binary.count(text.encode() + b"\0") == 1, f"compiled loader lacks the slot order {first}, {second}")

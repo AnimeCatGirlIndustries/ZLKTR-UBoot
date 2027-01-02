@@ -105,8 +105,10 @@ int dram_init(void)
  * pull-up) through the loader: ERP_CONT and PNL_CONT, high-active inputs of the power and
  * panel microcontrollers with no pull-down fitted, read asserted (xz-linux dcf51bbc73a4).
  * The values come from the compiled tree, the same cells Linux applies; the GPIO hogs
- * (CONFIG_GPIO_HOG) drive the lines the tree holds. Function pads (SPI, audio) are left to
- * the drivers that use them; the audio links' have been inputs since the plugin (plugin.S).
+ * (CONFIG_GPIO_HOG) drive the lines the tree holds. Function pads (SPI) are left to the
+ * drivers that use them. The audio links' pads have been inputs since the plugin (plugin.S);
+ * the tree's group for them at rest gives them that mux again and their pad control, with the
+ * output driver off on the six that only receive.
  */
 static void xz_tree_gpio_pads(void)
 {

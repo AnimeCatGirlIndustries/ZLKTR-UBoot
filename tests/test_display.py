@@ -91,6 +91,63 @@ int main(void)
         path.write_text(source)
         run_c("start-word-test", path)
 
+    def test_linux_is_told_source_copy_and_word_and_a_tree_that_names_one_is_refused(self):
+        source = '''
+#include <assert.h>
+#include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+typedef uint32_t u32;
+struct bd_info;
+#define puts(s) ((void)0)
+#define printf(...) ((void)0)
+#define XZ_BUILD_ID "0"
+static const char *source, *args;
+static char given[4096];
+static u32 word;
+static bool second;
+static const char *env_get(const char *name) { (void)name; return source; }
+static u32 xz_start_word(void) { return word; }
+static bool xz_entered_secondary(void) { return second; }
+static int xz_stage_fdt(void *b) { (void)b; return 0; }
+static bool xz_display_active(void) { return false; }
+static int fdt_simplefb_enable_and_mem_rsv(void *b) { (void)b; return 0; }
+static int fdt_path_offset(const void *b, const char *p) { (void)b; (void)p; return 0; }
+static const void *fdt_getprop(const void *b, int n, const char *p, int *len)
+{ (void)b; (void)n; (void)p; *len = (int)strlen(args) + 1; return args; }
+static int fdt_setprop_string(void *b, int n, const char *p, const char *v)
+{ (void)b; (void)n; if (!strcmp(p, "bootargs")) strcpy(given, v); return 0; }
+#include "../../u-boot/board/pioneerdj/xdj_xz/start.h"
+''' + function("board/pioneerdj/xdj_xz/boot.c", "static const char *xz_start_name") + function("board/pioneerdj/xdj_xz/boot.c", "int ft_board_setup") + '''
+static int start(const char *from, const char *line, bool copy_2, u32 left)
+{
+    source = from; args = line; second = copy_2; word = left; given[0] = 0;
+    return ft_board_setup(NULL, NULL);
+}
+int main(void)
+{
+    static const char *const words[8] = {"", "", " zlktr.start=maintenance", " zlktr.start=update", " zlktr.start=failed", "", "", ""};
+    static const char *const named[] = {"a zlktr.source=tftp", "a zlktr.copy=1", "zlktr.start=update a"};
+    char want[256];
+    for (u32 left = 0; left < 8; left++)
+        for (int copy = 1; copy <= 2; copy++) {
+            snprintf(want, sizeof(want), "console=x zlktr.source=nand-b zlktr.copy=%d%s", copy, words[left]);
+            assert(start("nand-b", "console=x", copy == 2, left) == 0 && !strcmp(given, want));
+        }
+    for (unsigned i = 0; i < sizeof(named) / sizeof(*named); i++)
+        assert(start("nand-a", named[i], false, 0) == -EINVAL && !given[0]);
+    /* A start typed at the console names no source of its own, and its line is left alone. */
+    assert(start(NULL, named[1], false, 0) == 0 && !given[0]);
+    return 0;
+}
+'''
+        OUT.mkdir(parents=True, exist_ok=True)
+        path = OUT / "linux-line-test.c"
+        path.write_text(source)
+        run_c("linux-line-test", path, ("-Wno-sign-compare", "-Wno-unused-parameter"))
+
     def test_magenta_frame_pixels_and_bounds(self):
         source = r'''
 #include <assert.h>

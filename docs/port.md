@@ -23,9 +23,9 @@ unmodified, in [vendor/ddr/](../vendor/ddr/): `flash_header.S` and `mmdc_calibra
 | Ethernet | Upstream FEC, XZ RMII pads/internal 50 MHz reference and fixed 100/full link; stock RTL8309M hub release, Ext0 forcing and a link wait on every port ([below](#the-stock-loaders-board-set-up)) |
 | Device tree | Complete imported kernel board description plus a U-Boot companion DTSI |
 | Linux | One FIT, delivered by NAND or TFTP; target Linux DTB from the package specification, bootargs from that DTB |
-| Display | IPU1 DI0/LVDS0, 800×480 at 30 MHz; magenta RGB565 frame, PWM1 and one rising edge on GPIO5_IO19 ([display](display.md)) |
+| Display | IPU1 DI0/LVDS0, 800×480 at 30 MHz; one RGB565 frame, magenta or, after a word for recovery, amber, PWM1 and one rising edge on GPIO5_IO19 ([display](display.md)) |
 | Environment | RAM only; the unit's address from the CRC-checked factory record; no saved commands or automatic persistent BBT/boot counters |
-| Restart selection | Early board init clears SRC_GPR10[30] after ROM loading, so a start of copy 2 returns to copy 1 at its next restart |
+| Restart selection | Early board init takes and clears SRC_GPR10[30] and the word in bits 4:2 after ROM loading, so a start of copy 2 returns to copy 1 at its next restart and a word counts for one start ([architecture](architecture.md#the-word-a-restart-leaves)) |
 
 [Architecture](architecture.md) has the boot policy; [device tree](device-tree.md)
 distinguishes full description coverage from enabled drivers.

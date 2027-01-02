@@ -242,8 +242,10 @@ AUDIO_PADS = dict.fromkeys((0x268, 0x26c, 0x270, 0x274), 4) | dict.fromkeys((0x1
 def audio_pads(args, out, name):
     """A restart with the audio links' pads still on the links, as a panic or the watchdog leaves
     them: the SoC keeps the pads' functions and not the audio mux's routes, whose defaults drive the
-    mixer DSP's clocks and deck 1's data. The loader has every one of them an input by the time it
-    first speaks, by its own writes. The functions are set at the loader's prompt, then the SoC is reset."""
+    mixer DSP's clocks and deck 1's data. The loader makes every one of them an input twice: in the
+    ROM plugin, its first code, and again in board_init, from the tree. Only the count tells the two
+    apart, so each pad is to be written exactly twice from the reset to the prompt. The functions are
+    set at the loader's prompt, then the SoC is reset."""
     with Case(out, name) as case:
         chip(args, case.nand, args.build, args.build)
         before = case.keep("before.img")
@@ -261,13 +263,11 @@ def audio_pads(args, out, name):
             require(functions() == list(AUDIO_PADS.values()), "the pads were not put on the links")
             counted, again, written = resets(qmp), len(console.data), pads("writes")
             console.send("reset")
-            console.until(BANNER.encode(), args.seconds, again)
-            case.result["at_the_banner"] = functions()
+            stop_loader(console, void, args.seconds, again)
             require(resets(qmp) == counted + 1, "the SoC was not reset once")
-            require(case.result["at_the_banner"] == [5] * len(AUDIO_PADS),
-                    f"the loader speaks with the audio pads' functions {case.result['at_the_banner']}, not all inputs (5)")
-            # an emulator whose reset gave the pads back would say the same of a loader that left them
-            require(all(now > then for now, then in zip(pads("writes"), written, strict=True)), "the loader did not write every audio pad's function")
+            require(functions() == [5] * len(AUDIO_PADS), f"the audio pads' functions are {functions()} at the prompt, not all inputs (5)")
+            writes = case.result["writes"] = [now - then for now, then in zip(pads("writes"), written, strict=True)]
+            require(writes == [2] * len(AUDIO_PADS), f"the audio pads were written {writes} times, not once by the plugin and once by board_init")
             unwritten(qmp, case, before, "the restart")
     return case.result
 

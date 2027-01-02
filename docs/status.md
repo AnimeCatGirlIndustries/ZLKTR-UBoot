@@ -22,7 +22,7 @@ release from kernel_a, seen warm and cold.
 | ROM and loader copies | the ROM's choices on the captured ROM; every interrupted loader write (about 900 states) starts a known loader | both copies installed and restored several times through the declared-bytes writer; copy-2 selection and primary entry |
 | Network boot | DHCP and TFTP, missing and corrupted files, no link, five ARP tries | TFTP boots on every restart of the sittings; the no-link skip to kernel_a; the TFTP window |
 | Kernel slots | reading, ECC, bad blocks, corrupt FITs, fallback A to B (`primary-slot-b`) and B to A, the writers with power cuts | kernel_b and kernel_a written and booted; fallback from a rejected kernel_a to kernel_b |
-| Display and backlight | the mode and clocks from the tree; the 336 pad values read back; PWM1 at 64 % | clean to magenta at two power-ons and a wake from standby ([display](display.md)); 20 kHz at 64 % kept by the kernel (32,046 of 50,000 ns read back); the hand-over held by every kernel variant |
+| Display and backlight | the mode and clocks from the tree; the 352 pad values read back; PWM1 at 64 % | clean to magenta at two power-ons and a wake from standby ([display](display.md)); 20 kHz at 64 % kept by the kernel (32,046 of 50,000 ns read back); the hand-over held by every kernel variant |
 | Release from flash | booted from kernel_a, held 3 minutes, SSH login, writes only inside ubi | booted, SSH, the supervisor and the deck |
 | The whole write and its way back | the whole path, from the unit's own snapshot and from a chip built to hold what the unit holds; restores byte for byte outside ubi | done on the unit, step by step |
 
