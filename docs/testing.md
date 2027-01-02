@@ -93,7 +93,7 @@ a volume's block whose erase header is lost and one whose volume header shares i
 `zlktr-backup` gives a slot, a volume and the whole `ubi` partition with the hash of each block, marks a slot with a lost page not whole, refuses a region it has no name for, and ends with 1 when its reader goes away.
 A block that does not say whose it is leaves no volume whole, and a partition of two makings is refused by the tool and by the kernel.
 Then the kernel has the volumes attached: they have the same hashes, such a block is still said, and a copy of what the kernel writes to is refused. A volume whose update was cut is said, attached and not.
-The tools write nothing in any of it. They are the recovery image's own ([flash tool](flash-tool.md)).
+Up to the attach the chip is compared and is unchanged; from there the kernel writes to the `ubi` partition, and the case shows only that nothing else was written. The tools are the recovery image's own ([flash tool](flash-tool.md)).
 
 `slot-load` has recovery refuse, by `zlktr-load` and with nothing left in memory, an image that is cut, one with a bit turned, the unit's own on the emulator, and
 a slot with a page lost in its image; one lost past the image's end does not matter. It loads one, is refused a second beside it, and takes it out again.

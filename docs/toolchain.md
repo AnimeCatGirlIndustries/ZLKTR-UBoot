@@ -105,7 +105,7 @@ compiled tree's partitions. `verify_build` recomposes it, so a stale file fails.
 
 The image (`u-boot-dtb.imx`) ends in its own length and hash, 48 bytes, little-endian: the SHA-256 of all before them,
 the length of that as 32 bits, 4 zero bytes, and the name `XZLOADER`. Whether a copy on a chip is good is then read from
-the copy alone. The ROM loads them with the rest, and nothing uses them there. Loaders before 2027-01-02 have none.
+the copy alone. The ROM loads them with the rest, and nothing uses them there. Past them a copy is zeros up to the length the image's own table has the ROM read, as the ROM takes an erased page for a failed one. Loaders before 2027-01-02 have none.
 
 Every nand-boot and nand-slot package, install or restore, records `contract: {build_id, sha256}` of the build it was made with (`--build`), so xs reads the layout from that published loader. FITs are made by
 `xs package --loader BUILD`, which takes the addresses, configuration, mkimage and dtc from

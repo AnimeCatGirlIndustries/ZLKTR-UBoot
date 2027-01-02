@@ -1,6 +1,8 @@
 """The unit's own tools (zlktr-tools) in the recovery image: what they say of a chip is what it was prepared with."""
 import hashlib
+import itertools
 import json
+import re
 import struct
 import time
 import zlib
@@ -8,7 +10,7 @@ from contextlib import contextmanager
 
 from . import codec
 from .boot import BANNER, RECOVERY_UP, to_recovery, wait_ssh
-from .chip import start_chip, ubi_only
+from .chip import IDENTITY, start_chip, ubi_only
 from .contract import PAGE, published_image, require
 from .emulator import Case, Guard, allow, answered, free_port, guest, refused, resets
 from .fit import ensure
@@ -19,6 +21,8 @@ from .tree import partition
 
 # A read of the whole UBI partition, twice, on the emulator: seconds of the machine's clock.
 READ_SECONDS = 1200
+# Each run of a tool has a directory of its own on the machine.
+RUNS = itertools.count()
 
 
 def content(data):
@@ -29,14 +33,16 @@ def content(data):
 
 def tool(machine, command, status=0):
     """A tool run on the machine to its end: (its standard output, its lines on standard error). It outlives the
-    connection, so that a slow one is asked for again and never run twice."""
-    rc, _ = machine.ssh(f"rm -f /tmp/tool.*; nohup sh -c '{command}; echo $? >/tmp/tool.end; mv /tmp/tool.end /tmp/tool.rc' >/tmp/tool.out 2>/tmp/tool.err </dev/null &")
+    connection, so that a slow one is asked for again; its directory, which only one start can make, keeps a start
+    that is asked for again from running it twice."""
+    run = f"/tmp/tool.{next(RUNS)}"
+    rc, _ = answered(machine, f"mkdir {run} 2>/dev/null || exit 0; nohup sh -c '{command}; echo $? >{run}/end; mv {run}/end {run}/rc' >{run}/out 2>{run}/err </dev/null &")
     require(rc == 0, f"{command} was not started")
     guard = Guard(READ_SECONDS)
-    while answered(machine, "test -e /tmp/tool.rc")[0]:
+    while answered(machine, f"test -e {run}/rc")[0]:
         require(not guard.passed(), f"{command} did not end in {guard.said()}")
         time.sleep(1)
-    out, lines, ended = (answered(machine, f"cat /tmp/tool.{name}")[1] for name in ("out", "err", "rc"))
+    out, lines, ended = (answered(machine, f"cat {run}/{name}")[1] for name in ("out", "err", "rc"))
     require(int(ended) == status, f"{command} ended with {ended}: {lines[-500:]}")
     lines = [json.loads(line) for line in lines.splitlines()]
     require(all(line["step"] <= line["steps"] for line in lines), f"{command}: a step past the last: {lines[-1]}")
@@ -81,7 +87,8 @@ def flash_state(args, out, name):
     copy; a block of the system volume's whose count of erases is lost, and one whose header shares its page with a
     loss. Then blocks the kernel would not attach, or that do not say whose they are; the same volumes read through the
     kernel once it has them attached; and one whose update was cut. Nothing is written but what the kernel writes to
-    attach and the cut update."""
+    attach and the cut update, which is held by the chip's comparison up to the attach and by the guard of every other
+    partition after it."""
     present, build = args.run.present_build, args.build
     with Case(out, name) as case:
         start_chip(args, case.directory / "start", case.nand, build, args.run.system_volume,
@@ -128,10 +135,12 @@ def flash_state(args, out, name):
             for region, (digest, length) in known.items():
                 require((regions[region]["sha256"], regions[region]["bytes"], regions[region]["whole"]) == (digest, length, True), f"{region}: {regions[region]}, not {digest}")
             require([regions[f"loader-{n}"]["name"] for n in (1, 2)] == [json.loads((each / "manifest.json").read_text())["build_id"] for each in (build, present)], "the loaders' builds")
-            require(regions["loader-2"]["verified"] is True, "a loader that is known was not verified")
+            require(regions["loader-1"]["verified"] is True and regions["loader-2"]["verified"] is True, "a good loader, by its own length and hash or by being known, was not verified")
+            # the two the start chip lays out empty
+            require(all(regions[region][key] == value for region in ("config", "data") for key, value in dict(sha256=hashlib.sha256().hexdigest(), bytes=0, whole=True).items()), f"the empty volumes: {regions['config']}, {regions['data']}")
             require(all(regions[region]["bad_blocks"] == count for region, count in {"loader-1": 0, "loader-2": 0, "kernel_a": 1, "kernel_b": 0, "env": 1, "system": None}.items()), "the bad blocks")
             require(regions["kernel_a"]["verified"] and regions["kernel_a"]["corrected_pages"] == 1 and regions["kernel_a"]["worst_bits"] == 1, "the page that is mended was not counted")
-            require(not regions["kernel_b"]["whole"] and regions["kernel_b"]["lost_pages"] == 1 and not regions["kernel_b"]["verified"], "the page past mending was not said")
+            require(not regions["kernel_b"]["whole"] and regions["kernel_b"]["lost_pages"] == 1 and regions["kernel_b"]["verified"] is False, "the page past mending was not said")
             require(regions["kernel_b"]["name"] == args.package[1]["image_id"], "the FIT's name")
             require(regions["env"]["verified"] and regions["env"]["name"] is None, "the identity")
             require(found["control"] == ["loader-1", None, "loader-2", "loader-1"], f"the control blocks: {found['control']}")
@@ -151,9 +160,9 @@ def flash_state(args, out, name):
             _, lines = tool(machine, "zlktr-backup kernel_b >/dev/null")
             require(not lines[-1]["whole"] and lines[-1]["lost_pages"] == 1 and lines[-1]["sha256"] == regions["kernel_b"]["sha256"], "a copy of a region that is not whole")
             case.note("the copies out: a slot, a volume, and the partition by its blocks")
-            rc, said = machine.ssh("(zlktr-backup system 2>/tmp/last; echo $? >/tmp/ended) | head -c 1000 >/dev/null; cat /tmp/ended; tail -n 1 /tmp/last")
-            ended, *last = said.splitlines()
-            require(rc == 0 and ended == "1" and last and json.loads(last[0])["does"] == "refused", f"a reader that went away: {said}")
+            said, _ = tool(machine, "(zlktr-backup system 2>/tmp/last; echo $? >/tmp/ended) | head -c 1000 >/dev/null; cat /tmp/ended; tail -n 1 /tmp/last")
+            ended, last = said.splitlines()
+            require(ended == "1" and json.loads(last)["does"] == "refused", f"a reader that went away: {said}")
             for refusal in ("zlktr-state bb1", "zlktr-state env env", "zlktr-backup", "zlktr-backup bbt"):
                 _, lines = tool(machine, refusal, 1)
                 require(lines[-1]["does"] == "refused" and 0 < len(lines[-1]["reason"]) <= 56, f"{refusal}: {lines[-1]}")
@@ -178,8 +187,10 @@ def flash_state(args, out, name):
                 codec.pack(str(case.nand), part * PAGE, bytes(header))
                 said = state(machine, "system")
                 require(not said["volumes"]["attachable"] and not said["volumes"]["laid_out"] and said["regions"]["system"]["sha256"] is None, f"a partition of two makings: {said}")
-                rc, _ = machine.ssh("ubiattach -m 5 2>&1")
-                require(rc != 0, "the kernel attached a partition of two makings")
+                at = len(console.data)
+                rc, said = answered(machine, "ubiattach -m 5 2>&1")
+                require(rc != 0, f"the kernel attached a partition of two makings: {said}")
+                console.until(b"bad image sequence number", 30, at)
             case.note("a block that does not say whose it is, and a partition the kernel refuses")
             # attached, the kernel reads the volumes: the same hashes as from the blocks
             allow(qmp, ubi_only(args.build))
@@ -197,10 +208,11 @@ def flash_state(args, out, name):
                 require(said["volumes"]["unclear_blocks"] == 1 and not said["regions"]["system"]["whole"], f"an unclear block while attached: {said}")
             require(attached["regions"]["ubi"]["sha256"] is None, "the partition whole was read while it is attached")
             for region in ("ubi", "config", "data"):
-                tool(machine, f"zlktr-backup {region}", 1)
+                _, lines = tool(machine, f"zlktr-backup {region}", 1)
+                require(lines[-1]["does"] == "refused" and lines[-1]["reason"] == "the running system has it in use", f"{region}'s copy while attached: {lines[-1]}")
             case.note("attached: the kernel gives the same volumes, and a copy of what it writes to is refused")
             # an update begun and not ended
-            rc, said = machine.ssh("dd if=/dev/zero bs=1024 count=300 2>/dev/null | ubiupdatevol -s 1048576 /dev/ubi0_1 - 2>&1")
+            rc, said = answered(machine, "dd if=/dev/zero bs=1024 count=300 2>/dev/null | ubiupdatevol -s 1048576 /dev/ubi0_1 - 2>&1")
             require(rc != 0, "the cut update was taken for whole")
             cut = state(machine, "config")
             rc, said = answered(machine, "test ! -e /dev/ubi0 || ubidetach -m 5 2>&1")
@@ -231,11 +243,19 @@ def put(machine, path, data, piece=512 * 1024):
     """A file on the machine, in pieces that each fit one connection's time on a busy host; one that fails is sent again."""
     for at in range(0, len(data), piece):
         guard = Guard(240)
-        while machine.ssh(f"cat >{path}.piece", data[at:at + piece])[0]:
+        while machine.ssh(f"cat >{path}.{at // piece:04}", data[at:at + piece])[0]:
             require(not guard.passed(), f"{path} was not put on the machine in {guard.said()}")
-        rc, said = machine.ssh(f"cat {path}.piece >>{path} && rm {path}.piece")
-        require(rc == 0, f"{path}: {said}")
+    rc, said = answered(machine, f"cat {path}.???? >{path}")
+    require(rc == 0, f"{path}: {said}")
     require(answered(machine, f"sha256sum <{path}")[1].split()[0] == hashlib.sha256(data).hexdigest(), f"{path} is not what was sent")
+
+
+# The address in the identity the start chip has.
+ADDRESS = re.search(rb"ethaddr=([0-9a-f:]+)", IDENTITY)[1].decode()
+
+
+def ethernet(machine):
+    return answered(machine, "cat /sys/class/net/eth0/address")[1]
 
 
 def words(machine, image, source):
@@ -271,13 +291,12 @@ def slot_load(args, out, name):
                 require(lines[-1]["does"] == "refused" and lines[-1]["reason"] == reason and not given, f"{command}: {lines[-1]}, {given!r}")
                 require(loaded() == left, f"{command}: kexec_loaded is {loaded()}, not {left}")
 
-            address = answered(machine, "cat /sys/class/net/eth0/address")[1]
+            require(ethernet(machine) == ADDRESS, "recovery has not the unit's Ethernet address")
             good = args.package[0].read_bytes()
             middle = len(good) // 2
             out_, _ = tool(machine, f"zlktr-backup kernel_b | head -c {len(good)} >/tmp/good; sha256sum </tmp/good")
             require(out_.split()[0] == hashlib.sha256(good).hexdigest(), "the slot's copy is not the image put there")
-            rc, said = machine.ssh(f"head -c {middle} /tmp/good >/tmp/cut; cp /tmp/good /tmp/bit; dd of=/tmp/bit bs=1 seek={middle} conv=notrunc 2>/dev/null",
-                                   bytes([good[middle] ^ 1]))
+            rc, said = answered(machine, f"head -c {middle} /tmp/good >/tmp/cut && cp /tmp/good /tmp/bit && printf '\\{good[middle] ^ 1:03o}' | dd of=/tmp/bit bs=1 seek={middle} conv=notrunc 2>/dev/null")
             require(rc == 0, f"the damaged images were not made: {said}")
             put(machine, "/tmp/other", ensure(args.run.image("recovery-hardware"), args.build)[0].read_bytes())
             for command, reason in LOAD_REFUSALS.items():
@@ -309,7 +328,7 @@ def slot_load(args, out, name):
             came(at, RECOVERY_UP)
             machine = wait_ssh(port, args.seconds)
             case.result["recovery_line"] = words(machine, image, "kexec")
-            require(answered(machine, "cat /sys/class/net/eth0/address")[1] == address, "recovery started by kexec has another Ethernet address")
+            require(ethernet(machine) == ADDRESS, "recovery started by kexec has another Ethernet address")
             require(loaded() == "0", "a kernel is in memory after the start")
             qmp.cmd("stop")
             require(refused(qmp) == 0, "a tool that only reads tried to write")
@@ -318,11 +337,14 @@ def slot_load(args, out, name):
             case.note("recovery started from kernel_b, with the unit's address, the copy, and no reset")
             at = start("a")
             came(at, INIT)
+            qmp.cmd("stop")   # the supervisor mounts its volumes two seconds after this
             require(refused(qmp) == 0, "the boot attempted a NAND write before its init")
             allow(qmp, ubi_only(args.build))
+            qmp.cmd("cont")
             machine = wait_ssh(port, args.seconds)
             case.result["release_line"] = words(machine, released[1]["image_id"], "kexec")
+            require(ethernet(machine) == ADDRESS, "the release started by kexec from recovery has another Ethernet address")
             came(at, INIT)
             require(refused(qmp) == 0, "a write outside the ubi partition")
-            case.note("the release started from kernel_a, and answers")
+            case.note("the release started from kernel_a, with the unit's address and the copy, and answers")
     return case.result
