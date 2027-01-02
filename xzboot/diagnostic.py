@@ -8,7 +8,7 @@ from pathlib import Path
 from .boot import BANNER, build_line, ran, rom_start, stop_loader, unwritten
 from .chip import chip
 from .contract import FIT, PAGE, require
-from .emulator import PROMPT, SHELL_PROMPTS, Case, guest, machine_wait
+from .emulator import PROMPT, SHELL_PROMPTS, Case, guest, machine_wait, resets
 from .nand import COPY_STARTS, FCB_PAGES, SLOTS, damage_page, erase_page
 from .published import BOOTM
 from .tree import compiled_leaves
@@ -226,6 +226,39 @@ def rom(args, out, name):
             read = qmp.cmd("qom-get", path="/machine/gpmi", property="bch-stat-blocks-uncorrectable")
             require((read > 0) == bool(layout.get("damage") and not layout.get("redirect")), f"{read} blocks were past mending")
             unwritten(qmp, case, before, "the boot")
+    return case.result
+
+
+# The audio links' pads, each its mux register and function there: deck 1's bit clock, data, word
+# clock and data in (CSI0_DAT4 to 7, AUD3), then deck 2's (KEY_COL0, ROW0, COL1, ROW1, AUD5).
+AUDIO_PADS = dict.fromkeys((0x268, 0x26c, 0x270, 0x274), 4) | dict.fromkeys((0x1f8, 0x1fc, 0x200, 0x204), 2)
+
+
+def audio_pads(args, out, name):
+    """A restart with the audio links' pads still on the links, as a panic or the watchdog leaves
+    them: the SoC keeps the pads' functions and not the audio mux's routes, whose defaults drive the
+    mixer DSP's clocks and deck 1's data. The loader has every one of them an input by the time it
+    first speaks. The functions are set at the loader's prompt, then the SoC is reset."""
+    with Case(out, name) as case:
+        chip(args, case.nand, args.build, args.build)
+        before = case.keep("before.img")
+        with guest(args, case.nand, case.directory / "boot-1") as (console, qmp, void):
+            def functions():
+                return [qmp.cmd("qom-get", path="/machine/iomuxc", property=f"reg-{at:03x}") & 7 for at in AUDIO_PADS]
+
+            stop_loader(console, void, args.seconds)
+            case.result["power_on"] = functions()
+            for at, function in AUDIO_PADS.items():
+                console.command(f"mw.l {0x020e0000 + at:x} {function:x}")
+            require(functions() == list(AUDIO_PADS.values()), "the pads were not put on the links")
+            counted, again = resets(qmp), len(console.data)
+            console.send("reset")
+            console.until(BANNER.encode(), args.seconds, again)
+            case.result["at_the_banner"] = functions()
+            require(resets(qmp) == counted + 1, "the SoC was not reset once")
+            require(case.result["at_the_banner"] == [5] * len(AUDIO_PADS),
+                    f"the loader speaks with the audio pads' functions {case.result['at_the_banner']}, not all inputs (5)")
+            unwritten(qmp, case, before, "the restart")
     return case.result
 
 

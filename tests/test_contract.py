@@ -99,6 +99,20 @@ class VendorDDR(unittest.TestCase):
 
         self.assertEqual(instructions(source), instructions((BOARD / "ddr-calibration.inc").read_text()))
 
+    def test_the_plugin_first_takes_the_audio_pads_off_their_links(self):
+        """Before the DDR set-up, so before the ROM loads the rest of the loader: each pad's mux
+        register, by the names of the processor's pin table, given ALT5, its GPIO."""
+        plugin = (BOARD / "plugin.S").read_text()
+        called = re.search(r"\.macro imx6_ddr_setting\n(.*?)\.endm", plugin, re.S)[1].split()
+        self.assertEqual(called, ["bl", "xz_audio_pads_rest", "bl", "xz_ddr_init"])
+        rest = re.search(r"^xz_audio_pads_rest:\n(.*?)\tbx lr", plugin, re.S | re.M)[1]
+        self.assertIn("ldr r0, =0x020e0000\n\tmov r1, #5\n", rest)
+        pins = (BOARD.parents[2] / "arch/arm/include/asm/arch-mx6/mx6q_pins.h").read_text()
+        want = {int(at, 16) for at in re.findall(r"MX6_PAD_DECL\(CSI0_DAT[4-7]__AUD3_\w+,\s*\w+, (\w+), 4,", pins)}
+        want |= {int(at, 16) for at in re.findall(r"MX6_PAD_DECL\(KEY_(?:COL|ROW)[01]__AUD5_\w+,\s*\w+, (\w+), 2,", pins)}
+        self.assertEqual(len(want), 8)
+        self.assertEqual({int(at, 16) for at in re.findall(r"str r1, \[r0, #(0x\w+)\]", rest)}, want)
+
     def test_calibration_uses_quad_pad_addresses(self):
         header = (BOARD.parents[2] / "arch/arm/include/asm/arch-mx6/mx6q-ddr.h").read_text()
         plugin = (BOARD / "plugin.S").read_text()

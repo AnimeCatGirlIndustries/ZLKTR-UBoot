@@ -4,7 +4,7 @@ import time
 
 from . import codec, services
 from .contract import ROOT, require, sha256, verify_build
-from .diagnostic import ROM_CASES, prompt, rom
+from .diagnostic import ROM_CASES, audio_pads, prompt, rom
 from .emulator import emulator_build, launcher_sources
 from .fit import load_spec, verify_package
 from .lost_connection import install_lost
@@ -17,7 +17,7 @@ BULK = (".raw", ".pcap", ".bin", ".img", ".itb")
 
 # By the image's profile: its cases in the order a full run takes them, each (args, out, name) -> result.
 SUITES = {
-    "diagnostic": dict.fromkeys(("slot-a", "slot-ecc-correctable", "slot-ecc-uncorrectable", "fit-components"), prompt) | dict.fromkeys(ROM_CASES, rom),
+    "diagnostic": dict.fromkeys(("slot-a", "slot-ecc-correctable", "slot-ecc-uncorrectable", "fit-components"), prompt) | {"audio-pads": audio_pads} | dict.fromkeys(ROM_CASES, rom),
     # The utility image through the loader: fetched, verified, started, its init run. What the
     # image then does (the deck, the display takeover, loading recovery) is its own projects' test.
     "utility": {"utility-tftp": fetched},

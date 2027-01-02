@@ -93,7 +93,7 @@ int dram_init(void)
  * panel microcontrollers with no pull-down fitted, read asserted (xz-linux dcf51bbc73a4).
  * The values come from the compiled tree, the same cells Linux applies; the GPIO hogs
  * (CONFIG_GPIO_HOG) drive the lines the tree holds. Function pads (SPI, audio) are left to
- * the drivers that use them.
+ * the drivers that use them; the audio links' have been inputs since the plugin (plugin.S).
  */
 static void xz_tree_gpio_pads(void)
 {
