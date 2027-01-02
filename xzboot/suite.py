@@ -11,7 +11,7 @@ from .lost_connection import install_lost
 from .release import release
 from .rollout import rollout
 from .unattended import NETWORK_CASES, SLOT_CASES, falls_back, fetched, second_copy, stops
-from .writes import STATE_CASES, WRITE_CASES, copy_states, write_case
+from .writes import STATE_CASES, WRITE_CASES, copy_states, kernel_ecc, write_case
 
 BULK = (".raw", ".pcap", ".bin", ".img", ".itb")
 
@@ -23,7 +23,7 @@ SUITES = {
     "utility": {"utility-tftp": fetched},
     "recovery": dict.fromkeys(("recovery-tftp", "auto-no-identity", "auto-other-jack"), fetched) | dict.fromkeys(("primary-stop", "hub-no-link"), stops) | {"primary-slot-b": falls_back} |
                 dict.fromkeys((*NETWORK_CASES, *SLOT_CASES), second_copy) | dict.fromkeys(STATE_CASES, copy_states) |
-                dict.fromkeys(WRITE_CASES, write_case) | {"loader-install-lost": install_lost, "rollout": rollout},
+                dict.fromkeys(WRITE_CASES, write_case) | {"loader-kernel-ecc": kernel_ecc, "loader-install-lost": install_lost, "rollout": rollout},
     "release": dict.fromkeys(("release-tftp", "release-slot-a"), release),
 }
 CASES = tuple(name for cases in SUITES.values() for name in cases)

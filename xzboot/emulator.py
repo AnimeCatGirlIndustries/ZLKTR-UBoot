@@ -205,13 +205,13 @@ def runner(argv, log, **popen):
         Path(log).write_text(started.text())
 
 
-def answered(machine, command, seconds=240):
+def answered(machine, command, seconds=240, given=None):
     """A command's answer from the guest: (its status, what it said). A connection that fails or
     times out, which a machine beside other work can do to one that is right, is made again
     until the guest answers, under a guard. So `command` must be one that can run twice."""
     guard = Guard(seconds)
     while True:
-        rc, said = machine.ssh(command)
+        rc, said = machine.ssh(command, given)
         if rc != 255:
             return rc, said.strip()
         require(not guard.passed(), f"no answer over SSH in {guard.said()}: {command[:120]}")
@@ -482,12 +482,12 @@ class Machine:
     def __init__(self, port):
         self.port = port
 
-    def ssh(self, command):
-        """(ssh's status, what the command said); 255 for a guest that did not answer or went away."""
+    def ssh(self, command, given=None):
+        """(ssh's status, what the command said, `given` its input); 255 for a guest that did not answer or went away."""
         try:
             done = subprocess.run(["ssh", "-S", "none", "-p", str(self.port), "-o", "StrictHostKeyChecking=no",
                                    "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "BatchMode=yes",
-                                   "-o", "ConnectTimeout=5", "root@127.0.0.1", command], capture_output=True, timeout=40)
+                                   "-o", "ConnectTimeout=5", "root@127.0.0.1", command], input=given, capture_output=True, timeout=40)
         except subprocess.TimeoutExpired:
             return 255, ""
         return done.returncode, done.stdout.decode(errors="replace").strip()

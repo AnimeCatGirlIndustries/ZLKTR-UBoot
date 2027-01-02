@@ -7,10 +7,10 @@ from pathlib import Path
 from . import bootcopy, services, slot, states
 from .boot import BANNER, build_line, ran, restart, stop_loader, to_recovery, unwritten, verified
 from .chip import chip
-from .contract import require
-from .emulator import Case, allow, except_pages, free_port, guest, refused
+from .contract import PAGE, require
+from .emulator import Case, Machine, allow, answered, except_pages, free_port, guest, refused
 from .fit import ensure
-from .nand import BOOT_SIZE, COPY_PAGES, RAW_BLOCK, RAW_PAGE, SLOTS, driver_view, physical, raw
+from .nand import BOOT_SIZE, COPY_PAGES, COPY_SIZE, COPY_STARTS, ERASE, FCB_PAGES, RAW_BLOCK, RAW_PAGE, SLOTS, driver_view, firmware_payload, physical, raw, update_fcb
 from .published import ENV
 from .slot import digest, forward_state
 from .unattended import slot_order, slot_said, whole
@@ -228,4 +228,61 @@ def copy_states(args, out, name):
             case.note(f"state {entry['example']} ({entry['kind']}): the {entry['starts']} loader is to start")
             ran(text, lines[entry["starts"]])
         case.note(f"{total} states, {len(classes)} kinds booted")
+    return case.result
+
+
+# A page's last two bytes lie past the four ECC blocks (10 + 4 x 525 = 2,110 bytes), and nothing corrects or checks
+# them. The loader package has them 0, as the stock software and the emulator's encoder write them; the kernel
+# programs 2,110 bytes (gpmi-nand.c, `page_size`) and leaves them erased.
+ECC_END = 10 + 4 * 525
+
+
+def kernel_ecc(args, out, name):
+    """A loader copy given to the kernel as plain data, which makes the error correction itself, leaves on the chip the
+    bits the loader package holds, but for the two bytes of a page that no ECC block covers; and the captured ROM starts
+    each copy so written. So a writer needs the plain loader only, and raw pages only for the control blocks.
+    Both copies, each erased and written by recovery's own flash tools."""
+    present = args.run.present_build
+    firmware = firmware_payload(args.build, args.info)
+    pages = len(firmware) // PAGE
+    with Case(out, name) as case:
+        chip(args, case.nand, present, present, two_lengths=True)
+        snapshot = host_snapshot(case.nand, case.directory / "snapshot")
+        before = case.nand.read_bytes()
+        expected = bytearray(before)
+        for copy, start in enumerate(COPY_STARTS, 1):
+            bootcopy.install(args.build, copy, snapshot, case.directory / f"install-{copy}", "emulator")
+            after = physical((case.directory / f"install-{copy}/boot-after.raw").read_bytes())
+            expected[raw(start):raw(start + COPY_SIZE)] = after[raw(start):raw(start + COPY_SIZE)]
+            for at in range(raw(start), raw(start) + pages * RAW_PAGE, RAW_PAGE):
+                require(expected[at + ECC_END:at + RAW_PAGE] == bytes(2), "the package's pages do not end in two zero bytes")
+                expected[at + ECC_END:at + RAW_PAGE] = b"\xff\xff"
+        port = free_port()
+        with guest(args, case.nand, case.directory / "boot-1", case.tftp, port) as (console, qmp, _):
+            to_recovery(args, console, port, case.tftp, args.package)
+            allow(qmp, except_pages([(start // PAGE, (start + COPY_SIZE) // PAGE - 1) for start in COPY_STARTS]))
+            machine = Machine(port)
+            rc, said = answered(machine, "cat >/tmp/loader && sha256sum /tmp/loader", given=firmware)
+            require(rc == 0 and said.split()[0] == digest(firmware), f"the loader did not arrive whole: {said}")
+            for start in COPY_STARTS:
+                rc, said = answered(machine, f"{{ flash_erase /dev/mtd0 {start} {COPY_SIZE // ERASE} && nandwrite -s {start} /dev/mtd0 /tmp/loader; }} 2>&1")
+                require(rc == 0, f"the kernel did not write the copy at {start:#x}: {said}")
+            qmp.cmd("stop")
+            require(refused(qmp) == 0, "a page outside the two copies was written")
+            now = case.nand.read_bytes()
+        differ = [at for at in range(0, len(now), RAW_PAGE) if now[at:at + RAW_PAGE] != expected[at:at + RAW_PAGE]]
+        # what a difference looks like: the first page's bytes, (place, on the chip, expected)
+        case.result["first_difference"] = [(i, now[at + i], expected[at + i]) for at in differ[:1] for i in range(RAW_PAGE) if now[at + i] != expected[at + i]][:40]
+        require(not differ, f"{len(differ)} pages differ from the package's, first {differ[0] // RAW_PAGE if differ else None}")
+        case.note(f"both copies, {pages} pages each: the package's bits, and two erased bytes at each page's end")
+        # The control blocks made to name both, as the package makes them; then a power-on from each copy, copy 2 with copy 1's header gone.
+        for at in (page * RAW_PAGE for page in FCB_PAGES):
+            now = now[:at] + update_fcb(now[at:at + RAW_PAGE], pages) + now[at + RAW_PAGE:]
+        header = raw(COPY_STARTS[0])
+        for copy, held in ((1, now), (2, now[:header] + b"\xff" * RAW_PAGE + now[header + RAW_PAGE:])):
+            case.nand.write_bytes(held)
+            with guest(args, case.nand, case.directory / f"boot-copy-{copy}") as (console, _, void):
+                stop_loader(console, void, args.seconds)
+                ran(console.data.decode(errors="replace"), build_line(args.build))
+            case.note(f"the captured ROM starts copy {copy} as the kernel wrote it")
     return case.result

@@ -574,6 +574,59 @@
           "xzboot/writes.py": "125b777d3a6bfdeb88df3ee84469452a81844197dd94f5323d73aebb3e17162c",
           "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
         }
+      },
+      {
+        "status": "passed",
+        "evidence": "build/test/20270101-210825/result.json",
+        "evidence_sha256": "d302e26dcf7b052d908bf3d3dcd833323a7b3a1dc55247c8891eb5bd1bd649d9",
+        "build_manifest_sha256": "d68c03036163f07912bdb8322e4d3ae8c8b04b76e464eda2b6b880c3408107dd",
+        "emulator": {
+          "commit": "e999a340d921df98de253425af1d6fd4d29c9a87",
+          "build_record_sha256": "d909c5f475fef5198aabc1e87c2a7d4809945ba99a465c1e0b802cf21399f3a5"
+        },
+        "run_file": {
+          "name": "default.toml",
+          "sha256": "4a78db0def8a4879619474b3f9b0099e44278b954f52a0ef0f73ee937fda7987"
+        },
+        "cases": [
+          {
+            "case": "loader-kernel-ecc",
+            "status": "passed"
+          }
+        ],
+        "sources_sha256": {
+          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
+          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+          "xzboot/boot.py": "06004dedbe6224189676040a702a539f118c14ce6785dcff4e4468e19d0466d5",
+          "xzboot/bootcopy.py": "1a6964324c2dd94fd6d0354da4edb64bad8fbff6179a27c7d138b77e61729b4d",
+          "xzboot/build.py": "3f3ac15425ff5e13386f77306efc9aea53c1d08e9beaebb7f152cb487d45e1f0",
+          "xzboot/checks.py": "fbed75602313a5ddd116fa098202c615dc36614ac5c8d2bbc070f53802fc6233",
+          "xzboot/chip.py": "be53b74bfd8c9baa3720c732e0cf6285a963c7f5edf087ece3c4c573aa79a297",
+          "xzboot/cli.py": "203c8b9f76c7687397de2957410e0467e56d8a0cca4b2a92f3cc31354bf682a8",
+          "xzboot/codec.py": "a3918658965930c02148ecc950f0c1a78ff231c34beffcad582c6432219bd4ee",
+          "xzboot/contract.py": "789214e645d67672015df5f1d2a1340b8ba979d5e4d3a249399dcbfcfab35fe4",
+          "xzboot/ddr.py": "f5ed8ce7b81271adf758315726d9ed170ee121018db512f17900aaaa20b31078",
+          "xzboot/diagnostic.py": "8d3137845d1a1566ff9eda44f3c64ba4640b1d55c7276631d6c53dfb594ec3a7",
+          "xzboot/emulator.py": "aa48aa37a6d2da64897fbdb7cf9d1ca149161ebd0b895b84826f85f90e94382a",
+          "xzboot/fit.py": "cf2e7a8c1e399592ef75c9a17f90b070c9faaee956aec07b807e0bf5c424230d",
+          "xzboot/kept.py": "30368ba511257d34767b0a70d205ed9c9d3fd63d011208d272b23edefa686352",
+          "xzboot/lost_connection.py": "266317cbc8bafb6ed9c179edfc99ffe2e7abad789bbee6768abbb447daa05f9c",
+          "xzboot/nand.py": "d2fd1235c5727d05d470b674e4631bf638907e97cdb34e6eb412babc7282485b",
+          "xzboot/published.py": "dde8761a2b831b7064567a853abc1d1dbee51984360987e951d6b80b5968477c",
+          "xzboot/recovery.py": "6c1f499e62ae14ddf23fbbc08700be3b46b6eb2ad4d11bd172b6bd99becf035c",
+          "xzboot/release.py": "1412f1209ede2b55eec1aad2e8fd71df0c3b62752fba2eb479be46e819093634",
+          "xzboot/rollout.py": "402b8ef9515b8c372f65d2a1c68dbd6827c991da91ed957b326928e51e6d45ae",
+          "xzboot/runfile.py": "f35bc4f779caf9d6bedf3f8693c120d55b2de04010ca78a1b5584f9de5b6ba54",
+          "xzboot/services.py": "2308b46f28bf961906cf0c505d6ff1392f1292dd3f7e168d6d475c67235630d7",
+          "xzboot/slot.py": "7fd235774d3bd52b9cb4fb5cb6250caa117afe8cd946ec1928a814b6fb028206",
+          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
+          "xzboot/states.py": "95ba9847ce1b8d00db67c2bb4a135115bdd8f0c5a51d30816664c764ebbc9869",
+          "xzboot/suite.py": "2ff9833720c6bb89e45250a793ea81aa56e079e23aac32cf60cbe43c6b385e16",
+          "xzboot/tree.py": "b4b4fbaace0cf96a09de08a584ec8c63d4ca19ce09758e4ddb9fd3078746df68",
+          "xzboot/unattended.py": "155ba608f14a7db782291293b0fcdb66ea6827a5efbdcfe07deed2935cf5f305",
+          "xzboot/writes.py": "16aa5b578b87aa562f58ab9c3cd205e665843e46450d089b7e55af2bad994350",
+          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
+        }
       }
     ]
   }
