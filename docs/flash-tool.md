@@ -69,9 +69,10 @@ Rules they all keep:
 
 Today's loader and slot packages hold the partition before and after, made on the Mac from a capture of the unit. They go. The tool
 gets the plain loader or FIT, and writes it through the kernel's error correction; only the ROM's four control blocks are made and written raw.
-The kernel writes a loader copy as today's package does, every bit that the error correction covers (`loader-kernel-ecc`, 2027-01-01, on the emulator; [testing](testing.md)). The last two bytes of
-a page's 2,112 are covered by nothing and read by nobody: the package and the stock software have them 0, the kernel leaves them erased. The captured ROM starts both copies written so. On the unit that is first
-seen in step 6 of an update, where copy 2 starts while copy 1 is as it was.
+The kernel writes a loader copy as today's package does, every bit that the error correction covers (`loader-kernel-ecc`, 2027-01-01, on the emulator; [testing](testing.md)). What differs is the last two bytes of each
+written page's 2,112, which lie past the four corrected blocks (10 + 4 x 525 = 2,110 bytes): today's package has them 0, as the unit's captured stock loader does, and the kernel leaves them erased. The release carries no raw blocks for that. What says it does not matter:
+the ROM reads a firmware page through the error-correction engine, which gives out the data, the metadata and a status for each block, and nothing of those two bytes; and the captured ROM, run on the emulator, starts both copies written so.
+The proof on the unit is step 6 of an update, where copy 2 starts while copy 1 is as it was. If copy 2 does not start there, the unit is turned off and on: the choice of copy 2 does not outlive the power, so copy 1 and the release start, and `--back` puts copy 2 back.
 
 ## A release is a package
 

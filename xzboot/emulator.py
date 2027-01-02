@@ -205,13 +205,13 @@ def runner(argv, log, **popen):
         Path(log).write_text(started.text())
 
 
-def answered(machine, command, seconds=240, given=None):
+def answered(machine, command, seconds=240):
     """A command's answer from the guest: (its status, what it said). A connection that fails or
     times out, which a machine beside other work can do to one that is right, is made again
     until the guest answers, under a guard. So `command` must be one that can run twice."""
     guard = Guard(seconds)
     while True:
-        rc, said = machine.ssh(command, given)
+        rc, said = machine.ssh(command)
         if rc != 255:
             return rc, said.strip()
         require(not guard.passed(), f"no answer over SSH in {guard.said()}: {command[:120]}")

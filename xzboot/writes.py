@@ -3,6 +3,7 @@ failure and one refused, and every state a cut can leave. Everything starts from
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import bootcopy, services, slot, states
 from .boot import BANNER, build_line, ran, restart, stop_loader, to_recovery, unwritten, verified
@@ -232,7 +233,7 @@ def copy_states(args, out, name):
 
 
 # A page's last two bytes lie past the four ECC blocks (10 + 4 x 525 = 2,110 bytes), and nothing corrects or checks
-# them. The loader package has them 0, as the stock software and the emulator's encoder write them; the kernel
+# them. The loader package has them 0, as the encoder pads a page (they are 0 in the unit's captured stock loader too); the kernel
 # programs 2,110 bytes (gpmi-nand.c, `page_size`) and leaves them erased.
 ECC_END = 10 + 4 * 525
 
@@ -262,7 +263,7 @@ def kernel_ecc(args, out, name):
             to_recovery(args, console, port, case.tftp, args.package)
             allow(qmp, except_pages([(start // PAGE, (start + COPY_SIZE) // PAGE - 1) for start in COPY_STARTS]))
             machine = Machine(port)
-            rc, said = answered(machine, "cat >/tmp/loader && sha256sum /tmp/loader", given=firmware)
+            rc, said = answered(SimpleNamespace(ssh=lambda command: machine.ssh(command, firmware)), "cat >/tmp/loader && sha256sum /tmp/loader")
             require(rc == 0 and said.split()[0] == digest(firmware), f"the loader did not arrive whole: {said}")
             for start in COPY_STARTS:
                 rc, said = answered(machine, f"{{ flash_erase /dev/mtd0 {start} {COPY_SIZE // ERASE} && nandwrite -s {start} /dev/mtd0 /tmp/loader; }} 2>&1")
