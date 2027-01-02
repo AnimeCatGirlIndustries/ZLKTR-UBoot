@@ -15,7 +15,7 @@ ROM always has one complete copy to start. Steps run in an order that keeps it s
   checksum so the ROM takes the next one. A header-first order cannot do this:
   the writer programs a block's pages in order, so copy 1's IVT page lands before
   the rest of its block, and a cut between them leaves a valid header over an
-  incomplete body, which sends the ROM to its USB downloader (loader-a-faults).
+  incomplete body, which sends the ROM to its USB downloader (loader-a-cut).
   Copy 2 must be complete before the package starts; the producer requires its
   declared extent to read back cleanly.
 
@@ -28,15 +28,16 @@ import json
 import tempfile
 from pathlib import Path
 
+from . import codec
 from .contract import PAGE
 from .nand import BOOT_SIZE, COPY_SIZE, COPY_STARTS, ERASE, FCB_PAGES, RAW_PAGE, physical
 from .published import ENV, binding
 
-from .contract import ROOT, require, sha256, verify_build
+from .contract import ROOT, require, sha256, verify_build, whole_directory
 from .nand import RAW_BLOCK, check_fcb, driver_view, firmware_pages, firmware_payload, update_fcb
 
 RAW_BOOT = BOOT_SIZE // PAGE * RAW_PAGE
-from .slot import digest
+from .slot import NOTHING_TO_RESTORE, digest
 
 FILES = {"before": "boot-before.raw", "after": "boot-after.raw", "env": "env-before.raw", "ecc": "copy-ecc.bin",
          "redirect": "boot-redirect.raw"}
@@ -77,7 +78,7 @@ def redirected(before_physical):
     return bytes(out)
 
 
-def decode(codec, physical_boot, copy, length):
+def decode(physical_boot, copy, length):
     with tempfile.TemporaryDirectory() as tmp:
         image = Path(tmp) / "boot.img"
         image.write_bytes(physical_boot)
@@ -127,13 +128,13 @@ def load_snapshot(snapshot):
     return boot, env, record
 
 
-def require_other_copy(codec, before_physical, copy):
+def require_other_copy(before_physical, copy):
     """The copy that is not being written must read back cleanly over its declared extent:
     while copy 1 is headerless, the ROM starts copy 2."""
     other = 2 if copy == 1 else 1
     primary, secondary = fcb_counts(before_physical)
     pages = secondary if other == 2 else primary
-    data, counts = decode(codec, before_physical, other, pages * PAGE)
+    data, counts = decode(before_physical, other, pages * PAGE)
     require(counts["uncorrectable-blocks"] == 0, f"copy {other} has uncorrectable pages in its declared extent")
     return dict(copy=other, pages=pages, corrected_bits=counts["corrected-bits"], banner=b"U-Boot 2026" in data)
 
@@ -160,12 +161,10 @@ def write(out, build, operation, copy, target, before, after, env, ecc, record, 
     require(not out.exists(), "boot package directory already exists")
     redirect = driver_view(redirected(physical(before))) if copy == 1 else None
     plan = steps(before, after, copy, redirect)
-    out.mkdir(parents=True)
+    require(plan or operation != "restore", NOTHING_TO_RESTORE)
     blobs = dict(before=before, after=after, env=env, ecc=ecc)
     if copy == 1 and plan:
         blobs["redirect"] = redirect
-    for name, data in blobs.items():
-        (out / FILES[name]).write_bytes(data)
     manifest = dict(schema=3, kind="nand-boot", operation=operation, copy=copy, target=target, platform="pioneerdj,xdj-xz",
                     partition=dict(name="boot", mtd=0, nand_offset=0, size=BOOT_SIZE, erasesize=ERASE,
                                    writesize=PAGE, oobsize=RAW_PAGE - PAGE, bad_blocks=0),
@@ -175,15 +174,17 @@ def write(out, build, operation, copy, target, before, after, env, ecc, record, 
                     steps=plan,
                     producer_sha256={p.name: sha256(p) for p in sorted(Path(__file__).parent.glob("*.py"))},
                     contract=binding(Path(build)), **extra)
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    with whole_directory(out) as making:
+        for name, data in blobs.items():
+            (making / FILES[name]).write_bytes(data)
+        (making / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
 
 
-def install(framework, build, copy, snapshot, out, target):
+def install(build, copy, snapshot, out, target):
     """Modern U-Boot (this build) into one copy."""
     require(copy in (1, 2), "copy is 1 (loader A) or 2 (loader B)")
     info = verify_build(ROOT, build)
-    codec = framework["nandpack"]
     firmware = firmware_payload(build, info)
     with tempfile.TemporaryDirectory() as tmp:
         image = Path(tmp) / "firmware.raw"
@@ -194,9 +195,9 @@ def install(framework, build, copy, snapshot, out, target):
     require(pages == info["image"]["nand_pages"], "firmware page count differs from the build's ROM extent")
     before, env, record = load_snapshot(snapshot)
     original = physical(before)
-    other = require_other_copy(codec, original, copy)
+    other = require_other_copy(original, copy)
     after_physical = with_copy(original, copy, encoded, pages)
-    ecc, counts = decode(codec, after_physical, copy, COPY_SIZE)
+    ecc, counts = decode(after_physical, copy, COPY_SIZE)
     require(ecc == firmware.ljust(COPY_SIZE, b"\xff") and counts["uncorrectable-blocks"] == counts["corrected-bits"] == 0,
             "copy BCH round trip failed")
     return write(out, build, "install", copy, target, before, driver_view(after_physical), env, ecc, record,
@@ -204,22 +205,21 @@ def install(framework, build, copy, snapshot, out, target):
                       firmware_pages=pages, tools_sha256=tools(target), other_copy=other))
 
 
-def restore(framework, build, copy, capture, snapshot, out, target):
+def restore(build, copy, capture, snapshot, out, target):
     """One copy, and its FCB count, back to a captured boot partition's. Other blocks stay as the snapshot has them."""
     require(copy in (1, 2), "copy is 1 (loader A) or 2 (loader B)")
-    codec = framework["nandpack"]
-    stock = Path(capture).read_bytes()
-    require(len(stock) == RAW_BOOT, "capture is not the whole boot partition")
+    captured = Path(capture).read_bytes()
+    require(len(captured) == RAW_BOOT, "capture is not the whole boot partition")
     before, env, record = load_snapshot(snapshot)
-    original, source = physical(before), physical(stock)
+    original, source = physical(before), physical(captured)
     at, size = copy_range(copy)
     pages = fcb_counts(source)[copy - 1]
-    other = require_other_copy(codec, original, copy)
+    other = require_other_copy(original, copy)
     after_physical = with_copy(original, copy, source[at:at + size], pages)
-    ecc, counts = decode(codec, after_physical, copy, COPY_SIZE)
-    require(counts["uncorrectable-blocks"] == 0 and ecc[:pages * PAGE] == decode(codec, source, copy, pages * PAGE)[0],
+    ecc, counts = decode(after_physical, copy, COPY_SIZE)
+    require(counts["uncorrectable-blocks"] == 0 and ecc[:pages * PAGE] == decode(source, copy, pages * PAGE)[0],
             "restored copy does not read back as the capture's")
     return write(out, build, "restore", copy, target, before, driver_view(after_physical), env, ecc, record,
-                 dict(capture=dict(path=str(Path(capture).resolve()), sha256=digest(stock), pages=pages,
+                 dict(capture=dict(path=str(Path(capture).resolve()), sha256=digest(captured), pages=pages,
                                    corrected_bits=counts["corrected-bits"]),
                       firmware_pages=pages, tools_sha256=tools(target), other_copy=other))

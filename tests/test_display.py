@@ -180,3 +180,106 @@ int main(void)
         path = OUT / "display-driver-test.c"
         path.write_text(source)
         self.assertIn("PASS: live PWM clock", run_c("display-driver-test", path))
+
+
+class Backlight(unittest.TestCase):
+    """U-Boot's pwm-backlight on a tree of one falling pair of levels, as the board's: the duty it
+    asks for, and every level between, at each size the PWM's 16-bit counter allows."""
+    def test_the_duty_is_the_tree_s_at_every_resolution(self):
+        source = r'''
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+typedef uint32_t u32; typedef uint64_t u64; typedef int64_t s64; typedef unsigned int uint;
+#define EINVAL 22
+#define ENOENT 2
+#define ENOMEM 12
+#define ENOSYS 38
+#define GPIOD_IS_OUT 0
+#define UCLASS_REGULATOR 0
+#define UCLASS_PWM 1
+#define log_debug(...) ((void)0)
+#define log_ret(r) (r)
+#define log_msg_ret(m, r) (r)
+#define max(a, b) ((a) > (b) ? (a) : (b))
+#define div_u64(a, b) ((u64)(a) / (u32)(b))
+#define div_s64(a, b) ((s64)(a) / (int32_t)(b))
+struct udevice { void *priv; };
+struct gpio_desc { int line; };
+struct ofnode_phandle_args { int node; int args_count; u32 args[4]; };
+static u32 period, levels, chosen, asked_period, asked_duty;
+static void *dev_get_priv(struct udevice *dev) { return dev->priv; }
+#define uclass_get_device_by_phandle(...) (-ENOENT)
+#define gpio_request_by_name(...) 0
+#define uclass_get_device_by_ofnode(...) 0
+static int dev_read_phandle_with_args(struct udevice *d, const char *a, const char *b, int c, int i,
+                                      struct ofnode_phandle_args *args)
+{
+    (void)d; (void)a; (void)b; (void)c; (void)i;
+    args->args_count = 3; args->args[0] = 0; args->args[1] = period; args->args[2] = 0;
+    return 0;
+}
+static u32 dev_read_u32_default(struct udevice *d, const char *name, u32 other)
+{
+    (void)d;
+    return name[0] == 'd' ? chosen : name[0] == 'n' ? levels : other;
+}
+static const void *dev_read_prop(struct udevice *d, const char *n, int *len)
+{
+    (void)d; *len = 8; return n;
+}
+static int dev_read_u32_array(struct udevice *d, const char *n, u32 *out, int count)
+{
+    (void)d; (void)n; assert(count == 2); out[0] = levels; out[1] = 0; return 0;
+}
+static int pwm_set_config(struct udevice *p, uint channel, uint period_ns, uint duty_ns)
+{
+    (void)p; assert(channel == 0); asked_period = period_ns; asked_duty = duty_ns; return 0;
+}
+static int pwm_set_invert(struct udevice *p, uint c, bool i) { (void)p; (void)c; (void)i; return 0; }
+'''
+        text = (ROOT / "u-boot/drivers/video/pwm_backlight.c").read_text()
+        source += re.search(r"^struct pwm_backlight_priv \{\n.*?^\};\n", text, re.M | re.S)[0]
+        source += function("drivers/video/pwm_backlight.c", "static int set_pwm")
+        source += function("drivers/video/pwm_backlight.c", "static int pwm_backlight_of_to_plat")
+        source += r'''
+int main(void)
+{
+    static const u32 trees[][3] = { /* ns, levels, default */
+        {20000, 248, 89}, {20000, 1320, 474}, {50000, 3300, 1184}, {992900, 65531, 23517} };
+    for (unsigned t = 0; t < 4; t++) {
+        struct pwm_backlight_priv priv = {0};
+        struct udevice dev = { &priv };
+        period = trees[t][0]; levels = trees[t][1]; chosen = trees[t][2];
+        assert(pwm_backlight_of_to_plat(&dev) == 0);
+        assert(priv.num_levels == (int)levels + 1 && priv.max_level == levels);
+        for (u32 i = 0; i <= levels; i++) assert(priv.levels[i] == levels - i);
+        for (u32 i = 0; i <= levels; i++) {
+            priv.cur_level = priv.levels[i];
+            assert(set_pwm(&priv) == 0 && asked_period == period);
+            assert(asked_duty == (u64)period * (levels - i) / levels);
+        }
+        priv.cur_level = priv.default_level;
+        assert(set_pwm(&priv) == 0);
+        assert(asked_duty / (period / 1000) >= 640 && asked_duty / (period / 1000) <= 642);
+        free(priv.levels);
+    }
+    puts("PASS: each level's duty in four trees");
+    return 0;
+}
+'''
+        path = OUT / "backlight_host.c"
+        OUT.mkdir(parents=True, exist_ok=True)
+        path.write_text(source)
+        self.assertIn("four trees", run_c("backlight-test", path, ["-Wno-sign-compare"]))
+
+    def test_the_machine_s_check_takes_period_and_sample_from_the_compiled_node(self):
+        from xzboot.diagnostic import backlight_pwm
+        node = "pwms = <0x66 0x00 {:#x} 0x00>; brightness-levels = <{}>; num-interpolated-steps = <{}>; default-brightness-level = <{}>;"
+        for period, levels, steps, level, want in ((50000, "0xce4 0x00", "0xce4", "0x4a0", (3298, 2115)),
+                                                   (20000, "248 0", "248", "89", (1318, 846)),
+                                                   (992900, "65531 0", "65531", "23517", (65529, 42013)),
+                                                   (50000, "0 100 200", "10", "10", (3298, 1650))):
+            self.assertEqual(backlight_pwm(node.format(period, levels, steps, level)), want)

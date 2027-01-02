@@ -2,24 +2,20 @@
   "suites": {
     "diagnostic": {
       "status": "passed",
-      "evidence": "build/test/final-diagnostic/result.json",
-      "evidence_sha256": "5d8b3e3651ae458580b97d25313f3b8ef55c783dfa652d30959682a38cd0dc8d",
-      "build_manifest_sha256": "2112841a96accd1f7cd78c99d851b1cf041036ec0401d9f54edc89bf9994aea9",
+      "evidence": "build/test/20270101-134828/result.json",
+      "evidence_sha256": "f534bf5d04ad605a13266f5178613010f0267ef5dd07aff0cb84c252e767cb6c",
+      "build_manifest_sha256": "d68c03036163f07912bdb8322e4d3ae8c8b04b76e464eda2b6b880c3408107dd",
+      "emulator": {
+        "commit": "e999a340d921df98de253425af1d6fd4d29c9a87",
+        "build_record_sha256": "d909c5f475fef5198aabc1e87c2a7d4809945ba99a465c1e0b802cf21399f3a5"
+      },
       "run_file": {
-        "name": "default.toml",
-        "sha256": "830b45c294f18ebe4379451b390a4871bdb535d2ab8f03ca7156cbc411db03aa"
+        "name": "local.local.toml",
+        "sha256": "136b440ef77b30014296205ec57a4cb0147195b0110c112c91e42a4822a4b132"
       },
       "cases": [
         {
           "case": "slot-a",
-          "status": "passed"
-        },
-        {
-          "case": "slot-b",
-          "status": "passed"
-        },
-        {
-          "case": "slot-bad-block",
           "status": "passed"
         },
         {
@@ -31,35 +27,11 @@
           "status": "passed"
         },
         {
-          "case": "slot-hash-invalid",
-          "status": "passed"
-        },
-        {
           "case": "fit-components",
           "status": "passed"
         },
         {
-          "case": "slot-fallback",
-          "status": "passed"
-        },
-        {
-          "case": "environment",
-          "status": "passed"
-        },
-        {
           "case": "loader-header-fallback",
-          "status": "passed"
-        },
-        {
-          "case": "fcb-fallback",
-          "status": "passed"
-        },
-        {
-          "case": "fcb-missing",
-          "status": "passed"
-        },
-        {
-          "case": "fcb-redirect",
           "status": "passed"
         },
         {
@@ -71,66 +43,64 @@
           "status": "passed"
         },
         {
-          "case": "tftp-cycle",
+          "case": "fcb-redirect",
           "status": "passed"
         },
         {
-          "case": "tftp-missing",
+          "case": "fcb-fallback",
           "status": "passed"
         },
         {
-          "case": "tftp-corrupt",
-          "status": "passed"
-        },
-        {
-          "case": "secondary-cycle",
-          "status": "passed"
-        },
-        {
-          "case": "hub-no-link",
+          "case": "fcb-missing",
           "status": "passed"
         }
       ],
       "sources_sha256": {
         "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
         "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-        "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-        "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-        "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-        "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-        "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-        "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-        "xzboot/contract.py": "50d81e07172e19e90d023d3da2ff4c22cb12b0348d3c79a6792714f9e202f08f",
-        "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-        "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-        "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-        "xzboot/installation.py": "a64127dced0805be1f9b2f9115059971ca7141f6fbbb2cf587be62692404584e",
-        "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-        "xzboot/published.py": "66c51f9012df3c1473ca421bcf98a815a1a337d84c236a228521a7921e6db993",
-        "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-        "xzboot/rehearse.py": "39cca61b60ea2def6418666ba1257cb97c205065dadc47a12658eba801926ad4",
-        "xzboot/release.py": "3d5a14038c70be8549e5ca2aeb095c94697e28568f29553db6612571e8c32bc3",
-        "xzboot/release_write.py": "a4893853b4529a64b1a477266c1ce03c2f77e49bca75b632166cefba223f418f",
-        "xzboot/rollout.py": "1cfff6a1e1ec3dcb2182aca7682e1558fcd446c4aa9567fb0ff7ae84ba4fdab5",
-        "xzboot/runfile.py": "a7cf698c45afdb381b1314914cb6349ca0d1e55a4c8a2d2a0e6b3867bca107fb",
-        "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
+        "xzboot/boot.py": "06004dedbe6224189676040a702a539f118c14ce6785dcff4e4468e19d0466d5",
+        "xzboot/bootcopy.py": "1a6964324c2dd94fd6d0354da4edb64bad8fbff6179a27c7d138b77e61729b4d",
+        "xzboot/build.py": "3f3ac15425ff5e13386f77306efc9aea53c1d08e9beaebb7f152cb487d45e1f0",
+        "xzboot/checks.py": "fbed75602313a5ddd116fa098202c615dc36614ac5c8d2bbc070f53802fc6233",
+        "xzboot/chip.py": "be53b74bfd8c9baa3720c732e0cf6285a963c7f5edf087ece3c4c573aa79a297",
+        "xzboot/cli.py": "203c8b9f76c7687397de2957410e0467e56d8a0cca4b2a92f3cc31354bf682a8",
+        "xzboot/codec.py": "a3918658965930c02148ecc950f0c1a78ff231c34beffcad582c6432219bd4ee",
+        "xzboot/contract.py": "789214e645d67672015df5f1d2a1340b8ba979d5e4d3a249399dcbfcfab35fe4",
+        "xzboot/ddr.py": "f5ed8ce7b81271adf758315726d9ed170ee121018db512f17900aaaa20b31078",
+        "xzboot/diagnostic.py": "8d3137845d1a1566ff9eda44f3c64ba4640b1d55c7276631d6c53dfb594ec3a7",
+        "xzboot/emulator.py": "5ddc0163749388e3403c55749b60f8ed02f2fb673355a22cef201b26c738637c",
+        "xzboot/fit.py": "cf2e7a8c1e399592ef75c9a17f90b070c9faaee956aec07b807e0bf5c424230d",
+        "xzboot/kept.py": "30368ba511257d34767b0a70d205ed9c9d3fd63d011208d272b23edefa686352",
+        "xzboot/lost_connection.py": "266317cbc8bafb6ed9c179edfc99ffe2e7abad789bbee6768abbb447daa05f9c",
+        "xzboot/nand.py": "d2fd1235c5727d05d470b674e4631bf638907e97cdb34e6eb412babc7282485b",
+        "xzboot/published.py": "dde8761a2b831b7064567a853abc1d1dbee51984360987e951d6b80b5968477c",
+        "xzboot/recovery.py": "6c1f499e62ae14ddf23fbbc08700be3b46b6eb2ad4d11bd172b6bd99becf035c",
+        "xzboot/release.py": "1412f1209ede2b55eec1aad2e8fd71df0c3b62752fba2eb479be46e819093634",
+        "xzboot/rollout.py": "402b8ef9515b8c372f65d2a1c68dbd6827c991da91ed957b326928e51e6d45ae",
+        "xzboot/runfile.py": "f35bc4f779caf9d6bedf3f8693c120d55b2de04010ca78a1b5584f9de5b6ba54",
+        "xzboot/services.py": "2308b46f28bf961906cf0c505d6ff1392f1292dd3f7e168d6d475c67235630d7",
+        "xzboot/slot.py": "7fd235774d3bd52b9cb4fb5cb6250caa117afe8cd946ec1928a814b6fb028206",
         "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-        "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-        "xzboot/tree.py": "23aaddc333499a1e0fc8be0b6a1f244d3c2a4cb66173558581bc12db593c55f9",
+        "xzboot/states.py": "95ba9847ce1b8d00db67c2bb4a135115bdd8f0c5a51d30816664c764ebbc9869",
+        "xzboot/suite.py": "43d52e34559e5972f8f3f222beacf4c015f8900f8915833d20f57cce8a489318",
+        "xzboot/tree.py": "b4b4fbaace0cf96a09de08a584ec8c63d4ca19ce09758e4ddb9fd3078746df68",
+        "xzboot/unattended.py": "155ba608f14a7db782291293b0fcdb66ea6827a5efbdcfe07deed2935cf5f305",
+        "xzboot/writes.py": "125b777d3a6bfdeb88df3ee84469452a81844197dd94f5323d73aebb3e17162c",
         "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-      },
-      "normal_init_tested": false,
-      "hardware_qualified": false,
-      "automatic_loader_body_fallback": false
+      }
     },
     "utility": {
       "status": "passed",
-      "evidence": "build/test/final-utility/result.json",
-      "evidence_sha256": "58ba56582c399e4e4d90642959ee916c262a67ce0f001af92b09139eddec5cff",
-      "build_manifest_sha256": "2112841a96accd1f7cd78c99d851b1cf041036ec0401d9f54edc89bf9994aea9",
+      "evidence": "build/test/20270101-135304/result.json",
+      "evidence_sha256": "ee55f34db86c8dd9b7db113861b1985b39ab6e85f10b097d3472e8b4eb2ae669",
+      "build_manifest_sha256": "d68c03036163f07912bdb8322e4d3ae8c8b04b76e464eda2b6b880c3408107dd",
+      "emulator": {
+        "commit": "e999a340d921df98de253425af1d6fd4d29c9a87",
+        "build_record_sha256": "d909c5f475fef5198aabc1e87c2a7d4809945ba99a465c1e0b802cf21399f3a5"
+      },
       "run_file": {
-        "name": "default.toml",
-        "sha256": "830b45c294f18ebe4379451b390a4871bdb535d2ab8f03ca7156cbc411db03aa"
+        "name": "local.local.toml",
+        "sha256": "136b440ef77b30014296205ec57a4cb0147195b0110c112c91e42a4822a4b132"
       },
       "cases": [
         {
@@ -141,189 +111,49 @@
       "sources_sha256": {
         "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
         "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-        "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-        "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-        "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-        "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-        "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-        "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-        "xzboot/contract.py": "50d81e07172e19e90d023d3da2ff4c22cb12b0348d3c79a6792714f9e202f08f",
-        "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-        "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-        "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-        "xzboot/installation.py": "a64127dced0805be1f9b2f9115059971ca7141f6fbbb2cf587be62692404584e",
-        "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-        "xzboot/published.py": "66c51f9012df3c1473ca421bcf98a815a1a337d84c236a228521a7921e6db993",
-        "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-        "xzboot/rehearse.py": "39cca61b60ea2def6418666ba1257cb97c205065dadc47a12658eba801926ad4",
-        "xzboot/release.py": "3d5a14038c70be8549e5ca2aeb095c94697e28568f29553db6612571e8c32bc3",
-        "xzboot/release_write.py": "a4893853b4529a64b1a477266c1ce03c2f77e49bca75b632166cefba223f418f",
-        "xzboot/rollout.py": "1cfff6a1e1ec3dcb2182aca7682e1558fcd446c4aa9567fb0ff7ae84ba4fdab5",
-        "xzboot/runfile.py": "a7cf698c45afdb381b1314914cb6349ca0d1e55a4c8a2d2a0e6b3867bca107fb",
-        "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
+        "xzboot/boot.py": "06004dedbe6224189676040a702a539f118c14ce6785dcff4e4468e19d0466d5",
+        "xzboot/bootcopy.py": "1a6964324c2dd94fd6d0354da4edb64bad8fbff6179a27c7d138b77e61729b4d",
+        "xzboot/build.py": "3f3ac15425ff5e13386f77306efc9aea53c1d08e9beaebb7f152cb487d45e1f0",
+        "xzboot/checks.py": "fbed75602313a5ddd116fa098202c615dc36614ac5c8d2bbc070f53802fc6233",
+        "xzboot/chip.py": "be53b74bfd8c9baa3720c732e0cf6285a963c7f5edf087ece3c4c573aa79a297",
+        "xzboot/cli.py": "203c8b9f76c7687397de2957410e0467e56d8a0cca4b2a92f3cc31354bf682a8",
+        "xzboot/codec.py": "a3918658965930c02148ecc950f0c1a78ff231c34beffcad582c6432219bd4ee",
+        "xzboot/contract.py": "789214e645d67672015df5f1d2a1340b8ba979d5e4d3a249399dcbfcfab35fe4",
+        "xzboot/ddr.py": "f5ed8ce7b81271adf758315726d9ed170ee121018db512f17900aaaa20b31078",
+        "xzboot/diagnostic.py": "8d3137845d1a1566ff9eda44f3c64ba4640b1d55c7276631d6c53dfb594ec3a7",
+        "xzboot/emulator.py": "5ddc0163749388e3403c55749b60f8ed02f2fb673355a22cef201b26c738637c",
+        "xzboot/fit.py": "cf2e7a8c1e399592ef75c9a17f90b070c9faaee956aec07b807e0bf5c424230d",
+        "xzboot/kept.py": "30368ba511257d34767b0a70d205ed9c9d3fd63d011208d272b23edefa686352",
+        "xzboot/lost_connection.py": "266317cbc8bafb6ed9c179edfc99ffe2e7abad789bbee6768abbb447daa05f9c",
+        "xzboot/nand.py": "d2fd1235c5727d05d470b674e4631bf638907e97cdb34e6eb412babc7282485b",
+        "xzboot/published.py": "dde8761a2b831b7064567a853abc1d1dbee51984360987e951d6b80b5968477c",
+        "xzboot/recovery.py": "6c1f499e62ae14ddf23fbbc08700be3b46b6eb2ad4d11bd172b6bd99becf035c",
+        "xzboot/release.py": "1412f1209ede2b55eec1aad2e8fd71df0c3b62752fba2eb479be46e819093634",
+        "xzboot/rollout.py": "402b8ef9515b8c372f65d2a1c68dbd6827c991da91ed957b326928e51e6d45ae",
+        "xzboot/runfile.py": "f35bc4f779caf9d6bedf3f8693c120d55b2de04010ca78a1b5584f9de5b6ba54",
+        "xzboot/services.py": "2308b46f28bf961906cf0c505d6ff1392f1292dd3f7e168d6d475c67235630d7",
+        "xzboot/slot.py": "7fd235774d3bd52b9cb4fb5cb6250caa117afe8cd946ec1928a814b6fb028206",
         "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-        "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-        "xzboot/tree.py": "23aaddc333499a1e0fc8be0b6a1f244d3c2a4cb66173558581bc12db593c55f9",
+        "xzboot/states.py": "95ba9847ce1b8d00db67c2bb4a135115bdd8f0c5a51d30816664c764ebbc9869",
+        "xzboot/suite.py": "43d52e34559e5972f8f3f222beacf4c015f8900f8915833d20f57cce8a489318",
+        "xzboot/tree.py": "b4b4fbaace0cf96a09de08a584ec8c63d4ca19ce09758e4ddb9fd3078746df68",
+        "xzboot/unattended.py": "155ba608f14a7db782291293b0fcdb66ea6827a5efbdcfe07deed2935cf5f305",
+        "xzboot/writes.py": "125b777d3a6bfdeb88df3ee84469452a81844197dd94f5323d73aebb3e17162c",
         "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-      },
-      "normal_init_tested": true,
-      "hardware_qualified": false,
-      "automatic_loader_body_fallback": false
-    },
-    "recovery": {
-      "status": "passed",
-      "evidence": "build/test/20261221-225709/result.json",
-      "evidence_sha256": "57e9d23228711ea445d0e570e34b5cdc3d38ff1ec4e3c4ba3c55bea40b2e0997",
-      "build_manifest_sha256": "fbd885ecb4476da3ab3371eef5c1481ccc31f5f8635e85e3f9dc317d72a5d3f2",
-      "run_file": {
-        "name": "trial.local.toml",
-        "sha256": "41c60ced59c64204d508bb9f24731c468998d2aee4fd1dd95912dff161980e87"
-      },
-      "cases": [
-        {
-          "case": "recovery-tftp",
-          "status": "passed"
-        },
-        {
-          "case": "auto-dhcp-missing",
-          "status": "passed"
-        },
-        {
-          "case": "auto-server-missing",
-          "status": "passed"
-        },
-        {
-          "case": "auto-tftp-missing",
-          "status": "passed"
-        },
-        {
-          "case": "auto-fit-corrupt",
-          "status": "passed"
-        },
-        {
-          "case": "auto-linux-hang",
-          "status": "passed"
-        },
-        {
-          "case": "auto-slot-b",
-          "status": "passed"
-        },
-        {
-          "case": "auto-slot-b-bad-block",
-          "status": "passed"
-        },
-        {
-          "case": "auto-slot-b-corrupt",
-          "status": "passed"
-        },
-        {
-          "case": "auto-slot-b-oversize",
-          "status": "passed"
-        },
-        {
-          "case": "auto-tftp-first",
-          "status": "passed"
-        },
-        {
-          "case": "auto-slot-a",
-          "status": "passed"
-        },
-        {
-          "case": "auto-slot-a-fallback",
-          "status": "passed"
-        },
-        {
-          "case": "auto-slot-b-fallback",
-          "status": "passed"
-        },
-        {
-          "case": "auto-slot-recovery",
-          "status": "passed"
-        },
-        {
-          "case": "primary-stop",
-          "status": "passed"
-        },
-        {
-          "case": "loader-states",
-          "status": "passed"
-        },
-        {
-          "case": "loader-a-states",
-          "status": "passed"
-        },
-        {
-          "case": "rollout",
-          "status": "passed"
-        },
-        {
-          "case": "loader-install",
-          "status": "passed"
-        },
-        {
-          "case": "loader-faults",
-          "status": "passed"
-        },
-        {
-          "case": "kernel-install",
-          "status": "passed"
-        },
-        {
-          "case": "kernel-install-a",
-          "status": "passed"
-        },
-        {
-          "case": "kernel-faults",
-          "status": "passed"
-        },
-        {
-          "case": "loader-a-install",
-          "status": "passed"
-        },
-        {
-          "case": "loader-a-faults",
-          "status": "passed"
-        }
-      ],
-      "sources_sha256": {
-        "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-        "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-        "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-        "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-        "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-        "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-        "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-        "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-        "xzboot/contract.py": "d8666650e0bb48d22f64201b6602e29a916f748f2b1c495f69c62ae6ecd22ce4",
-        "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-        "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-        "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-        "xzboot/installation.py": "0246febb95444abff0fef65937f54adbd074de40d4ee2aaf3fab118199d0b528",
-        "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-        "xzboot/published.py": "8c6e1ad7c8ca3c4193b7aebc47e48747bc34b5afb2db6041461736eced8b8648",
-        "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-        "xzboot/rehearse.py": "ed58c303c5d4ded9fbe689a25e24b67f570b0802a33560d8116c7ddded25670f",
-        "xzboot/release.py": "7c59d39b9094780d51bce6fb38a47c10b6cfe06afb64627a657cca0a10fd2950",
-        "xzboot/rollout.py": "1cfff6a1e1ec3dcb2182aca7682e1558fcd446c4aa9567fb0ff7ae84ba4fdab5",
-        "xzboot/runfile.py": "3fdaf5fe0140cae99b11965b8fdb77ea60ae406a33c64d998cd7befac570ab67",
-        "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-        "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-        "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-        "xzboot/tree.py": "23aaddc333499a1e0fc8be0b6a1f244d3c2a4cb66173558581bc12db593c55f9",
-        "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-      },
-      "normal_init_tested": true,
-      "hardware_qualified": false,
-      "automatic_loader_body_fallback": false
+      }
     },
     "release": {
       "status": "passed",
-      "evidence": "build/test/post6-release/result.json",
-      "evidence_sha256": "bddf14226a8955285e9afb050420aea42fa2734a52572960acf387d12006fd17",
-      "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
+      "evidence": "build/test/20270101-135349/result.json",
+      "evidence_sha256": "6caca8de77fcf5e4d7449d108b07ecbc43d8e25b1ebd51b86ba998bd5984f198",
+      "build_manifest_sha256": "d68c03036163f07912bdb8322e4d3ae8c8b04b76e464eda2b6b880c3408107dd",
+      "emulator": {
+        "commit": "e999a340d921df98de253425af1d6fd4d29c9a87",
+        "build_record_sha256": "d909c5f475fef5198aabc1e87c2a7d4809945ba99a465c1e0b802cf21399f3a5"
+      },
       "run_file": {
-        "name": "default.toml",
-        "sha256": "a5d0a12838b51c8ef4bce7203c200bc24dac3d09bffae50517e4ec8b19d3bae6"
+        "name": "local.local.toml",
+        "sha256": "136b440ef77b30014296205ec57a4cb0147195b0110c112c91e42a4822a4b132"
       },
       "cases": [
         {
@@ -338,125 +168,64 @@
       "sources_sha256": {
         "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
         "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-        "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-        "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-        "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-        "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-        "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-        "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-        "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-        "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-        "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-        "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-        "xzboot/installation.py": "9c029e26536f8fc7ab4264aaabb782ed1a2b716a5d1d659837083a6ce3682a0a",
-        "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-        "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-        "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-        "xzboot/rehearse.py": "ace06b04831e7b051aa4ded8da9b856880930cf7ffb0c9eb0201dca02b686362",
-        "xzboot/release.py": "2ba7205466e609e3a4b23b4aee989be58cd465220e354b9e51d567796f8ddfa0",
-        "xzboot/release_write.py": "812fee366620631ee5c8cdeb407115741130d91ab10b7fb1deac82d2d14b318e",
-        "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-        "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-        "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
+        "xzboot/boot.py": "06004dedbe6224189676040a702a539f118c14ce6785dcff4e4468e19d0466d5",
+        "xzboot/bootcopy.py": "1a6964324c2dd94fd6d0354da4edb64bad8fbff6179a27c7d138b77e61729b4d",
+        "xzboot/build.py": "3f3ac15425ff5e13386f77306efc9aea53c1d08e9beaebb7f152cb487d45e1f0",
+        "xzboot/checks.py": "fbed75602313a5ddd116fa098202c615dc36614ac5c8d2bbc070f53802fc6233",
+        "xzboot/chip.py": "be53b74bfd8c9baa3720c732e0cf6285a963c7f5edf087ece3c4c573aa79a297",
+        "xzboot/cli.py": "203c8b9f76c7687397de2957410e0467e56d8a0cca4b2a92f3cc31354bf682a8",
+        "xzboot/codec.py": "a3918658965930c02148ecc950f0c1a78ff231c34beffcad582c6432219bd4ee",
+        "xzboot/contract.py": "789214e645d67672015df5f1d2a1340b8ba979d5e4d3a249399dcbfcfab35fe4",
+        "xzboot/ddr.py": "f5ed8ce7b81271adf758315726d9ed170ee121018db512f17900aaaa20b31078",
+        "xzboot/diagnostic.py": "8d3137845d1a1566ff9eda44f3c64ba4640b1d55c7276631d6c53dfb594ec3a7",
+        "xzboot/emulator.py": "5ddc0163749388e3403c55749b60f8ed02f2fb673355a22cef201b26c738637c",
+        "xzboot/fit.py": "cf2e7a8c1e399592ef75c9a17f90b070c9faaee956aec07b807e0bf5c424230d",
+        "xzboot/kept.py": "30368ba511257d34767b0a70d205ed9c9d3fd63d011208d272b23edefa686352",
+        "xzboot/lost_connection.py": "266317cbc8bafb6ed9c179edfc99ffe2e7abad789bbee6768abbb447daa05f9c",
+        "xzboot/nand.py": "d2fd1235c5727d05d470b674e4631bf638907e97cdb34e6eb412babc7282485b",
+        "xzboot/published.py": "dde8761a2b831b7064567a853abc1d1dbee51984360987e951d6b80b5968477c",
+        "xzboot/recovery.py": "6c1f499e62ae14ddf23fbbc08700be3b46b6eb2ad4d11bd172b6bd99becf035c",
+        "xzboot/release.py": "1412f1209ede2b55eec1aad2e8fd71df0c3b62752fba2eb479be46e819093634",
+        "xzboot/rollout.py": "402b8ef9515b8c372f65d2a1c68dbd6827c991da91ed957b326928e51e6d45ae",
+        "xzboot/runfile.py": "f35bc4f779caf9d6bedf3f8693c120d55b2de04010ca78a1b5584f9de5b6ba54",
+        "xzboot/services.py": "2308b46f28bf961906cf0c505d6ff1392f1292dd3f7e168d6d475c67235630d7",
+        "xzboot/slot.py": "7fd235774d3bd52b9cb4fb5cb6250caa117afe8cd946ec1928a814b6fb028206",
         "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-        "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-        "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
+        "xzboot/states.py": "95ba9847ce1b8d00db67c2bb4a135115bdd8f0c5a51d30816664c764ebbc9869",
+        "xzboot/suite.py": "43d52e34559e5972f8f3f222beacf4c015f8900f8915833d20f57cce8a489318",
+        "xzboot/tree.py": "b4b4fbaace0cf96a09de08a584ec8c63d4ca19ce09758e4ddb9fd3078746df68",
+        "xzboot/unattended.py": "155ba608f14a7db782291293b0fcdb66ea6827a5efbdcfe07deed2935cf5f305",
+        "xzboot/writes.py": "125b777d3a6bfdeb88df3ee84469452a81844197dd94f5323d73aebb3e17162c",
         "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-      },
-      "normal_init_tested": true,
-      "hardware_qualified": false,
-      "automatic_loader_body_fallback": false
+      }
     }
   },
   "selected": {
     "recovery": [
       {
         "status": "passed",
-        "evidence": "build/test/final-recovery-2/result.json",
-        "evidence_sha256": "b50dcd4bb86cbef63f708d3a585f471904b99c328b8b476f0ebea555ff29cbf4",
-        "build_manifest_sha256": "2112841a96accd1f7cd78c99d851b1cf041036ec0401d9f54edc89bf9994aea9",
+        "evidence": "build/test/20270101-134657/result.json",
+        "evidence_sha256": "687a718f460789c672a4608ef78776af9752b9d9d3b7c952d09d397426788b2f",
+        "build_manifest_sha256": "d68c03036163f07912bdb8322e4d3ae8c8b04b76e464eda2b6b880c3408107dd",
+        "emulator": {
+          "commit": "e999a340d921df98de253425af1d6fd4d29c9a87",
+          "build_record_sha256": "d909c5f475fef5198aabc1e87c2a7d4809945ba99a465c1e0b802cf21399f3a5"
+        },
         "run_file": {
-          "name": "default.toml",
-          "sha256": "830b45c294f18ebe4379451b390a4871bdb535d2ab8f03ca7156cbc411db03aa"
+          "name": "local.local.toml",
+          "sha256": "136b440ef77b30014296205ec57a4cb0147195b0110c112c91e42a4822a4b132"
         },
         "cases": [
           {
-            "case": "loader-a-install",
+            "case": "loader-states",
             "status": "passed"
           },
           {
-            "case": "loader-a-faults",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "50d81e07172e19e90d023d3da2ff4c22cb12b0348d3c79a6792714f9e202f08f",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "a64127dced0805be1f9b2f9115059971ca7141f6fbbb2cf587be62692404584e",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "66c51f9012df3c1473ca421bcf98a815a1a337d84c236a228521a7921e6db993",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "39cca61b60ea2def6418666ba1257cb97c205065dadc47a12658eba801926ad4",
-          "xzboot/release.py": "3d5a14038c70be8549e5ca2aeb095c94697e28568f29553db6612571e8c32bc3",
-          "xzboot/release_write.py": "a4893853b4529a64b1a477266c1ce03c2f77e49bca75b632166cefba223f418f",
-          "xzboot/rollout.py": "1cfff6a1e1ec3dcb2182aca7682e1558fcd446c4aa9567fb0ff7ae84ba4fdab5",
-          "xzboot/runfile.py": "a7cf698c45afdb381b1314914cb6349ca0d1e55a4c8a2d2a0e6b3867bca107fb",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "23aaddc333499a1e0fc8be0b6a1f244d3c2a4cb66173558581bc12db593c55f9",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/final-recovery-a/result.json",
-        "evidence_sha256": "740da2c5314210e0effdb57b7f162ec8ae58d435428125c0fd36eb8f5f38f88a",
-        "build_manifest_sha256": "2112841a96accd1f7cd78c99d851b1cf041036ec0401d9f54edc89bf9994aea9",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "830b45c294f18ebe4379451b390a4871bdb535d2ab8f03ca7156cbc411db03aa"
-        },
-        "cases": [
-          {
-            "case": "recovery-tftp",
+            "case": "loader-a-states",
             "status": "passed"
           },
           {
-            "case": "auto-dhcp-missing",
-            "status": "passed"
-          },
-          {
-            "case": "auto-server-missing",
-            "status": "passed"
-          },
-          {
-            "case": "auto-tftp-missing",
-            "status": "passed"
-          },
-          {
-            "case": "auto-fit-corrupt",
-            "status": "passed"
-          },
-          {
-            "case": "auto-linux-hang",
-            "status": "passed"
-          },
-          {
-            "case": "auto-slot-b",
+            "case": "primary-slot-b",
             "status": "passed"
           },
           {
@@ -464,31 +233,68 @@
             "status": "passed"
           },
           {
-            "case": "auto-slot-b-corrupt",
+            "case": "loader-cut",
             "status": "passed"
           },
           {
-            "case": "auto-slot-b-oversize",
+            "case": "loader-refused",
             "status": "passed"
           },
           {
-            "case": "auto-tftp-first",
+            "case": "kernel-refused",
             "status": "passed"
-          },
+          }
+        ],
+        "sources_sha256": {
+          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
+          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+          "xzboot/boot.py": "06004dedbe6224189676040a702a539f118c14ce6785dcff4e4468e19d0466d5",
+          "xzboot/bootcopy.py": "1a6964324c2dd94fd6d0354da4edb64bad8fbff6179a27c7d138b77e61729b4d",
+          "xzboot/build.py": "3f3ac15425ff5e13386f77306efc9aea53c1d08e9beaebb7f152cb487d45e1f0",
+          "xzboot/checks.py": "fbed75602313a5ddd116fa098202c615dc36614ac5c8d2bbc070f53802fc6233",
+          "xzboot/chip.py": "be53b74bfd8c9baa3720c732e0cf6285a963c7f5edf087ece3c4c573aa79a297",
+          "xzboot/cli.py": "203c8b9f76c7687397de2957410e0467e56d8a0cca4b2a92f3cc31354bf682a8",
+          "xzboot/codec.py": "a3918658965930c02148ecc950f0c1a78ff231c34beffcad582c6432219bd4ee",
+          "xzboot/contract.py": "789214e645d67672015df5f1d2a1340b8ba979d5e4d3a249399dcbfcfab35fe4",
+          "xzboot/ddr.py": "f5ed8ce7b81271adf758315726d9ed170ee121018db512f17900aaaa20b31078",
+          "xzboot/diagnostic.py": "8d3137845d1a1566ff9eda44f3c64ba4640b1d55c7276631d6c53dfb594ec3a7",
+          "xzboot/emulator.py": "5ddc0163749388e3403c55749b60f8ed02f2fb673355a22cef201b26c738637c",
+          "xzboot/fit.py": "cf2e7a8c1e399592ef75c9a17f90b070c9faaee956aec07b807e0bf5c424230d",
+          "xzboot/kept.py": "30368ba511257d34767b0a70d205ed9c9d3fd63d011208d272b23edefa686352",
+          "xzboot/lost_connection.py": "266317cbc8bafb6ed9c179edfc99ffe2e7abad789bbee6768abbb447daa05f9c",
+          "xzboot/nand.py": "d2fd1235c5727d05d470b674e4631bf638907e97cdb34e6eb412babc7282485b",
+          "xzboot/published.py": "dde8761a2b831b7064567a853abc1d1dbee51984360987e951d6b80b5968477c",
+          "xzboot/recovery.py": "6c1f499e62ae14ddf23fbbc08700be3b46b6eb2ad4d11bd172b6bd99becf035c",
+          "xzboot/release.py": "1412f1209ede2b55eec1aad2e8fd71df0c3b62752fba2eb479be46e819093634",
+          "xzboot/rollout.py": "402b8ef9515b8c372f65d2a1c68dbd6827c991da91ed957b326928e51e6d45ae",
+          "xzboot/runfile.py": "f35bc4f779caf9d6bedf3f8693c120d55b2de04010ca78a1b5584f9de5b6ba54",
+          "xzboot/services.py": "2308b46f28bf961906cf0c505d6ff1392f1292dd3f7e168d6d475c67235630d7",
+          "xzboot/slot.py": "7fd235774d3bd52b9cb4fb5cb6250caa117afe8cd946ec1928a814b6fb028206",
+          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
+          "xzboot/states.py": "95ba9847ce1b8d00db67c2bb4a135115bdd8f0c5a51d30816664c764ebbc9869",
+          "xzboot/suite.py": "43d52e34559e5972f8f3f222beacf4c015f8900f8915833d20f57cce8a489318",
+          "xzboot/tree.py": "b4b4fbaace0cf96a09de08a584ec8c63d4ca19ce09758e4ddb9fd3078746df68",
+          "xzboot/unattended.py": "155ba608f14a7db782291293b0fcdb66ea6827a5efbdcfe07deed2935cf5f305",
+          "xzboot/writes.py": "125b777d3a6bfdeb88df3ee84469452a81844197dd94f5323d73aebb3e17162c",
+          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
+        }
+      },
+      {
+        "status": "passed",
+        "evidence": "build/test/20270101-145144/result.json",
+        "evidence_sha256": "ecaa2a8b784af114a3ca1a5351220a49e3bd5e5353baf85ebc824552c834160a",
+        "build_manifest_sha256": "d68c03036163f07912bdb8322e4d3ae8c8b04b76e464eda2b6b880c3408107dd",
+        "emulator": {
+          "commit": "e999a340d921df98de253425af1d6fd4d29c9a87",
+          "build_record_sha256": "d909c5f475fef5198aabc1e87c2a7d4809945ba99a465c1e0b802cf21399f3a5"
+        },
+        "run_file": {
+          "name": "local.local.toml",
+          "sha256": "136b440ef77b30014296205ec57a4cb0147195b0110c112c91e42a4822a4b132"
+        },
+        "cases": [
           {
-            "case": "auto-slot-a",
-            "status": "passed"
-          },
-          {
-            "case": "auto-slot-a-fallback",
-            "status": "passed"
-          },
-          {
-            "case": "auto-slot-b-fallback",
-            "status": "passed"
-          },
-          {
-            "case": "auto-slot-recovery",
+            "case": "recovery-tftp",
             "status": "passed"
           },
           {
@@ -504,194 +310,9 @@
             "status": "passed"
           },
           {
-            "case": "loader-states",
+            "case": "hub-no-link",
             "status": "passed"
           },
-          {
-            "case": "loader-a-states",
-            "status": "passed"
-          },
-          {
-            "case": "rollout",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "50d81e07172e19e90d023d3da2ff4c22cb12b0348d3c79a6792714f9e202f08f",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "a64127dced0805be1f9b2f9115059971ca7141f6fbbb2cf587be62692404584e",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "66c51f9012df3c1473ca421bcf98a815a1a337d84c236a228521a7921e6db993",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "39cca61b60ea2def6418666ba1257cb97c205065dadc47a12658eba801926ad4",
-          "xzboot/release.py": "3d5a14038c70be8549e5ca2aeb095c94697e28568f29553db6612571e8c32bc3",
-          "xzboot/release_write.py": "a4893853b4529a64b1a477266c1ce03c2f77e49bca75b632166cefba223f418f",
-          "xzboot/rollout.py": "1cfff6a1e1ec3dcb2182aca7682e1558fcd446c4aa9567fb0ff7ae84ba4fdab5",
-          "xzboot/runfile.py": "a7cf698c45afdb381b1314914cb6349ca0d1e55a4c8a2d2a0e6b3867bca107fb",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "23aaddc333499a1e0fc8be0b6a1f244d3c2a4cb66173558581bc12db593c55f9",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/final-recovery-b5/result.json",
-        "evidence_sha256": "f66b604515e4b50117964ea9160e2b04dbac1d214930074dde22531a8cf8f5a7",
-        "build_manifest_sha256": "2112841a96accd1f7cd78c99d851b1cf041036ec0401d9f54edc89bf9994aea9",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "830b45c294f18ebe4379451b390a4871bdb535d2ab8f03ca7156cbc411db03aa"
-        },
-        "cases": [
-          {
-            "case": "release-write-lost",
-            "status": "passed"
-          },
-          {
-            "case": "release-write",
-            "status": "passed"
-          },
-          {
-            "case": "release-write-cut-firmware",
-            "status": "passed"
-          },
-          {
-            "case": "release-write-cut-fcb",
-            "status": "passed"
-          },
-          {
-            "case": "release-write-refused",
-            "status": "passed"
-          },
-          {
-            "case": "loader-install",
-            "status": "passed"
-          },
-          {
-            "case": "loader-faults",
-            "status": "passed"
-          },
-          {
-            "case": "kernel-install",
-            "status": "passed"
-          },
-          {
-            "case": "kernel-install-a",
-            "status": "passed"
-          },
-          {
-            "case": "kernel-faults",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "50d81e07172e19e90d023d3da2ff4c22cb12b0348d3c79a6792714f9e202f08f",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "a64127dced0805be1f9b2f9115059971ca7141f6fbbb2cf587be62692404584e",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "66c51f9012df3c1473ca421bcf98a815a1a337d84c236a228521a7921e6db993",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "39cca61b60ea2def6418666ba1257cb97c205065dadc47a12658eba801926ad4",
-          "xzboot/release.py": "3d5a14038c70be8549e5ca2aeb095c94697e28568f29553db6612571e8c32bc3",
-          "xzboot/release_write.py": "4afa23c8502887356511702602d5a3c6ef3080f58a589df329d098fd25ce1fca",
-          "xzboot/rollout.py": "1cfff6a1e1ec3dcb2182aca7682e1558fcd446c4aa9567fb0ff7ae84ba4fdab5",
-          "xzboot/runfile.py": "a7cf698c45afdb381b1314914cb6349ca0d1e55a4c8a2d2a0e6b3867bca107fb",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "23aaddc333499a1e0fc8be0b6a1f244d3c2a4cb66173558581bc12db593c55f9",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/bl-recovery-loader/result.json",
-        "evidence_sha256": "80d5b77140363482cf282216e8c8a0fd2c646f1008a82479b41b2753221a9ece",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "830b45c294f18ebe4379451b390a4871bdb535d2ab8f03ca7156cbc411db03aa"
-        },
-        "cases": [
-          {
-            "case": "loader-install",
-            "status": "passed"
-          },
-          {
-            "case": "loader-faults",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "50d81e07172e19e90d023d3da2ff4c22cb12b0348d3c79a6792714f9e202f08f",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "a64127dced0805be1f9b2f9115059971ca7141f6fbbb2cf587be62692404584e",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "66c51f9012df3c1473ca421bcf98a815a1a337d84c236a228521a7921e6db993",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "ace06b04831e7b051aa4ded8da9b856880930cf7ffb0c9eb0201dca02b686362",
-          "xzboot/release.py": "3d5a14038c70be8549e5ca2aeb095c94697e28568f29553db6612571e8c32bc3",
-          "xzboot/release_write.py": "4afa23c8502887356511702602d5a3c6ef3080f58a589df329d098fd25ce1fca",
-          "xzboot/rollout.py": "1cfff6a1e1ec3dcb2182aca7682e1558fcd446c4aa9567fb0ff7ae84ba4fdab5",
-          "xzboot/runfile.py": "a7cf698c45afdb381b1314914cb6349ca0d1e55a4c8a2d2a0e6b3867bca107fb",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/bl-recovery-auto/result.json",
-        "evidence_sha256": "7b01ba7f0690407c439f91b9500e7a246a424574f41107fe8a93a8cfa0b71c73",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "830b45c294f18ebe4379451b390a4871bdb535d2ab8f03ca7156cbc411db03aa"
-        },
-        "cases": [
           {
             "case": "auto-dhcp-missing",
             "status": "passed"
@@ -717,10 +338,6 @@
             "status": "passed"
           },
           {
-            "case": "auto-slot-b-bad-block",
-            "status": "passed"
-          },
-          {
             "case": "auto-slot-b-corrupt",
             "status": "passed"
           },
@@ -741,156 +358,182 @@
             "status": "passed"
           },
           {
-            "case": "auto-slot-b-fallback",
-            "status": "passed"
-          },
-          {
             "case": "auto-slot-recovery",
             "status": "passed"
-          },
-          {
-            "case": "auto-no-identity",
-            "status": "passed"
-          },
-          {
-            "case": "auto-other-jack",
-            "status": "passed"
           }
         ],
         "sources_sha256": {
           "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
           "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "50d81e07172e19e90d023d3da2ff4c22cb12b0348d3c79a6792714f9e202f08f",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "a64127dced0805be1f9b2f9115059971ca7141f6fbbb2cf587be62692404584e",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "66c51f9012df3c1473ca421bcf98a815a1a337d84c236a228521a7921e6db993",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "ace06b04831e7b051aa4ded8da9b856880930cf7ffb0c9eb0201dca02b686362",
-          "xzboot/release.py": "3d5a14038c70be8549e5ca2aeb095c94697e28568f29553db6612571e8c32bc3",
-          "xzboot/release_write.py": "4afa23c8502887356511702602d5a3c6ef3080f58a589df329d098fd25ce1fca",
-          "xzboot/rollout.py": "1cfff6a1e1ec3dcb2182aca7682e1558fcd446c4aa9567fb0ff7ae84ba4fdab5",
-          "xzboot/runfile.py": "a7cf698c45afdb381b1314914cb6349ca0d1e55a4c8a2d2a0e6b3867bca107fb",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
+          "xzboot/boot.py": "06004dedbe6224189676040a702a539f118c14ce6785dcff4e4468e19d0466d5",
+          "xzboot/bootcopy.py": "1a6964324c2dd94fd6d0354da4edb64bad8fbff6179a27c7d138b77e61729b4d",
+          "xzboot/build.py": "3f3ac15425ff5e13386f77306efc9aea53c1d08e9beaebb7f152cb487d45e1f0",
+          "xzboot/checks.py": "fbed75602313a5ddd116fa098202c615dc36614ac5c8d2bbc070f53802fc6233",
+          "xzboot/chip.py": "be53b74bfd8c9baa3720c732e0cf6285a963c7f5edf087ece3c4c573aa79a297",
+          "xzboot/cli.py": "203c8b9f76c7687397de2957410e0467e56d8a0cca4b2a92f3cc31354bf682a8",
+          "xzboot/codec.py": "a3918658965930c02148ecc950f0c1a78ff231c34beffcad582c6432219bd4ee",
+          "xzboot/contract.py": "789214e645d67672015df5f1d2a1340b8ba979d5e4d3a249399dcbfcfab35fe4",
+          "xzboot/ddr.py": "f5ed8ce7b81271adf758315726d9ed170ee121018db512f17900aaaa20b31078",
+          "xzboot/diagnostic.py": "8d3137845d1a1566ff9eda44f3c64ba4640b1d55c7276631d6c53dfb594ec3a7",
+          "xzboot/emulator.py": "5ddc0163749388e3403c55749b60f8ed02f2fb673355a22cef201b26c738637c",
+          "xzboot/fit.py": "cf2e7a8c1e399592ef75c9a17f90b070c9faaee956aec07b807e0bf5c424230d",
+          "xzboot/kept.py": "30368ba511257d34767b0a70d205ed9c9d3fd63d011208d272b23edefa686352",
+          "xzboot/lost_connection.py": "266317cbc8bafb6ed9c179edfc99ffe2e7abad789bbee6768abbb447daa05f9c",
+          "xzboot/nand.py": "d2fd1235c5727d05d470b674e4631bf638907e97cdb34e6eb412babc7282485b",
+          "xzboot/published.py": "dde8761a2b831b7064567a853abc1d1dbee51984360987e951d6b80b5968477c",
+          "xzboot/recovery.py": "6c1f499e62ae14ddf23fbbc08700be3b46b6eb2ad4d11bd172b6bd99becf035c",
+          "xzboot/release.py": "1412f1209ede2b55eec1aad2e8fd71df0c3b62752fba2eb479be46e819093634",
+          "xzboot/rollout.py": "402b8ef9515b8c372f65d2a1c68dbd6827c991da91ed957b326928e51e6d45ae",
+          "xzboot/runfile.py": "f35bc4f779caf9d6bedf3f8693c120d55b2de04010ca78a1b5584f9de5b6ba54",
+          "xzboot/services.py": "2308b46f28bf961906cf0c505d6ff1392f1292dd3f7e168d6d475c67235630d7",
+          "xzboot/slot.py": "7fd235774d3bd52b9cb4fb5cb6250caa117afe8cd946ec1928a814b6fb028206",
           "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
+          "xzboot/states.py": "95ba9847ce1b8d00db67c2bb4a135115bdd8f0c5a51d30816664c764ebbc9869",
+          "xzboot/suite.py": "43d52e34559e5972f8f3f222beacf4c015f8900f8915833d20f57cce8a489318",
+          "xzboot/tree.py": "b4b4fbaace0cf96a09de08a584ec8c63d4ca19ce09758e4ddb9fd3078746df68",
+          "xzboot/unattended.py": "155ba608f14a7db782291293b0fcdb66ea6827a5efbdcfe07deed2935cf5f305",
+          "xzboot/writes.py": "125b777d3a6bfdeb88df3ee84469452a81844197dd94f5323d73aebb3e17162c",
           "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
+        }
       },
       {
         "status": "passed",
-        "evidence": "build/test/post5-release-write/result.json",
-        "evidence_sha256": "b1b48d2ec1585476f76a2e48444ada98df5d9639e4b8579fbb8f4cf93b8138f9",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
+        "evidence": "build/test/20270101-145152/result.json",
+        "evidence_sha256": "2d91145b80a37ec6ae7fdfc7d5d4c5ad0295d418ed45c6b8cbdd30bd30ba8d15",
+        "build_manifest_sha256": "d68c03036163f07912bdb8322e4d3ae8c8b04b76e464eda2b6b880c3408107dd",
+        "emulator": {
+          "commit": "e999a340d921df98de253425af1d6fd4d29c9a87",
+          "build_record_sha256": "d909c5f475fef5198aabc1e87c2a7d4809945ba99a465c1e0b802cf21399f3a5"
+        },
         "run_file": {
-          "name": "default.toml",
-          "sha256": "a5d0a12838b51c8ef4bce7203c200bc24dac3d09bffae50517e4ec8b19d3bae6"
+          "name": "local.local.toml",
+          "sha256": "136b440ef77b30014296205ec57a4cb0147195b0110c112c91e42a4822a4b132"
         },
         "cases": [
           {
-            "case": "release-write",
+            "case": "loader-a-install",
+            "status": "passed"
+          },
+          {
+            "case": "loader-a-cut",
+            "status": "passed"
+          },
+          {
+            "case": "loader-a-refused",
             "status": "passed"
           }
         ],
         "sources_sha256": {
           "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
           "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "9c029e26536f8fc7ab4264aaabb782ed1a2b716a5d1d659837083a6ce3682a0a",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "ace06b04831e7b051aa4ded8da9b856880930cf7ffb0c9eb0201dca02b686362",
-          "xzboot/release.py": "2ba7205466e609e3a4b23b4aee989be58cd465220e354b9e51d567796f8ddfa0",
-          "xzboot/release_write.py": "812fee366620631ee5c8cdeb407115741130d91ab10b7fb1deac82d2d14b318e",
-          "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-          "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
+          "xzboot/boot.py": "06004dedbe6224189676040a702a539f118c14ce6785dcff4e4468e19d0466d5",
+          "xzboot/bootcopy.py": "1a6964324c2dd94fd6d0354da4edb64bad8fbff6179a27c7d138b77e61729b4d",
+          "xzboot/build.py": "3f3ac15425ff5e13386f77306efc9aea53c1d08e9beaebb7f152cb487d45e1f0",
+          "xzboot/checks.py": "fbed75602313a5ddd116fa098202c615dc36614ac5c8d2bbc070f53802fc6233",
+          "xzboot/chip.py": "be53b74bfd8c9baa3720c732e0cf6285a963c7f5edf087ece3c4c573aa79a297",
+          "xzboot/cli.py": "203c8b9f76c7687397de2957410e0467e56d8a0cca4b2a92f3cc31354bf682a8",
+          "xzboot/codec.py": "a3918658965930c02148ecc950f0c1a78ff231c34beffcad582c6432219bd4ee",
+          "xzboot/contract.py": "789214e645d67672015df5f1d2a1340b8ba979d5e4d3a249399dcbfcfab35fe4",
+          "xzboot/ddr.py": "f5ed8ce7b81271adf758315726d9ed170ee121018db512f17900aaaa20b31078",
+          "xzboot/diagnostic.py": "8d3137845d1a1566ff9eda44f3c64ba4640b1d55c7276631d6c53dfb594ec3a7",
+          "xzboot/emulator.py": "5ddc0163749388e3403c55749b60f8ed02f2fb673355a22cef201b26c738637c",
+          "xzboot/fit.py": "cf2e7a8c1e399592ef75c9a17f90b070c9faaee956aec07b807e0bf5c424230d",
+          "xzboot/kept.py": "30368ba511257d34767b0a70d205ed9c9d3fd63d011208d272b23edefa686352",
+          "xzboot/lost_connection.py": "266317cbc8bafb6ed9c179edfc99ffe2e7abad789bbee6768abbb447daa05f9c",
+          "xzboot/nand.py": "d2fd1235c5727d05d470b674e4631bf638907e97cdb34e6eb412babc7282485b",
+          "xzboot/published.py": "dde8761a2b831b7064567a853abc1d1dbee51984360987e951d6b80b5968477c",
+          "xzboot/recovery.py": "6c1f499e62ae14ddf23fbbc08700be3b46b6eb2ad4d11bd172b6bd99becf035c",
+          "xzboot/release.py": "1412f1209ede2b55eec1aad2e8fd71df0c3b62752fba2eb479be46e819093634",
+          "xzboot/rollout.py": "402b8ef9515b8c372f65d2a1c68dbd6827c991da91ed957b326928e51e6d45ae",
+          "xzboot/runfile.py": "f35bc4f779caf9d6bedf3f8693c120d55b2de04010ca78a1b5584f9de5b6ba54",
+          "xzboot/services.py": "2308b46f28bf961906cf0c505d6ff1392f1292dd3f7e168d6d475c67235630d7",
+          "xzboot/slot.py": "7fd235774d3bd52b9cb4fb5cb6250caa117afe8cd946ec1928a814b6fb028206",
           "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
+          "xzboot/states.py": "95ba9847ce1b8d00db67c2bb4a135115bdd8f0c5a51d30816664c764ebbc9869",
+          "xzboot/suite.py": "43d52e34559e5972f8f3f222beacf4c015f8900f8915833d20f57cce8a489318",
+          "xzboot/tree.py": "b4b4fbaace0cf96a09de08a584ec8c63d4ca19ce09758e4ddb9fd3078746df68",
+          "xzboot/unattended.py": "155ba608f14a7db782291293b0fcdb66ea6827a5efbdcfe07deed2935cf5f305",
+          "xzboot/writes.py": "125b777d3a6bfdeb88df3ee84469452a81844197dd94f5323d73aebb3e17162c",
           "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
+        }
       },
       {
         "status": "passed",
-        "evidence": "build/test/post5-release-write-refused/result.json",
-        "evidence_sha256": "a3abafe9dbea1d22cfdeda06aef2de69660398e119411a9c2e6a82e9355cb4e3",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
+        "evidence": "build/test/20270101-150615/result.json",
+        "evidence_sha256": "dfc150850cfd8750fa04bfb622284ac1e2ff8020f12788dabb3b1767b9463d5e",
+        "build_manifest_sha256": "d68c03036163f07912bdb8322e4d3ae8c8b04b76e464eda2b6b880c3408107dd",
+        "emulator": {
+          "commit": "e999a340d921df98de253425af1d6fd4d29c9a87",
+          "build_record_sha256": "d909c5f475fef5198aabc1e87c2a7d4809945ba99a465c1e0b802cf21399f3a5"
+        },
         "run_file": {
-          "name": "default.toml",
-          "sha256": "a5d0a12838b51c8ef4bce7203c200bc24dac3d09bffae50517e4ec8b19d3bae6"
+          "name": "local.local.toml",
+          "sha256": "136b440ef77b30014296205ec57a4cb0147195b0110c112c91e42a4822a4b132"
         },
         "cases": [
           {
-            "case": "release-write-refused",
+            "case": "loader-install",
+            "status": "passed"
+          },
+          {
+            "case": "kernel-install",
+            "status": "passed"
+          },
+          {
+            "case": "kernel-cut",
+            "status": "passed"
+          },
+          {
+            "case": "loader-install-lost",
             "status": "passed"
           }
         ],
         "sources_sha256": {
           "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
           "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "9c029e26536f8fc7ab4264aaabb782ed1a2b716a5d1d659837083a6ce3682a0a",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "ace06b04831e7b051aa4ded8da9b856880930cf7ffb0c9eb0201dca02b686362",
-          "xzboot/release.py": "2ba7205466e609e3a4b23b4aee989be58cd465220e354b9e51d567796f8ddfa0",
-          "xzboot/release_write.py": "812fee366620631ee5c8cdeb407115741130d91ab10b7fb1deac82d2d14b318e",
-          "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-          "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
+          "xzboot/boot.py": "06004dedbe6224189676040a702a539f118c14ce6785dcff4e4468e19d0466d5",
+          "xzboot/bootcopy.py": "1a6964324c2dd94fd6d0354da4edb64bad8fbff6179a27c7d138b77e61729b4d",
+          "xzboot/build.py": "3f3ac15425ff5e13386f77306efc9aea53c1d08e9beaebb7f152cb487d45e1f0",
+          "xzboot/checks.py": "fbed75602313a5ddd116fa098202c615dc36614ac5c8d2bbc070f53802fc6233",
+          "xzboot/chip.py": "be53b74bfd8c9baa3720c732e0cf6285a963c7f5edf087ece3c4c573aa79a297",
+          "xzboot/cli.py": "203c8b9f76c7687397de2957410e0467e56d8a0cca4b2a92f3cc31354bf682a8",
+          "xzboot/codec.py": "a3918658965930c02148ecc950f0c1a78ff231c34beffcad582c6432219bd4ee",
+          "xzboot/contract.py": "789214e645d67672015df5f1d2a1340b8ba979d5e4d3a249399dcbfcfab35fe4",
+          "xzboot/ddr.py": "f5ed8ce7b81271adf758315726d9ed170ee121018db512f17900aaaa20b31078",
+          "xzboot/diagnostic.py": "8d3137845d1a1566ff9eda44f3c64ba4640b1d55c7276631d6c53dfb594ec3a7",
+          "xzboot/emulator.py": "5ddc0163749388e3403c55749b60f8ed02f2fb673355a22cef201b26c738637c",
+          "xzboot/fit.py": "cf2e7a8c1e399592ef75c9a17f90b070c9faaee956aec07b807e0bf5c424230d",
+          "xzboot/kept.py": "30368ba511257d34767b0a70d205ed9c9d3fd63d011208d272b23edefa686352",
+          "xzboot/lost_connection.py": "266317cbc8bafb6ed9c179edfc99ffe2e7abad789bbee6768abbb447daa05f9c",
+          "xzboot/nand.py": "d2fd1235c5727d05d470b674e4631bf638907e97cdb34e6eb412babc7282485b",
+          "xzboot/published.py": "dde8761a2b831b7064567a853abc1d1dbee51984360987e951d6b80b5968477c",
+          "xzboot/recovery.py": "6c1f499e62ae14ddf23fbbc08700be3b46b6eb2ad4d11bd172b6bd99becf035c",
+          "xzboot/release.py": "1412f1209ede2b55eec1aad2e8fd71df0c3b62752fba2eb479be46e819093634",
+          "xzboot/rollout.py": "402b8ef9515b8c372f65d2a1c68dbd6827c991da91ed957b326928e51e6d45ae",
+          "xzboot/runfile.py": "f35bc4f779caf9d6bedf3f8693c120d55b2de04010ca78a1b5584f9de5b6ba54",
+          "xzboot/services.py": "2308b46f28bf961906cf0c505d6ff1392f1292dd3f7e168d6d475c67235630d7",
+          "xzboot/slot.py": "7fd235774d3bd52b9cb4fb5cb6250caa117afe8cd946ec1928a814b6fb028206",
           "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
+          "xzboot/states.py": "95ba9847ce1b8d00db67c2bb4a135115bdd8f0c5a51d30816664c764ebbc9869",
+          "xzboot/suite.py": "43d52e34559e5972f8f3f222beacf4c015f8900f8915833d20f57cce8a489318",
+          "xzboot/tree.py": "b4b4fbaace0cf96a09de08a584ec8c63d4ca19ce09758e4ddb9fd3078746df68",
+          "xzboot/unattended.py": "155ba608f14a7db782291293b0fcdb66ea6827a5efbdcfe07deed2935cf5f305",
+          "xzboot/writes.py": "125b777d3a6bfdeb88df3ee84469452a81844197dd94f5323d73aebb3e17162c",
           "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
+        }
       },
       {
         "status": "passed",
-        "evidence": "build/test/post5-rollout/result.json",
-        "evidence_sha256": "3933edbbe81dd49fe90968a34944abcffbf2e9fc4d492e13bb612d21f076641c",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
+        "evidence": "build/test/20270101-141634/result.json",
+        "evidence_sha256": "1be060d1c91c36684d2dc6d699ca33d60b34077775e2c27e2d297cd00acbacd4",
+        "build_manifest_sha256": "d68c03036163f07912bdb8322e4d3ae8c8b04b76e464eda2b6b880c3408107dd",
+        "emulator": {
+          "commit": "e999a340d921df98de253425af1d6fd4d29c9a87",
+          "build_record_sha256": "d909c5f475fef5198aabc1e87c2a7d4809945ba99a465c1e0b802cf21399f3a5"
+        },
         "run_file": {
-          "name": "default.toml",
-          "sha256": "a5d0a12838b51c8ef4bce7203c200bc24dac3d09bffae50517e4ec8b19d3bae6"
+          "name": "local.local.toml",
+          "sha256": "136b440ef77b30014296205ec57a4cb0147195b0110c112c91e42a4822a4b132"
         },
         "cases": [
           {
@@ -901,478 +544,36 @@
         "sources_sha256": {
           "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
           "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "9c029e26536f8fc7ab4264aaabb782ed1a2b716a5d1d659837083a6ce3682a0a",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "ace06b04831e7b051aa4ded8da9b856880930cf7ffb0c9eb0201dca02b686362",
-          "xzboot/release.py": "2ba7205466e609e3a4b23b4aee989be58cd465220e354b9e51d567796f8ddfa0",
-          "xzboot/release_write.py": "812fee366620631ee5c8cdeb407115741130d91ab10b7fb1deac82d2d14b318e",
-          "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-          "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
+          "xzboot/boot.py": "06004dedbe6224189676040a702a539f118c14ce6785dcff4e4468e19d0466d5",
+          "xzboot/bootcopy.py": "1a6964324c2dd94fd6d0354da4edb64bad8fbff6179a27c7d138b77e61729b4d",
+          "xzboot/build.py": "3f3ac15425ff5e13386f77306efc9aea53c1d08e9beaebb7f152cb487d45e1f0",
+          "xzboot/checks.py": "fbed75602313a5ddd116fa098202c615dc36614ac5c8d2bbc070f53802fc6233",
+          "xzboot/chip.py": "be53b74bfd8c9baa3720c732e0cf6285a963c7f5edf087ece3c4c573aa79a297",
+          "xzboot/cli.py": "203c8b9f76c7687397de2957410e0467e56d8a0cca4b2a92f3cc31354bf682a8",
+          "xzboot/codec.py": "a3918658965930c02148ecc950f0c1a78ff231c34beffcad582c6432219bd4ee",
+          "xzboot/contract.py": "789214e645d67672015df5f1d2a1340b8ba979d5e4d3a249399dcbfcfab35fe4",
+          "xzboot/ddr.py": "f5ed8ce7b81271adf758315726d9ed170ee121018db512f17900aaaa20b31078",
+          "xzboot/diagnostic.py": "8d3137845d1a1566ff9eda44f3c64ba4640b1d55c7276631d6c53dfb594ec3a7",
+          "xzboot/emulator.py": "5ddc0163749388e3403c55749b60f8ed02f2fb673355a22cef201b26c738637c",
+          "xzboot/fit.py": "cf2e7a8c1e399592ef75c9a17f90b070c9faaee956aec07b807e0bf5c424230d",
+          "xzboot/kept.py": "30368ba511257d34767b0a70d205ed9c9d3fd63d011208d272b23edefa686352",
+          "xzboot/lost_connection.py": "266317cbc8bafb6ed9c179edfc99ffe2e7abad789bbee6768abbb447daa05f9c",
+          "xzboot/nand.py": "d2fd1235c5727d05d470b674e4631bf638907e97cdb34e6eb412babc7282485b",
+          "xzboot/published.py": "dde8761a2b831b7064567a853abc1d1dbee51984360987e951d6b80b5968477c",
+          "xzboot/recovery.py": "6c1f499e62ae14ddf23fbbc08700be3b46b6eb2ad4d11bd172b6bd99becf035c",
+          "xzboot/release.py": "1412f1209ede2b55eec1aad2e8fd71df0c3b62752fba2eb479be46e819093634",
+          "xzboot/rollout.py": "402b8ef9515b8c372f65d2a1c68dbd6827c991da91ed957b326928e51e6d45ae",
+          "xzboot/runfile.py": "f35bc4f779caf9d6bedf3f8693c120d55b2de04010ca78a1b5584f9de5b6ba54",
+          "xzboot/services.py": "2308b46f28bf961906cf0c505d6ff1392f1292dd3f7e168d6d475c67235630d7",
+          "xzboot/slot.py": "7fd235774d3bd52b9cb4fb5cb6250caa117afe8cd946ec1928a814b6fb028206",
           "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
+          "xzboot/states.py": "95ba9847ce1b8d00db67c2bb4a135115bdd8f0c5a51d30816664c764ebbc9869",
+          "xzboot/suite.py": "43d52e34559e5972f8f3f222beacf4c015f8900f8915833d20f57cce8a489318",
+          "xzboot/tree.py": "b4b4fbaace0cf96a09de08a584ec8c63d4ca19ce09758e4ddb9fd3078746df68",
+          "xzboot/unattended.py": "155ba608f14a7db782291293b0fcdb66ea6827a5efbdcfe07deed2935cf5f305",
+          "xzboot/writes.py": "125b777d3a6bfdeb88df3ee84469452a81844197dd94f5323d73aebb3e17162c",
           "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/post5-release-write-cut-firmware/result.json",
-        "evidence_sha256": "0286e272208cbb72e92ffad76e9794a0cc06205d46bd158acde91ec9685cf194",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "a5d0a12838b51c8ef4bce7203c200bc24dac3d09bffae50517e4ec8b19d3bae6"
-        },
-        "cases": [
-          {
-            "case": "release-write-cut-firmware",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "9c029e26536f8fc7ab4264aaabb782ed1a2b716a5d1d659837083a6ce3682a0a",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "ace06b04831e7b051aa4ded8da9b856880930cf7ffb0c9eb0201dca02b686362",
-          "xzboot/release.py": "2ba7205466e609e3a4b23b4aee989be58cd465220e354b9e51d567796f8ddfa0",
-          "xzboot/release_write.py": "812fee366620631ee5c8cdeb407115741130d91ab10b7fb1deac82d2d14b318e",
-          "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-          "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/post5-release-write-cut-fcb/result.json",
-        "evidence_sha256": "cae28c7768a863dc0293039c1e39d7a925db284e5ccdc6c1efbe0e3697236dca",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "a5d0a12838b51c8ef4bce7203c200bc24dac3d09bffae50517e4ec8b19d3bae6"
-        },
-        "cases": [
-          {
-            "case": "release-write-cut-fcb",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "9c029e26536f8fc7ab4264aaabb782ed1a2b716a5d1d659837083a6ce3682a0a",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "ace06b04831e7b051aa4ded8da9b856880930cf7ffb0c9eb0201dca02b686362",
-          "xzboot/release.py": "2ba7205466e609e3a4b23b4aee989be58cd465220e354b9e51d567796f8ddfa0",
-          "xzboot/release_write.py": "812fee366620631ee5c8cdeb407115741130d91ab10b7fb1deac82d2d14b318e",
-          "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-          "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/post6-installs/result.json",
-        "evidence_sha256": "533e84f965640a761a7f5da119a3e8c9778463edd969bdfd80ad2a0530d6f950",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "a5d0a12838b51c8ef4bce7203c200bc24dac3d09bffae50517e4ec8b19d3bae6"
-        },
-        "cases": [
-          {
-            "case": "loader-install",
-            "status": "passed"
-          },
-          {
-            "case": "kernel-install",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "9c029e26536f8fc7ab4264aaabb782ed1a2b716a5d1d659837083a6ce3682a0a",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "ace06b04831e7b051aa4ded8da9b856880930cf7ffb0c9eb0201dca02b686362",
-          "xzboot/release.py": "2ba7205466e609e3a4b23b4aee989be58cd465220e354b9e51d567796f8ddfa0",
-          "xzboot/release_write.py": "812fee366620631ee5c8cdeb407115741130d91ab10b7fb1deac82d2d14b318e",
-          "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-          "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/timed2-loader-faults/result.json",
-        "evidence_sha256": "3187ffedc0df43384527f1e9813f62daa7bc238b88224c6d64cb5bec0cb840c7",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "855cd9c98532f7ef4385b23addbf4139b0a8728a621611468b06d14ffcf43dc6"
-        },
-        "cases": [
-          {
-            "case": "loader-faults",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "d3584aefc875a2c0b31230e7f9332866661c4d2f089bcffc2f3599915a1b2a37",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "795174eaf1763728ffc8495e0912896becbeff48c6624db9ae02229aa8ce1d9c",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "84a34656e7a4f4c1efa566ff9e636b018367a88b3317dd0b9c93692c328e1b38",
-          "xzboot/release.py": "62e1b4a6b12a9a6358a0d78ed18edfb1972e0741fb30e782d05741dbe2cbf9ba",
-          "xzboot/release_write.py": "812fee366620631ee5c8cdeb407115741130d91ab10b7fb1deac82d2d14b318e",
-          "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-          "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/timed2-release-write/result.json",
-        "evidence_sha256": "1d413ed8fe651ff2e0f630757967dd9ee1f061507d70485a375848b7b93f33d1",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "855cd9c98532f7ef4385b23addbf4139b0a8728a621611468b06d14ffcf43dc6"
-        },
-        "cases": [
-          {
-            "case": "release-write",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "d3584aefc875a2c0b31230e7f9332866661c4d2f089bcffc2f3599915a1b2a37",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "795174eaf1763728ffc8495e0912896becbeff48c6624db9ae02229aa8ce1d9c",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "84a34656e7a4f4c1efa566ff9e636b018367a88b3317dd0b9c93692c328e1b38",
-          "xzboot/release.py": "62e1b4a6b12a9a6358a0d78ed18edfb1972e0741fb30e782d05741dbe2cbf9ba",
-          "xzboot/release_write.py": "812fee366620631ee5c8cdeb407115741130d91ab10b7fb1deac82d2d14b318e",
-          "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-          "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/kept6-release-write-refused/result.json",
-        "evidence_sha256": "26c7c9e5f4b0de4a31c02882bb222867f8529302dd8cbce1fd6f9da35482de70",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "855cd9c98532f7ef4385b23addbf4139b0a8728a621611468b06d14ffcf43dc6"
-        },
-        "cases": [
-          {
-            "case": "release-write-refused",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "d3584aefc875a2c0b31230e7f9332866661c4d2f089bcffc2f3599915a1b2a37",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "795174eaf1763728ffc8495e0912896becbeff48c6624db9ae02229aa8ce1d9c",
-          "xzboot/kept.py": "13d0f2297664df8ecfbb385ec234c1095503a6161af74ff865972b203b759e27",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "84a34656e7a4f4c1efa566ff9e636b018367a88b3317dd0b9c93692c328e1b38",
-          "xzboot/release.py": "62e1b4a6b12a9a6358a0d78ed18edfb1972e0741fb30e782d05741dbe2cbf9ba",
-          "xzboot/release_write.py": "31da56598faabffb90a0dea174d06c99b6cb938c147f78853484d285ba29c601",
-          "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-          "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/item2c-release-write-admitted/result.json",
-        "evidence_sha256": "271b2dc13fde8dc5c5db4833808c4b9efacdaaee59656388150de1a91ac7e1b9",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "855cd9c98532f7ef4385b23addbf4139b0a8728a621611468b06d14ffcf43dc6"
-        },
-        "cases": [
-          {
-            "case": "release-write-admitted",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "5a0865ee43330b3ba3894846f1aba25a91a385824af1c5e9c98ff04d24b53470",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "795174eaf1763728ffc8495e0912896becbeff48c6624db9ae02229aa8ce1d9c",
-          "xzboot/kept.py": "13d0f2297664df8ecfbb385ec234c1095503a6161af74ff865972b203b759e27",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "f4ef21acd0ccb6da946eca256dd369ae7454e58bae8eb03f218bb8daaf8fc770",
-          "xzboot/release.py": "62e1b4a6b12a9a6358a0d78ed18edfb1972e0741fb30e782d05741dbe2cbf9ba",
-          "xzboot/release_write.py": "aac61a5660132b67109781055c108ef5dd5c025631c3241a2e859cc1b41f79f2",
-          "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-          "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      },
-      {
-        "status": "passed",
-        "evidence": "build/test/item2c-loader-install-lost/result.json",
-        "evidence_sha256": "fbb66d34a1fbd3be00f3dcd6c4038fb5b91bcc9f0f42054e82ef48e19740dab5",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "855cd9c98532f7ef4385b23addbf4139b0a8728a621611468b06d14ffcf43dc6"
-        },
-        "cases": [
-          {
-            "case": "loader-install-lost",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "0422d8d4de78f911aa8354ff2aa868322e70605f5f07708e43dd9eb9c72aff3b",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "5a0865ee43330b3ba3894846f1aba25a91a385824af1c5e9c98ff04d24b53470",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "795174eaf1763728ffc8495e0912896becbeff48c6624db9ae02229aa8ce1d9c",
-          "xzboot/kept.py": "13d0f2297664df8ecfbb385ec234c1095503a6161af74ff865972b203b759e27",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "817d3f2d0d1ffb95c3927c1079bfcfd9be863218cb6a6669cf2a2430cdfd217c",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "f4ef21acd0ccb6da946eca256dd369ae7454e58bae8eb03f218bb8daaf8fc770",
-          "xzboot/release.py": "62e1b4a6b12a9a6358a0d78ed18edfb1972e0741fb30e782d05741dbe2cbf9ba",
-          "xzboot/release_write.py": "aac61a5660132b67109781055c108ef5dd5c025631c3241a2e859cc1b41f79f2",
-          "xzboot/rollout.py": "be5206bf366113cf7759f00cb3c8fe12c0dbbc87a910075715947277405dcd5c",
-          "xzboot/runfile.py": "7f3fb964948f2feb87e2e80cdbe468a1d7272abe91aa041c5bb0e29b89b044f8",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": true,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
-      }
-    ],
-    "diagnostic": [
-      {
-        "status": "passed",
-        "evidence": "build/test/bl-diagnostic/result.json",
-        "evidence_sha256": "d04792847bce83155a87317f0b3fa3422b36c3c59037eaa53a6a3fbc56b5f095",
-        "build_manifest_sha256": "a0e906e8239b78efeac0cae441c8a281a00d1c113ea1404d038f3f9931d02e73",
-        "run_file": {
-          "name": "default.toml",
-          "sha256": "830b45c294f18ebe4379451b390a4871bdb535d2ab8f03ca7156cbc411db03aa"
-        },
-        "cases": [
-          {
-            "case": "slot-a",
-            "status": "passed"
-          },
-          {
-            "case": "tftp-cycle",
-            "status": "passed"
-          },
-          {
-            "case": "secondary-cycle",
-            "status": "passed"
-          },
-          {
-            "case": "hub-no-link",
-            "status": "passed"
-          }
-        ],
-        "sources_sha256": {
-          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
-          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
-          "xzboot/bootcopy.py": "756441dbe6f42b2159763d47c2150e54694af7f16e491bdce6b14da1221cf4a7",
-          "xzboot/bootfit.py": "6487e268d9292da57f1d4797c666da392c1d9c1ce5fb9881ea0f50678d17674a",
-          "xzboot/build.py": "60cc846466e282b58fb47b854babe270f8725746455f8f4bfd06f1e1bf91419b",
-          "xzboot/checks.py": "4aa159522567ab86d5689bd366f9949e3695f29d0e09a560bc35cd18fc621440",
-          "xzboot/cli.py": "2fb8eb15cc257958870c408f62730a3c7c843b90ab52ba7aefeabad5431f2e62",
-          "xzboot/codec.py": "144183d72edb90a0dccb3dda607406d27ce2ec18013019237cac7a3e85abf22e",
-          "xzboot/contract.py": "50d81e07172e19e90d023d3da2ff4c22cb12b0348d3c79a6792714f9e202f08f",
-          "xzboot/ddr.py": "4a5fa18e7202fcc1a950f9743fc82999f5cb2557ecb0e01472ff66099eb9b277",
-          "xzboot/emulator.py": "44046832b4cc1a62dc98d5c53c41f1ccdc2eb0a6d595ac41b76e9ac365dc545b",
-          "xzboot/fit.py": "53e8525a5ff4d42c65ef9b49f8c5b2cccdf26bc4a235fbf03f9d43bc37eb1f6d",
-          "xzboot/installation.py": "a64127dced0805be1f9b2f9115059971ca7141f6fbbb2cf587be62692404584e",
-          "xzboot/nand.py": "443de7e35cd787508241366b562fd57fd45ce20cdb2adaa6a6bbfe6d74dab982",
-          "xzboot/published.py": "66c51f9012df3c1473ca421bcf98a815a1a337d84c236a228521a7921e6db993",
-          "xzboot/recovery.py": "78fcf63c7269180155d50544624e82836c9a5faf2ab69c44bd35ed1fce67c018",
-          "xzboot/rehearse.py": "ace06b04831e7b051aa4ded8da9b856880930cf7ffb0c9eb0201dca02b686362",
-          "xzboot/release.py": "3d5a14038c70be8549e5ca2aeb095c94697e28568f29553db6612571e8c32bc3",
-          "xzboot/release_write.py": "4afa23c8502887356511702602d5a3c6ef3080f58a589df329d098fd25ce1fca",
-          "xzboot/rollout.py": "1cfff6a1e1ec3dcb2182aca7682e1558fcd446c4aa9567fb0ff7ae84ba4fdab5",
-          "xzboot/runfile.py": "a7cf698c45afdb381b1314914cb6349ca0d1e55a4c8a2d2a0e6b3867bca107fb",
-          "xzboot/slot.py": "84487d29f71ba638a6828938231a1fdbe0b8057f3f7b3a34f22d2e89d51750a6",
-          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
-          "xzboot/states.py": "2636c109ce62408d50f772e7f97da50269c2f2e9892858c8ec32fef492bd8e9b",
-          "xzboot/tree.py": "6482f075297ce539a92178d7f02df5b1631d4e9fce5e0f7e1f0e525e027bdc91",
-          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
-        },
-        "normal_init_tested": false,
-        "hardware_qualified": false,
-        "automatic_loader_body_fallback": false
+        }
       }
     ]
   }

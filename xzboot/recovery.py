@@ -4,19 +4,20 @@ import re
 import time
 
 from .contract import require
+from .emulator import Guard, Machine, answered
 
 
-def verify(framework, run, directory, port, package, seconds, console):
-    machine = framework['monitor'].Machine(str(run), port)
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
+def verify(directory, port, package, seconds, console):
+    machine = Machine(port)
+    guard = Guard(seconds)
+    while not guard.passed():
         rc, _ = machine.ssh('true')
         if rc == 0:
             break
         time.sleep(1)
     else:
         raise TimeoutError('recovery SSH did not become ready')
-    rc, state = machine.ssh('set -e; uname -r; cat /proc/cmdline')
+    rc, state = answered(machine, 'set -e; uname -r; cat /proc/cmdline')
     (directory / 'recovery-state.log').write_text(state)
     require(rc == 0 and state.splitlines()[0] == package[1]['inputs']['kernel_release'], 'the loader booted another kernel')
     require(all(w in state.split() for w in package[1]['bootargs'].split()), "Linux's command line is not the image's")
@@ -35,9 +36,9 @@ def bootstage(machine, directory):
     the magenta record stays empty; the three handoff records must be ordered."""
     # hexdump, not od: the recovery root's BusyBox has no od applet.
     hexbytes = "hexdump -v -e '1/1 \"%02x \"'"
-    rc, text = machine.ssh(f'cd /proc/device-tree/bootstage && {hexbytes} snvs-lpcr && echo && '
-                           f'for n in 0 1 2 3; do echo; cat stage@$n/name; echo; '
-                           f'{hexbytes} stage@$n/mark stage@$n/snvs-lp-srtc; echo; done')
+    rc, text = answered(machine, f'cd /proc/device-tree/bootstage && {hexbytes} snvs-lpcr && echo && '
+                        f'for n in 0 1 2 3; do echo; cat stage@$n/name; echo; '
+                        f'{hexbytes} stage@$n/mark stage@$n/snvs-lp-srtc; echo; done')
     (directory / 'bootstage.log').write_text(text)
     require(rc == 0, 'B /bootstage records missing in Linux')
     blocks = text.split('\n\n')

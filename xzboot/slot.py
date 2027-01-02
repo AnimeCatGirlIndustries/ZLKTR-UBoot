@@ -15,10 +15,11 @@ import struct
 import tempfile
 from pathlib import Path
 
+from . import codec
 from .contract import PAGE
 from .nand import ERASE, RAW_PAGE, physical
 
-from .contract import require, sha256
+from .contract import require, sha256, whole_directory
 from .published import binding
 from .nand import MARKER_PAGES, RAW_BLOCK, SLOTS, driver_view
 
@@ -30,6 +31,11 @@ MTD = {"a": 3, "b": 4}
 
 def files(slot):
     return {"before": f"kernel_{slot}-before.raw", "after": f"kernel_{slot}-after.raw", "ecc": "slot-ecc.bin"}
+
+
+# Such a package reads as installed before the write it was meant to undo, and is refused after it.
+NOTHING_TO_RESTORE = ("the snapshot already holds what this restore puts back: name the install package it undoes "
+                      "with --after, or there is nothing to restore")
 # One erase block of reserve at least: the reader skips bad blocks only inside the slot.
 FIT_LIMIT = SIZE - ERASE
 
@@ -42,12 +48,14 @@ def digest(data):
 def after_state(capture, directory, name, after):
     """A capture directory as it will read once a forward package is written: the same capture
     with one partition's raw image replaced by the package's declared result."""
-    shutil.copytree(capture, directory)
-    data = after.read_bytes()
-    (directory / f"{name}.raw").write_bytes(data)
-    record = json.loads((directory / "capture.json").read_text())
-    record[f"{name}_sha256"] = digest(data)
-    (directory / "capture.json").write_text(json.dumps(record, indent=2) + "\n")
+    with whole_directory(directory) as making:
+        for path in Path(capture).iterdir():
+            shutil.copyfile(path, making / path.name)
+        data = after.read_bytes()
+        (making / f"{name}.raw").write_bytes(data)
+        record = json.loads((making / "capture.json").read_text())
+        record[f"{name}_sha256"] = digest(data)
+        (making / "capture.json").write_text(json.dumps(record, indent=2) + "\n")
     return directory
 
 
@@ -84,7 +92,7 @@ def actions(before, after, start):
     return result
 
 
-def decode(codec, after):
+def decode(after):
     """The slot's ECC view through the machine's BCH code; requires no correction beyond `allowed` bits."""
     with tempfile.TemporaryDirectory() as tmp:
         image = Path(tmp) / "slot.img"
@@ -92,7 +100,7 @@ def decode(codec, after):
         return codec.unpack(str(image), 0, SIZE)
 
 
-def encode_fit(codec, fit):
+def encode_fit(fit):
     """The whole slot, physical layout: the FIT BCH-encoded from the slot's start, every later page erased."""
     padded = fit + b"\xff" * (-len(fit) % PAGE)
     with tempfile.TemporaryDirectory() as tmp:
@@ -115,22 +123,24 @@ def write(out, build, slot, kind, target, before, after, ecc, record, extra):
     out = Path(out)
     require(not out.exists(), "slot package directory already exists")
     require(len(before) == len(after) == RAW_SLOT and len(ecc) == SIZE, "slot package lengths differ")
-    out.mkdir(parents=True)
     blobs, names, start = dict(before=before, after=after, ecc=ecc), files(slot), SLOTS[slot][0]
-    for name, data in blobs.items():
-        (out / names[name]).write_bytes(data)
+    changes = actions(before, after, start)
+    require(changes or kind != "restore", NOTHING_TO_RESTORE)
     manifest = dict(schema=3, kind="nand-slot", operation=kind, target=target, platform="pioneerdj,xdj-xz",
                     partition=dict(name=f"kernel_{slot}", mtd=MTD[slot], nand_offset=start, size=SIZE, erasesize=ERASE,
                                    writesize=PAGE, oobsize=RAW_PAGE - PAGE, bad_blocks=0),
                     snapshot={k: record[k] for k in ("boot_sha256", "env_sha256", "kernel_a_sha256", "kernel_b_sha256") if k in record},
                     files={name: dict(file=names[name], bytes=len(data), sha256=digest(data)) for name, data in blobs.items()},
-                    actions=actions(before, after, start), producer_sha256={p.name: sha256(p) for p in sorted(Path(__file__).parent.glob("*.py"))},
+                    actions=changes, producer_sha256={p.name: sha256(p) for p in sorted(Path(__file__).parent.glob("*.py"))},
                     contract=binding(Path(build)), **extra)
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    with whole_directory(out) as making:
+        for name, data in blobs.items():
+            (making / names[name]).write_bytes(data)
+        (making / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
 
 
-def install(framework, build, slot, fit_package, snapshot, out):
+def install(build, slot, fit_package, snapshot, out):
     """A kernel slot holding exactly one FIT, then erased pages to the end of the slot."""
     fit_package = Path(fit_package)
     fit_manifest = json.loads((fit_package / "manifest.json").read_text())
@@ -139,42 +149,30 @@ def install(framework, build, slot, fit_package, snapshot, out):
     require(fit[:4] == b"\xd0\x0d\xfe\xed" and struct.unpack_from(">I", fit, 4)[0] == len(fit), "not a whole FIT")
     require(len(fit) <= FIT_LIMIT, f"FIT of {len(fit)} bytes leaves no erase-block reserve in kernel_{slot}")
     before, record = load_before(snapshot, slot)
-    codec = framework["nandpack"]
-    encoded = encode_fit(codec, fit)
+    encoded = encode_fit(fit)
     markers_clear(encoded)
     after = driver_view(encoded)
-    ecc, counts = decode(codec, after)
+    ecc, counts = decode(after)
     expected = fit.ljust(SIZE, b"\xff")
     require(ecc == expected and counts["uncorrectable-blocks"] == counts["corrected-bits"] == 0, "slot BCH round trip failed")
-    used = -(-len(fit) // ERASE)
     return write(out, build, slot, "install", fit_manifest["target"], before, after, ecc, record,
                  dict(fit=dict(sha256=digest(fit), bytes=len(fit), image_id=fit_manifest.get("image_id"),
-                               profile=fit_manifest.get("profile"), package_manifest_sha256=sha256(fit_package / "manifest.json")),
-                      erase_blocks=dict(fit=used, slot=SIZE // ERASE, reserve=SIZE // ERASE - used)))
+                               profile=fit_manifest.get("profile"), package_manifest_sha256=sha256(fit_package / "manifest.json"))))
 
 
-def restore(framework, build, slot, capture, snapshot, out, target):
+def restore(build, slot, capture, snapshot, out, target):
     """A kernel slot back to a captured copy, raw bytes exactly, including its correctable cells.
-    The capture must read cleanly and hold what a slot holds: the stock uImage (CRCs checked)
-    or a whole FIT."""
-    import zlib
+    The capture must read cleanly and hold a whole FIT, or nothing."""
     capture = Path(capture)
     after = capture.read_bytes()
     require(len(after) == RAW_SLOT, "capture is not a whole kernel slot")
     before, record = load_before(snapshot, slot)
-    ecc, counts = decode(framework["nandpack"], after)
+    ecc, counts = decode(after)
     require(counts["uncorrectable-blocks"] == 0, "slot capture has uncorrectable pages")
-    header = ecc[:64]
     held = dict(capture=str(capture.resolve()), capture_sha256=digest(after), corrected_bits=counts["corrected-bits"])
-    if header[:4] == b"\x27\x05\x19\x56":
-        length = struct.unpack_from(">I", header, 12)[0]
-        plain = header[:4] + b"\0\0\0\0" + header[8:]
-        require(zlib.crc32(plain) == struct.unpack_from(">I", header, 4)[0] and
-                zlib.crc32(ecc[64:64 + length]) == struct.unpack_from(">I", header, 24)[0], "stock uImage CRCs fail")
-        held.update(uimage_bytes=length, uimage_name=header[32:64].rstrip(b"\0").decode(errors="replace"))
-    else:
-        require(header[:4] == b"\xd0\x0d\xfe\xed", "slot capture holds neither a stock uImage nor a FIT")
-        length = struct.unpack_from(">I", header, 4)[0]
+    if after != b"\xff" * RAW_SLOT:
+        require(ecc[:4] == b"\xd0\x0d\xfe\xed", "the slot capture holds no FIT")
+        length = struct.unpack_from(">I", ecc, 4)[0]
         require(0x1000 <= length <= FIT_LIMIT, "captured FIT's declared size does not fit the slot")
         held.update(fit_bytes=length, fit_sha256=digest(ecc[:length]))
-    return write(out, build, slot, "restore", target, before, after, ecc, record, dict(stock=held))
+    return write(out, build, slot, "restore", target, before, after, ecc, record, dict(held=held))

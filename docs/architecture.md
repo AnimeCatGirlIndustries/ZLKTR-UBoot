@@ -31,8 +31,12 @@ each section; this page says how the pieces fit.
    Ethernet hub the way the stock software does (`ethernet.c`).
 4. **Identity.** The U-Boot environment lives only in RAM. The board reads the factory
    environment region of NAND only to find a CRC-checked Ethernet address, and runs
-   none of its saved commands. Without a valid address the loader stays at its prompt.
-   With one, it sets the boot command below and counts down for one second.
+   none of its saved commands. Booting does not depend on that record: with none the
+   Ethernet driver takes the address in the processor's fuses, and with none there a random
+   locally administered one, and the console says which. The random one is drawn from the
+   loader's tick count, a few hundred to a thousand values, so two such units can draw the
+   same. This unit has its record. The loader then sets the boot command below and counts
+   down for one second.
 5. **The boot command** tries the network, then the kernel slots, as described next.
 6. **Before jumping to Linux** the board starts the SoC's watchdog with a 60-second
    timeout (`boot.c`). A kernel or early userspace that hangs resets the SoC; the reset
@@ -55,8 +59,8 @@ The boot command is written out in full in `board/pioneerdj/xdj_xz/boot.c`. In o
    - if it was entered as the secondary copy, and copy 1's header reads back intact, it
      resets, so copy 1 runs;
    - otherwise it stops at its console (`XZ_PRIMARY_STOPPED`). A reset would only start
-     the same copy again: the ROM sets the secondary bit itself when it falls back from
-     an unreadable copy 1.
+     the same copy again, without end: the ROM sets the secondary bit itself when it falls
+     back from an unreadable copy 1.
 
 Linux learns which source booted it from `zlktr.source=tftp`, `nand-a` or `nand-b`, which
 the loader appends to the kernel command line.
@@ -72,34 +76,43 @@ count is not implemented.
 
 The settings are part of the boot command and the build configuration:
 
+- **Link.** The LAN switch's ports (all eight: a cable in any jack) get up to 5 s for a link;
+  it comes up 1.9 to 2.4 s after the loader starts on the unit. With none the network step is
+  skipped and the slots are read at once (`XZ_NETWORK_SKIPPED`). Port 6 is the board's own
+  USB-LAN adapter, not a jack. Whether it reports a link with nothing plugged in is not
+  measured; if it does, a start with no cable runs the DHCP wait instead.
 - **DHCP** may take 10 seconds (it answers 1.1 to 1.4 s after the link on the unit).
   Requests are resent at most 4 seconds apart: U-Boot checks the window only when it
-  resends, so without that cap its doubling backoff would overrun it.
+  resends, so without that cap its doubling backoff would overrun it. It supplies the
+  address only.
 - **The boot server** is the station that answers the loader's DHCP broadcast with a
-  reply that gives no address and names a server (proxyDHCP). The loader names itself
-  by the vendor class `zlktr.loader`, waits 100 ms past the first offer for that
-  answer, and reads neither the server nor the file field of its lease. With no such
-  answer there is no server and the fetch ends at once.
+  reply that gives no address and names a server (proxyDHCP,
+  `CONFIG_SERVERIP_FROM_PROXYDHCP`). The loader names itself by the vendor class
+  `zlktr.loader`, waits 100 ms past the first offer for that answer, and reads neither the
+  server nor the file field of its lease, so the network's router need know nothing of the
+  unit or of what serves it. With no such answer there is no server and the fetch ends at
+  once. Services' `xs serve` gives the answer on the development host and serves the image
+  `xs select` names.
 - **The file name** is always `xdj/boot.itb`.
 - **ARP** for the server gets five tries, one second apart. A single try missed short
-  gaps on a real network, which made network boot fall back to slot B intermittently.
-- **TFTP** allows ten timeouts of two seconds each.
+  gaps on a real network.
+- **TFTP** asks for 1468-byte blocks and a window of 16 blocks per acknowledgement (the
+  3.9 MB recovery in 3.0 to 7.1 s on the unit). Each block may stall 2 seconds, ten times.
 - There is no retry of the whole step: a failure goes straight to the kernel slots.
 
-The ARP and DHCP changes are on the unit since the cut-over (2026-12-06), and the boot
-server's answer since 2026-12-24 (build 0c45dcf8).
+The end of each part is recorded in `/bootstage` ([display.md](display.md#what-linux-is-handed)).
 
 ## The FIT
 
 Every image the loader boots is a FIT with one configuration, `conf-xz`, started by
 `bootm 18000000#conf-xz` with hash checking on. Each component carries a SHA-256 hash.
 A FIT holds a kernel and a device tree, and an initramfs unless the kernel mounts its
-root from flash. The FIT for a kernel that mounts its root from flash has been booted
-in the emulator only.
+root from flash.
 
 - **Where things load** is set once, as `MEMORY` in
   [xzboot/published.py](../xzboot/published.py), and checked against the compiled
   loader at each build.
+- **Only a FIT** is accepted: legacy images are not built in, and `bootm` is the FIT command too.
 - **The kernel command line** comes from the image's device tree (`/chosen/bootargs`).
   The loader clears its own `bootargs` so nothing overrides it, and appends only
   `zlktr.source`.
@@ -145,6 +158,28 @@ layout. The emulator suites cut the power and fail the writes at every step, the
 that a startable loader remains and that the write can resume
 ([testing.md](testing.md)).
 
+## Naming the second copy
+
+The ROM's selector is SRC_GPR10 bit 30, at 0x020d8044. It survives a warm restart and clears
+at power-on. U-Boot clears it in early board initialization, after the ROM has finished
+loading, so the next restart is copy 1's again. `xs bootloader restart --mode secondary` sets
+it from recovery by the kernel's named restart. A crash before U-Boot has cleared the bit
+keeps copy 2 selected across warm restarts.
+
+## The compiled settings that hold this
+
+| Setting | Purpose |
+|---|---|
+| `ENV_IS_NOWHERE`; `CMD_SAVEENV`, flash BBT and `BOOTCOUNT_LIMIT` off | No automatic environment, BBT or counter writes |
+| `BOOTDELAY=-1` | The compiled default; the board always sets `bootdelay=1` with its boot command |
+| `NET_RETRY_COUNT=5`, `ARP_TIMEOUT=1000` | The ARP tries (also scales TFTP's default count, which the boot command overrides) |
+| `BOOTM_LINUX` on; the other `bootm` systems and `CMD_ELF` off | Only our Linux boot path is built |
+| `OF_BOARD_SETUP` | Adds `zlktr.source` after the FIT is verified |
+| `SYSRESET_WATCHDOG`, `IMX_WATCHDOG`; `WATCHDOG_AUTOSTART` off | WDOG1 is the reset, and is idle until the jump to Linux. Once started it cannot be stopped: the kernel or supervisor must service it, and a kernel started by kexec inherits it |
+
+U-Boot's NAND write and erase commands still exist at its prompt: this is not hardware write
+protection.
+
 ## The build
 
 `xzboot build` configures and builds U-Boot into `build/xdj-xz` and records every input
@@ -166,8 +201,8 @@ and output in `manifest.json`. Its parts:
 
 ## The emulator boot path
 
-Every emulator test starts a fresh machine through ZLKTR-Emulation's `zlktr-emu boot`,
-which holds a shared lease on the emulator. The machine:
+Every emulator test starts a fresh machine through ZLKTR-Emulation's `zlktr-emu boot`.
+The machine:
 
 - starts at the reset vector of the SoC's captured boot ROM. Nothing else is
   preloaded, so the loader comes from the NAND image the way it does on the unit;
@@ -187,8 +222,6 @@ hashes of everything it ran.
 
 - The emulator is not the hardware. The suites prove the loader's logic and the
   writers' ordering, not DDR margins, panel timing or the unit's network.
-- Builds after the one installed on the unit (the ARP and DHCP changes, the A-first
-  order, booting a FIT without an initramfs) are proven only in the emulator.
 - Nothing counts failed boots, so a kernel that keeps panicking is not taken off the
   boot order automatically.
 

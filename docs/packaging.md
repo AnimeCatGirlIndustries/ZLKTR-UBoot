@@ -3,9 +3,8 @@
 The canonical Linux spec, identity and envelope implementation is
 [zlktr-services packaging](../../zlktr-services/docs/packaging.md). `xzboot package`
 invokes that service interface and adds admission against this exact U-Boot build
-and its memory reservations. This port uses FIT for NAND, TFTP and kexec; the
-packager makes nothing else, and specs carry no `format`. The new loader has no
-legacy image support.
+and its memory reservations. Every image is a FIT, for NAND,
+TFTP and kexec alike.
 
 ```sh
 uv run xzboot package --image recovery-hardware
@@ -23,10 +22,10 @@ uv run xzboot test
 
 The run file names each image by kernel store key, variant, device tree and root store
 key; the spec `xs package` reads is generated from those and the stores' manifests
-(`build/specs/`). Only `specs/stock-hardware.toml`, the factory kernel, is kept by hand.
+(`build/specs/`).
 
 Each spec pins the kernel, target DTB, matching System.map and any initramfs
-by SHA-256. Relative inputs resolve from the spec. The kernel project supplies
+by SHA-256. Its input paths are the stores'. The kernel project supplies
 the trees and kernel. ZLKTR-XZ supplies the roots. Use the run file's exact
 keys with the corresponding store manifests. Preserve producer revisions
 and hashes. Never substitute a local build with a matching filename.
@@ -59,6 +58,4 @@ all inside `bootm_size`. U-Boot and its framebuffer sit above that window; each 
 checks it.
 
 The three SHA-256 hashes detect corruption; signed-configuration enforcement is
-not enabled. [Delivery](delivery.md) maps the handoffs and [NAND strategy](nand-strategy.md)
-describes persistent installation. A recovery kexec boot exercises Linux and RAM
-delivery; it does not install or qualify the secondary bootloader on hardware.
+not enabled.

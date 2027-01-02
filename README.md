@@ -34,14 +34,13 @@ a loader build. ROM-reset trials require separately provisioned captures.
 | [tests/](tests/) | Host tests for the image, memory, DDR, display and package rules |
 | [reference/](reference/) | Evidence and provenance: `validation.json` holds the current test results |
 | [docs/](docs/) | Design and procedure documents |
-| [vendor/](vendor/) | The open-source release for the unit (its old U-Boot, kernel parts and build scripts), kept to check the port against |
+| [vendor/ddr/](vendor/ddr/) | The two files of the unit's open-source release that the DDR set-up is checked against |
 
 The documents that matter most:
 
-- [docs/architecture.md](docs/architecture.md): how the pieces fit.
+- [docs/architecture.md](docs/architecture.md): how the pieces fit, and the boot policy.
 - [docs/toolchain.md](docs/toolchain.md): every command and flag, and the loader contract.
-- [docs/delivery.md](docs/delivery.md): the boot policy and how images reach the unit.
-- [docs/nand-strategy.md](docs/nand-strategy.md): the NAND layout and what is preserved.
+- [docs/nand-strategy.md](docs/nand-strategy.md): the NAND's layout and the rules for what it holds.
 - [docs/testing.md](docs/testing.md): the emulator suites and what they prove.
 - [docs/cutover.md](docs/cutover.md): writing the loader copies, the kernel slots and the system volume on the unit, and the way back.
 - [docs/status.md](docs/status.md): what is done and what is not.
@@ -63,9 +62,9 @@ uv run xzboot test --image recovery   # one emulator suite, inputs from runs/def
 
 The suites and `publish` read the machine's build directory, which `ZLKTR_BUILD_DIR` names
 and nothing defaults: run them through the umbrella's `tools/env`, or set it. Unnamed, it is
-an error, not a blocked run. The emulator suites need the emulator project with a QEMU build, a captured boot ROM
+an error. The emulator suites need the emulator project with a QEMU build, a captured boot ROM
 image of the SoC, and other private inputs that are not in this repository. Without
-them a suite reports itself blocked; it never passes.
+them a suite stops with an error.
 
 ## Related projects
 
@@ -76,4 +75,4 @@ them a suite reports itself blocked; it never passes.
 | [ZLKTR-Linux](https://github.com/AnimeCatGirlIndustries/ZLKTR-Linux) | The Linux kernel for the XDJ-XZ, with its drivers: the microcontroller links, the audio card, the display |
 | [ZLKTR-UBoot](https://github.com/AnimeCatGirlIndustries/ZLKTR-UBoot) | The U-Boot loader and boot tooling for the XDJ-XZ: network boot by TFTP and the NAND slots |
 | [ZLKTR-Emulation](https://github.com/AnimeCatGirlIndustries/ZLKTR-Emulation) | QEMU, its extensions and tooling for emulating the XDJ-XZ, used to test without the hardware |
-| [ZLKTR-Services](https://github.com/AnimeCatGirlIndustries/ZLKTR-Services) | Development tools for the project's resources: image packaging, the TFTP server, unit and emulator leases, NAND writers |
+| [ZLKTR-Services](https://github.com/AnimeCatGirlIndustries/ZLKTR-Services) | Development tools for the project's resources: image packaging, the TFTP server, NAND writers |

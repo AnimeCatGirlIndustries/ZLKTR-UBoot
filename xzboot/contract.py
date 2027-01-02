@@ -1,8 +1,13 @@
 """The XZ ROM image and memory contract shared by build, packaging and tests."""
+import errno
+import fcntl
 import hashlib
 import json
 import os
+import shutil
 import struct
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +44,50 @@ def build_store():
     require(path.is_dir(), f"ZLKTR_BUILD_DIR names {named}, which is not a directory "
                            "(the umbrella's tools/prepare-machine makes it on a new host)")
     return path
+
+
+def synced(path):
+    """A file's or a directory's contents on the disk itself, past the drive's own cache where the
+    host and the volume can do that (macOS: fsync alone does not)."""
+    handle = os.open(path, os.O_RDONLY)
+    try:
+        try:
+            fcntl.fcntl(handle, fcntl.F_FULLFSYNC) if hasattr(fcntl, "F_FULLFSYNC") else os.fsync(handle)
+        except OSError as error:
+            if error.errno not in (errno.ENOTSUP, errno.EINVAL, errno.ENOTTY):
+                raise
+            os.fsync(handle)
+    finally:
+        os.close(handle)
+
+
+@contextmanager
+def whole_directory(out):
+    """A directory to fill that becomes `out` only when the block ends well, all of it on the disk:
+    what a restore needs is there whole before the write it undoes begins, or not there at all."""
+    out = Path(out)
+    require(not out.exists(), f"{out} already exists")
+    made = [p for p in (out.parent, *out.parent.parents) if not p.exists()]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    for path in reversed(made):
+        synced(path.parent)
+    making = Path(tempfile.mkdtemp(prefix=f".{out.name}.", dir=out.parent))
+    named = False
+    try:
+        making.chmod(0o755)
+        yield making
+        for path in sorted(making.rglob("*"), reverse=True):
+            synced(path)
+        synced(making)
+        require(not out.exists(), f"{out} already exists")
+        making.rename(out)
+        named = True
+        synced(out.parent)
+    except BaseException:
+        if named:
+            out.rename(making)
+        shutil.rmtree(making, ignore_errors=True)
+        raise
 
 
 def sha256(path):

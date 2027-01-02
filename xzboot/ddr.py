@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VENDOR = ROOT / "vendor/u-boot-2009.08/board/freescale/mx6q_sabresd"
+VENDOR = ROOT / "vendor/ddr"
 BOARD = ROOT / "u-boot/board/pioneerdj/xdj_xz"
 
 

@@ -8,7 +8,6 @@ Bump SCHEMA when a field's meaning changes.
 import json
 import os
 import re
-from pathlib import Path
 
 from .contract import FDT, FIT, INITRD, KERNEL, RAM_END, RAM_START, ROOT, SCRATCH, PAGE, build_store, check_ranges, require, sha256
 from .nand import (BCH, BOOT_SIZE, COPY_SIZE, COPY_STARTS, DBBT_PAGES, ERASE, FCB_COUNT_WORDS, FCB_FIELDS,
@@ -158,7 +157,7 @@ def publish(build):
     info = verify_build(ROOT, build)
     manifest = info["manifest"]
     head = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD:u-boot"], text=True).strip()[:8]
-    require(manifest["build_id"].split("-")[0] == head == content_tree(),
+    require(manifest["build_id"] == head == content_tree(),
             f"build {manifest['build_id']} is not the committed u-boot/ ({head}); commit and rebuild first")
     store = build_store() / "loader"
     destination = store / manifest["build_id"]

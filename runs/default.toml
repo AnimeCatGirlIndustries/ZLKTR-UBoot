@@ -1,17 +1,16 @@
 # What a test run uses. `xzboot test --run FILE` (this file by default) checks every entry
-# before it starts; a missing input blocks the run. Paths are relative to the repository
+# before it starts; a missing input is an error. Paths are relative to the repository
 # root; $ZLKTR_BUILD_DIR/ names the projects' build store, which is never defaulted.
 # The captures are the unit's, kept under ignored unit/captures/ and named here by hash: a
-# checkout without them is blocked, never given substitutes. Copy this file to try other
+# checkout without them cannot run a suite and is never given substitutes. Copy this file to try other
 # inputs: another loader build, a pinned services clone, another kernel's specs.
 
 [tools]
-# A tagged build of the emulator, never changed once made: v20261225-1 (commit 6c87d9460c7a), the
-# command zlktr-emu, the services checkout in ZLKTR_SERVICES_DIR. Its machine is v20261222-1's;
-# its command takes --timed, which the timed cases start with (xzboot/emulator.py, TIMED_CASES).
-emulator = "$ZLKTR_BUILD_DIR/emulator/v20261225-1"
+# A tagged build of the emulator, never changed once made: v20270101-1 (commit e999a340d921). Its
+# command takes --counted, which every machine here starts with, and its machine gives its
+# clock (`clock-ns`), which every guard here counts on (xzboot/emulator.py).
+emulator = "$ZLKTR_BUILD_DIR/emulator/v20270101-1"
 services = "../zlktr-services"
-framework = "$ZLKTR_BUILD_DIR/framework/deck-181cd7b1b8d3"
 
 [loader]
 build = "build/xdj-xz"
@@ -19,69 +18,70 @@ build = "build/xdj-xz"
 # The rollout case also installs this system volume (a root store entry) into the UBI partition.
 [rollout]
 # The published loader the rollout case starts from: the last loader written to a unit. The case
-# installs the build above over it. This line moves at each flash sitting (docs/cutover.md,
-# step 10). The entry is in the build store of the machine that published it and has no
-# published release asset: a checkout without it is blocked at the run file's check. A private
+# installs the build above over it, and refuses a start that already holds that build: this line
+# moves to the unit's loader with the next loader build (docs/cutover.md, step 10; what the unit
+# holds is in docs/status.md). The entry is in the build store of the machine that published it and has no
+# published release asset: a checkout without it stops at the run file's check. A private
 # run file's whole-chip snapshot replaces this start.
 present = "$ZLKTR_BUILD_DIR/loader/0c45dcf8"
-system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
-# The system volume the unit holds now, with the images `installed-release` and
-# `installed-recovery` below: what the release-write cases start from. These three move with
-# `present` at each flash sitting.
+system_volume = "7973e579d0e8d9cd09c5f27c871538caeb52b36c8217fc022442aa2bf546b97e"
+# The system volume that goes with that start, with the images `installed-release` and
+# `installed-recovery` below: what the start chip (xzboot/chip.py) is made from. These three move with
+# `present`.
 installed_system_volume = "2521eee22fa4fef3902d3e79e3562e8791805260b295dbde84e1c5f5ad2a4dce"
 
 [stores]
 kernel = "$ZLKTR_BUILD_DIR/kernel"
 root = "$ZLKTR_BUILD_DIR/root"
 
-# The images, by store key. One kernel key for all of them: the current kernel lock.
+# The images, by store key: one kernel, and the roots and system volume of one zlktr-xz commit (b4a29e7b),
+# which is what the unit holds. What rollout writes must differ from what its start holds (installed-*).
 # The spec xs packages from is generated into build/specs from these and the stores' manifests.
 
 # a console shell as init: the loader's own NAND, FIT and ROM cases
 [images.diagnostic]
 profile = "diagnostic"
 target = "emulator"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu-diagnostic.dtb"
-root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
+root = "94b8ecc737f4cf0e9a536d254033fbaae284d77b6fc607dff565c61cc0271cf3"
 
 # the recovery system the NAND writers run from
 [images.recovery]
 profile = "recovery"
 target = "emulator"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu.dtb"
-root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
+root = "94b8ecc737f4cf0e9a536d254033fbaae284d77b6fc607dff565c61cc0271cf3"
 
 # nothing services the watchdog: the named watchdog fault image
 [images.recovery-hang]
 profile = "diagnostic"
 target = "emulator"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "recovery"
 tree = "imx6q-xdj-xz-emu-recovery-diagnostic.dtb"
-root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
+root = "94b8ecc737f4cf0e9a536d254033fbaae284d77b6fc607dff565c61cc0271cf3"
 
 [images.utility]
 profile = "utility"
 target = "emulator"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "utility"
 tree = "imx6q-xdj-xz-emu.dtb"
-root = "a720dd41f2c909360b1ad5675a48fb72bc3df3392271877fd0682d82e089e04b"
+root = "f5080c9e17d29219a2b51008cb3978aab73960111858e4a52bd68fa5edc65f31"
 
 # mounts its root from flash: no ramdisk
 [images.release]
 profile = "release"
 target = "emulator"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "release"
 tree = "imx6q-xdj-xz-emu.dtb"
 
-# What the unit's kernel slots hold now (kernel 5673a1b1), for the emulator: the release-write
-# cases boot this release from kernel_a and write loader copy 1 from it.
+# What the kernel slots of that start hold (kernel 5673a1b1), for the emulator.
 [images.installed-release]
 profile = "release"
 target = "emulator"
@@ -101,22 +101,18 @@ root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
 [images.recovery-hardware]
 profile = "recovery"
 target = "hardware"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "recovery"
 tree = "imx6q-xdj-xz.dtb"
-root = "185ec1d368da3c7daaec32bea48067e4ff85ffbd3a39c10efaba5de6678301ee"
+root = "94b8ecc737f4cf0e9a536d254033fbaae284d77b6fc607dff565c61cc0271cf3"
 
 [images.utility-hardware]
 profile = "utility"
 target = "hardware"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "utility"
 tree = "imx6q-xdj-xz.dtb"
-root = "a720dd41f2c909360b1ad5675a48fb72bc3df3392271877fd0682d82e089e04b"
-
-# The factory 3.0.101 kernel behind the tag shim: not a store kernel, so a hand-kept spec.
-[images.stock-hardware]
-spec = "specs/stock-hardware.toml"
+root = "f5080c9e17d29219a2b51008cb3978aab73960111858e4a52bd68fa5edc65f31"
 
 # the SoC's boot ROM, 96 KiB, read from the unit
 [captures.rom]
@@ -128,22 +124,7 @@ sha256 = "d75a3532cb39c4e66623f1bf0105863ee83280ee06e6e8a99860b913e4cd9309"
 path = "unit/captures/boot-template.raw"
 sha256 = "e33085f2bb5a059e9ec1217143252d36f18ac74ad02d8a8c6a936f1e4a8d2cb6"
 
-# a capture of the unit's boot and env partitions (boot.raw, env.raw, capture.json) for the unit-layout cases
-[captures.unit_boot]
-path = "unit/captures/unit-boot"
-sha256 = "e9d90d5cd93b1910b1713735bab9d981b69bbc4884d8d2e5e5571bd9bb515e22"
-
-# kernel_a as the unit shipped, raw with spare bytes
-[captures.stock_kernel_a]
-path = "unit/captures/stock-kernel_a.raw"
-sha256 = "17747c80027c5a7c06435ccfbfcd2f4ab8280cc9d899353d4344bbcdca98585b"
-
-# kernel_b as the unit shipped
-[captures.stock_kernel_b]
-path = "unit/captures/stock-kernel_b.raw"
-sha256 = "daf9f66562caa595a954ef12f2e2f26d18b60bae2fe6d81e078c27c28f445adb"
-
-# a laid-out emulator chip with a UBI system volume, no identity; the release cases get this build's loader packed into a copy
+# a laid-out emulator chip: a UBI partition with its volumes, no identity. Every chip a case starts from is made on it
 [captures.release_chip]
 path = "$ZLKTR_BUILD_DIR/flashroot-trial/nand-laid.cells"
 sha256 = "ce5f138d67f1086a0974704bf80a90ba323f9e245b0ad0f7198a383d751cb8f7"
@@ -152,6 +133,6 @@ sha256 = "ce5f138d67f1086a0974704bf80a90ba323f9e245b0ad0f7198a383d751cb8f7"
 [images.release-hardware]
 profile = "release"
 target = "hardware"
-kernel = "5673a1b1196422dd89b409be1cbac9741617856fc2da4e62a1feb3d4b05b973f"
+kernel = "6820ceec777e295136e4e773553d0cea2062ba89596811007f3ddb9637b76c09"
 variant = "release"
 tree = "imx6q-xdj-xz.dtb"

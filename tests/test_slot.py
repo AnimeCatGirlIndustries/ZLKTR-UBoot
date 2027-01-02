@@ -1,6 +1,10 @@
 """Kernel slot packages: action lists and marker admission, on synthetic bytes."""
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
+from xzboot import slot
 from xzboot.nand import SLOTS
 from xzboot.slot import MTD, RAW_SLOT, SIZE, actions, markers_clear
 from xzboot.contract import PAGE
@@ -25,6 +29,20 @@ class SlotPackage(unittest.TestCase):
     def test_identical_slot_needs_no_writes(self):
         data = bytes(range(256)) * (RAW_SLOT // 256)
         self.assertEqual(actions(data, data, START), [])
+
+    def test_a_slot_is_put_back_to_a_whole_fit_or_to_nothing(self):
+        fit = b"\xd0\x0d\xfe\xed" + (0x2000).to_bytes(4, "big")
+        for name, capture, read, held in (("erased", b"\xff" * RAW_SLOT, b"\xff" * SIZE, None),
+                                          ("a FIT", bytes(RAW_SLOT), fit.ljust(SIZE, b"\0"), 0x2000), ("another image", bytes(RAW_SLOT), bytes(SIZE), False)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory, patch.object(slot, "load_before", lambda *a: (b"", {})), \
+                    patch.object(slot, "decode", lambda data: (read, {"uncorrectable-blocks": 0, "corrected-bits": 0})), patch.object(slot, "write", lambda *a: a[-1]):
+                path = Path(directory) / "slot.raw"
+                path.write_bytes(capture)
+                if held is False:
+                    with self.assertRaisesRegex(ValueError, "holds no FIT"):
+                        slot.restore(None, "a", path, None, None, "emulator")
+                else:
+                    self.assertEqual(slot.restore(None, "a", path, None, None, "emulator")["held"].get("fit_bytes"), held)
 
     def test_marker_pages_must_stay_good(self):
         image = bytearray(b"\xff" * RAW_SLOT)

@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from xzboot.nand import ERASE, RAW_PAGE, block_plan, check_fcb, firmware_payload, parity_13_8, update_fcb
+from xzboot.contract import PAGE
+from xzboot.nand import ERASE, RAW_PAGE, block_plan, check_fcb, firmware_payload, longer, parity_13_8, update_fcb
 
 
 def fcb_page():
@@ -34,6 +35,16 @@ class NandBoot(unittest.TestCase):
             self.assertEqual(len(data), 6144)
             self.assertEqual(data[1024:1024 + len(image)], image)
             self.assertNotEqual(data[-2048:], b"\xff" * 2048)
+
+    def test_a_longer_firmware_declares_the_page_it_gained(self):
+        firmware = bytearray(4 * PAGE)
+        struct.pack_into("<I", firmware, 0x600, 0x402000d1)
+        struct.pack_into("<3I", firmware, 0x600 + 32, 0x17800000, len(firmware), 0)
+        made = longer(bytes(firmware))
+        self.assertEqual((len(made), struct.unpack_from("<3I", made, 0x620)), (5 * PAGE, (0x17800000, 5 * PAGE, 0)))
+        self.assertEqual(made[:0x624] + made[0x628:len(firmware)], bytes(firmware[:0x624] + firmware[0x628:]))
+        with self.assertRaises(ValueError):
+            longer(bytes(4 * PAGE))
 
     def test_control_rejects_bad_checksum_parity_and_layout(self):
         page = fcb_page()

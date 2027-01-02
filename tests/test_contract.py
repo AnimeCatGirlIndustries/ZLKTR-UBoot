@@ -1,3 +1,6 @@
+import errno
+import fcntl
+import shutil
 import struct
 import re
 import unittest
@@ -8,7 +11,7 @@ import tempfile
 import os
 from unittest import mock
 
-from xzboot import contract, runfile
+from xzboot import bootcopy, contract, runfile, slot
 from xzboot.contract import check_ranges, elf_entry, parse_imx, published_image
 from xzboot.ddr import BOARD, VENDOR, rendered, vendor_writes
 
@@ -176,6 +179,116 @@ class ImageContract(unittest.TestCase):
         self.data = self.data[:150]
         with self.assertRaises(ValueError):
             self.parse()
+
+
+class WholeDirectory(unittest.TestCase):
+    """What a restore needs is there whole and on the disk, or not at all."""
+    def setUp(self):
+        self.parent = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.out = self.parent / "made" / "restore"
+
+    def test_it_appears_whole_and_only_after_every_file_is_on_the_disk(self):
+        seen = []
+
+        def synced(path):
+            seen.append((Path(path).name, self.out.exists()))
+        with mock.patch.object(contract, "synced", synced), contract.whole_directory(self.out) as making:
+            (making / "a.raw").write_bytes(b"a")
+            (making / "manifest.json").write_text("{}")
+            self.assertFalse(self.out.exists())
+        self.assertEqual({name for name, there in seen if not there},
+                         {self.parent.name, "a.raw", "manifest.json", making.name})
+        self.assertEqual(seen[-1], ("made", True))
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["a.raw", "manifest.json"])
+        self.assertEqual([p.name for p in self.out.parent.iterdir()], ["restore"])
+
+    def test_a_failure_leaves_nothing_under_its_name_or_beside_it(self):
+        with self.assertRaisesRegex(OSError, "disk full"), contract.whole_directory(self.out) as making:
+            (making / "a.raw").write_bytes(b"a")
+            raise OSError("disk full")
+        self.assertEqual(list(self.out.parent.iterdir()), [])
+
+    def test_a_directory_that_is_there_is_never_replaced(self):
+        self.out.mkdir(parents=True)
+        (self.out / "kept").write_text("kept")
+        with self.assertRaisesRegex(ValueError, "already exists"), contract.whole_directory(self.out):
+            self.fail("made over an existing directory")
+        self.assertEqual((self.out / "kept").read_text(), "kept")
+
+    def test_every_directory_made_for_it_is_on_the_disk(self):
+        out, seen = self.parent / "x" / "y" / "restore", []
+        with mock.patch.object(contract, "synced", seen.append), contract.whole_directory(out):
+            pass
+        for path in (self.parent, self.parent / "x", self.parent / "x" / "y"):
+            self.assertIn(path, seen)
+
+    def test_a_name_that_may_not_be_on_the_disk_is_taken_back(self):
+        def synced(path):
+            if self.out.exists():
+                raise OSError("disk gone")
+        with mock.patch.object(contract, "synced", synced), self.assertRaisesRegex(OSError, "disk gone"):
+            with contract.whole_directory(self.out) as making:
+                (making / "a.raw").write_bytes(b"a")
+        self.assertEqual(list(self.out.parent.iterdir()), [])
+
+    @unittest.skipUnless(hasattr(fcntl, "F_FULLFSYNC"), "the host has no full sync")
+    def test_a_volume_without_the_full_sync_gets_the_plain_one(self):
+        for code, plain in ((errno.ENOTSUP, True), (errno.EIO, False)):
+            with self.subTest(code=code), mock.patch.object(contract.fcntl, "fcntl", side_effect=OSError(code, "full")), \
+                    mock.patch.object(contract.os, "fsync") as fsync:
+                if plain:
+                    contract.synced(self.parent)
+                else:
+                    with self.assertRaises(OSError):
+                        contract.synced(self.parent)
+                self.assertEqual(fsync.called, plain)
+
+    def writers(self):
+        """Each producer of what a restore needs, on the smallest input it takes."""
+        capture = self.parent / "capture"
+        capture.mkdir()
+        (capture / "capture.json").write_text("{}")
+        (capture / "boot.raw").write_bytes(b"old")
+        after = self.parent / "after.raw"
+        after.write_bytes(b"new")
+        for path in (*capture.iterdir(), capture):
+            path.chmod(0o555 if path.is_dir() else 0o444)
+        self.addCleanup(capture.chmod, 0o755)
+        boot, raw = bytes(bootcopy.RAW_BOOT), bytes(slot.RAW_SLOT)
+        return (lambda out: bootcopy.write(out, "build", "install", 2, "emulator", boot, boot, b"env", b"ecc", {}, {}),
+                lambda out: slot.write(out, "build", "b", "install", "emulator", raw, raw, bytes(slot.SIZE), {}, {}),
+                lambda out: slot.after_state(capture, out, "boot", after))
+
+    def test_every_package_and_the_state_after_it_are_whole_or_absent(self):
+        def cut(path):
+            if Path(path).suffix == ".json":
+                raise OSError("cut")
+        with mock.patch.object(bootcopy, "binding", return_value={}), mock.patch.object(slot, "binding", return_value={}):
+            for number, write in enumerate(self.writers()):
+                with self.subTest(writer=number):
+                    out = self.parent / "made" / str(number)
+                    with mock.patch.object(contract, "synced", cut), self.assertRaisesRegex(OSError, "cut"):
+                        write(out)
+                    self.assertEqual(list(out.parent.iterdir()), [])
+                    write(out)
+                    self.assertTrue(list(out.glob("*.json")))
+                    shutil.rmtree(out)
+
+    def test_a_restore_that_would_write_nothing_is_not_made(self):
+        """Made without the install it undoes, from the capture that already holds what it puts back:
+        the plan would call it installed, and the writer would refuse it once the install is there."""
+        boot, raw, out = bytes(bootcopy.RAW_BOOT), bytes(slot.RAW_SLOT), self.parent / "restore"
+        with mock.patch.object(bootcopy, "binding", return_value={}), mock.patch.object(slot, "binding", return_value={}):
+            for write in (lambda: bootcopy.write(out, "build", "restore", 2, "emulator", boot, boot, b"env", b"ecc", {}, {}),
+                          lambda: slot.write(out, "build", "b", "restore", "emulator", raw, raw, bytes(slot.SIZE), {}, {})):
+                with self.assertRaisesRegex(ValueError, "--after"):
+                    write()
+                self.assertFalse(out.exists())
+
+    def test_a_file_and_a_directory_can_be_synced(self):
+        (self.parent / "a").write_bytes(b"a")
+        contract.synced(self.parent / "a")
+        contract.synced(self.parent)
 
 
 if __name__ == "__main__":

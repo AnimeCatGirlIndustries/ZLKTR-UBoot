@@ -2,8 +2,15 @@
 
 The port builds U-Boot v2026.10, pinned by [upstream.json](../reference/upstream.json).
 [source.py](../xzboot/source.py) checks the archive and inventories the allowed
-delta in [upstream-delta.json](../reference/upstream-delta.json). Vendor files
-remain immutable. [Baseline](baseline.md) records their provenance.
+delta in [upstream-delta.json](../reference/upstream-delta.json).
+
+The vendor's loader, which the DDR set-up is taken from and checked against, is
+U-Boot 2009.08 from the package "Pioneer DJ XDJ-XZ GPL source 1.23"
+([the vendor's page](https://www.pioneerdj.com/en/support/open-source-code-distribution/gpl-lgpl-source-code/)),
+archive `pioneerdj_xdj_xz.tar.bz2`, 262,362,199 bytes, SHA-256
+`65167c7ced90ee94becd631978b471d8741cba0e7830c6743e54badf4e3c7806`. Two of its files are kept here
+unmodified, in [vendor/ddr/](../vendor/ddr/): `flash_header.S` and `mmdc_calibration.S` of
+`board/freescale/mx6q_sabresd`.
 
 | Area | Implementation |
 |---|---|
@@ -13,17 +20,17 @@ remain immutable. [Baseline](baseline.md) records their provenance.
 | ROM interface | Upstream i.MX6 plugin ABI, revision-specific API selection, dual IVTs, cache/MMU teardown and explicit copy-status check |
 | Console | UART1 on CSI0_DAT10/11, 115200 baud; serial remains the interactive console |
 | NAND | Upstream GPMI/MXS with XZ pads, 66 MHz ENFC clock and upstream gate erratum sequence; BCH8/512 and marker swapping |
-| Ethernet | Upstream FEC, XZ RMII pads/internal 50 MHz reference and fixed 100/full link; stock RTL8309M hub release, Ext0 forcing and host-port link wait ([below](#stock-loader-board-behavior)); physical recovery FIT delivery verified |
+| Ethernet | Upstream FEC, XZ RMII pads/internal 50 MHz reference and fixed 100/full link; stock RTL8309M hub release, Ext0 forcing and a link wait on every port ([below](#the-stock-loaders-board-set-up)) |
 | Device tree | Complete imported kernel board description plus a U-Boot companion DTSI |
 | Linux | One FIT, delivered by NAND or TFTP; target Linux DTB from the package specification, bootargs from that DTB |
-| Display | IPU1 DI0/LVDS0, 800×480 at 30 MHz; magenta RGB565 frame, PWM1 and GPIO5_IO19 pulse |
-| Environment | RAM only; CRC-checked factory MAC enables bounded DHCP/TFTP; no saved commands or automatic persistent BBT/boot counters |
-| Restart selection | Early board init clears SRC_GPR10[30] after ROM loading, so a secondary trial returns to primary on its next restart |
+| Display | IPU1 DI0/LVDS0, 800×480 at 30 MHz; magenta RGB565 frame, PWM1 and one rising edge on GPIO5_IO19 ([display](display.md)) |
+| Environment | RAM only; the unit's address from the CRC-checked factory record; no saved commands or automatic persistent BBT/boot counters |
+| Restart selection | Early board init clears SRC_GPR10[30] after ROM loading, so a start of copy 2 returns to copy 1 at its next restart |
 
-[Delivery](delivery.md) maps stages and flags to code; [device tree](device-tree.md)
+[Architecture](architecture.md) has the boot policy; [device tree](device-tree.md)
 distinguishes full description coverage from enabled drivers.
 
-## Stock loader board behavior
+## The stock loader's board set-up
 
 The captured stock loader A is Pioneer's GPL U-Boot 2009.08 built with
 `CONFIG_PDJ=3`: its binary contains the LAN-hub (`CONFIG_PDJ_RMII_LANHUB`)
@@ -46,13 +53,7 @@ XZ build. Every XZ-specific action of that build and its counterpart here:
 | VDDSOC 1.2 V, VDDPU off, WDOG power-down disabled | generic `arch_cpu_init` | Upstream: VDDSOC 1.175 V, WDOG power-down disabled |
 | DDR calibration report | `board_late_init` | Not printed; calibration runs in the plugin |
 
-The USB-A TUSB4020 hub is configured by stock Linux and by the XZ kernel, not
-by either loader. Untested differences remain hardware candidates: the TFTP ACK
-delay, VGEN5 and the SNVS settings.
-
-With this hub sequence and the network limits the loader boots by TFTP on the unit at every
-restart since the cut-over ([status](status.md)); which register step or limit was decisive in
-the first trials was not isolated.
+The USB-A hub is configured by the kernel, not by either loader.
 
 ## DDR source adaptation
 
@@ -89,15 +90,14 @@ The initial load cannot overlap ROM page tables or stack. Image sizes and page
 counts are derived from each build, never copied from the stock FCB.
 
 The NAND fixture programs zero padding through the declared ROM extent so the
-last page receives BCH parity. The readable captured ROM reports 0xf0 for a
+last page receives BCH parity. The captured ROM reports 0xf0 for a
 successful copy and 0x33 for a failed one. The wrapper returns Boolean failure
 when that copy fails; ROM downloader entry is observed for body-read failure.
 Only header corruption has established automatic second-copy selection.
 
 The ROM entry is derived from the built ELF. The [package memory contract](packaging.md)
 defines kernel reservations, and every guest checks relocation and framebuffer
-bounds. The [NAND strategy](nand-strategy.md) defines physical placement and
-recovery requirements. The .imx file is not itself an installable NAND image.
+bounds. The [NAND layout](nand-strategy.md) defines physical placement. The .imx file is not itself an installable NAND image.
 
 The complete board DT is the loader's control description. Linux receives its
 own tree compiled for the selected kernel. The imported Linux bootargs are
