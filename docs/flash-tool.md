@@ -29,7 +29,8 @@ of blocks at most four times a second. Each line says the whole picture, so that
 three with a reason of at most 56 characters (ASCII and Latin-1). The result is the last line there too. A line nobody reads is dropped, and a closed pipe or a lost terminal (SIGHUP) ends nothing: progress never holds up a write.
 
 A tool that holds the unit's lock also keeps its current line in `/run/zlktr-tools.progress`, a new file renamed over the old. Each line names its run, by process number and start time. The last line, the result, is written before the lock goes,
-so a free lock with no result means that the tool died. No option asks for it, so a screen shows an update whoever started it. The tools that only read take no lock and leave the file alone, and `mtd-block-write` does not keep it.
+so a free lock with no result means that the tool died. The line is renewed at least every 5 s, from the loop that does the work and never from a timer, so a tool that hangs is seen by its line.
+Whoever asks such a tool to stop signals it through a pidfd opened for that process number, once the start time is found to be the line's. No option asks for it, so a screen shows an update whoever started it. The tools that only read take no lock and leave the file alone, and `mtd-block-write` does not keep it.
 
 REGION is one of `loader-1`, `loader-2`, `kernel_a`, `kernel_b`, `system`, `config`, `data`, `env`, and `ubi`, the whole partition with its
 three volumes. A tool finds each by the partition names and sizes of the running kernel, and refuses a chip that is not laid out so. Content is taken without its erased tail: the `system` volume is
@@ -37,7 +38,7 @@ three volumes. A tool finds each by the partition names and sizes of the running
 
 | Tool | Arguments | Does |
 |---|---|---|
-| `zlktr-state` | `[REGION...]` | reads only: what each region holds, by the SHA-256 of its content and the name it gives itself (a loader's build, a FIT's image, a volume's image), its corrected and unreadable pages, and whether the volumes are laid out. With no REGION named it is all but `ubi`. A page that cannot be read, or that reads differently twice, goes into the hash as one fixed mark, and so does a volume whose update was cut, which the kernel does not let be read: a half-written region has a hash too |
+| `zlktr-state` | `[REGION...]` | reads only: what each region holds, by the SHA-256 of its content and the name it gives itself (a loader's build, a FIT's image, a volume's image), its corrected and unreadable pages, and whether the volumes are laid out. With no REGION named it is all but `ubi`. A page that cannot be read, or that reads differently twice, goes into the hash as one fixed mark. A volume whose update was cut, which the kernel does not let be read, has a mark of its own as its hash: a half-written region has a hash too. A slot and `env` are taken as their good blocks one after the other, as the loader reads them, and a loader copy straight on, as the ROM does. Of the partition it says whether the kernel would attach it, and how many blocks hold something and do not say whose it is: while there is one, no volume is called whole. It is run before the first attach, as attaching may erase such a block |
 | `zlktr-backup` | `REGION` | the region to standard output, read twice; its SHA-256 in the last line on standard error. A region with pages that cannot be read, or read differently twice, comes as far as it reads and is marked not whole; a volume whose update was cut gives nothing but that mark. `ubi` comes by its good blocks, the bad ones named, with the SHA-256 of each block |
 | `zlktr-flash` | `REGION --expect SHA256 [--plan]`, the new content on standard input; or `kernel_a --close --expect SHA256` | writes one region. `--expect` is what `zlktr-state` said of it just before: anything else is refused. `--plan` prints the blocks in order and writes nothing. `--close` erases only the slot's first block, so that the loader passes the slot over and starts recovery |
 | `zlktr-format` | `config`, `data` or `layout`, `--expect SHA256` | empties one volume, or lays the whole partition out with its three volumes, the blocks' erase counts kept. `layout` refuses a partition that has the three volumes, unless `--again` is said |
@@ -59,11 +60,11 @@ Rules they all keep:
   Only `ubi` is too large (230 MiB): it is put back from a stream, with its blocks' hashes given too, and each block is checked against those before its erase.
 - A loader's image ends in its own length and SHA-256, from the next build on; the two the unit holds today (0f33bab8, 0c45dcf8) the tools know by their hashes. So whether a copy's content is good is read from the copy itself, whatever package is at hand.
   Reading without an error is not enough, as erased blocks do too.
-- The ROM's four control blocks belong to both copies, and while copy 1 is written they send the ROM to copy 2. So copy 2 is **whole** when its content is good, and copy 1 when its content is good, at least one control block that decodes names it, and none names copy 2 in its place.
+- The ROM's four control blocks belong to both copies, and while copy 1 is written they send the ROM to copy 2. So copy 2 is **whole** when its content is good, and copy 1 when its content is good, at least one control block that decodes names it, and none names copy 2 in its place. A block `zlktr-state` gives as null is not known to be passed over: the ROM does not look at a block's sum, and the tool does.
   A copy **differs** from T when its content does, or when one of the four blocks does not say of it what T does. A copy is written only while the other is whole, and in the order that keeps one startable at every moment
   ([architecture](architecture.md#the-loader-copies-and-how-they-are-written)). A layout that puts a control block inside a loader copy is refused.
 - `system` is written, `ubi` put back and the volumes laid out only while `kernel_a` is closed.
-- A tool that writes, restarts or loads takes a lock on the unit (`flock` on a file in `/run`) for its own run, and refuses when another has it: a lost connection
+- A tool that writes, restarts or loads takes a lock on the unit (`flock` on `/run/zlktr-tools.lock`) for its own run, and refuses when another has it: a lost connection
   leaves a writer running, and a second computer may be there. Services' hold is the other half: it is on the Mac, and lasts through an update's restarts.
   A program that only wants to know whether a tool runs reads the lock's line in `/proc/locks` and does not try the lock, which would refuse a writer for that moment. Only the supervisor takes it, at a stop, so that no writer starts before the power goes.
 - A tool asked to stop (SIGTERM) ends with 2, stopped, where what it writes is sound: after the erase block in hand in a loader copy, the four control blocks and the two slots; between two writes of the volume's update in `system`, and between two blocks of `layout` and of `ubi`,
@@ -191,22 +192,18 @@ The same steps, by `zlktr-release apply`:
 6. The go is removed only by that cancel, or when the update is done; the unit then restarts. When `apply` refuses or stops, the go stays, and the screen asks for the unit to be turned off and on. A person with
    a computer can also take the stick and change or remove the go there.
 
-**The screen comes before the tool, and no update depends on it.** With a go to carry out the program tries the display once and shows one picture, that the unit is being updated and must stay on, and then starts the tool, whatever became of the display:
-
-- Before it opens the card it writes a mark in `/run`. When the mark cannot be written it opens no display.
-- It opens the card and sets one mode with that picture already painted, each call once. It reads nothing from a volume or the stick for it.
-- The kernel waits at most 10 s for the end of a frame and then reports success, so the program goes by the flip's event. With the event it removes the mark. Without it the display is lost: the program keeps the card open and makes no other call on it, as closing it would wait again, and the mark stays.
-- A program that finds the mark when it starts opens no display until the unit is started again. So one call that never returns costs one end by the supervisor, after 15 s with no heartbeat, and never the update.
-- The tool is a process of its own, and goes on when the program ends. A program started again while a tool runs opens neither display nor inputs until the tool has ended. It then reads the result from the progress file, and repeats no tool that refused or stopped in this start.
+**The screen comes before the tool, and no update depends on it.** With a go to carry out the program tries the display once and shows one picture, that the unit is being updated and must stay on. It then starts the tool, whatever became of the display, at most 3 s after the attempt began.
+The tool is a process of its own, and goes on when the program ends. A program started again while a tool runs starts none, and repeats no tool that refused or stopped in this start. How the program does this is [its spec](https://github.com/AnimeCatGirlIndustries/ZLKTR-XZ/blob/main/docs/components/maintenance/spec/README.md).
 
 Without a go, a stick in recovery does nothing. A unit whose deck does not start, but which comes up in recovery, has the menu there, and takes a go that a computer has put on the stick. The release is not tried before it goes into the slot, as it is
-from the Mac. So a stick does not help a unit whose release starts and then fails before its settings can be reached, as nothing counts failed starts; that one needs the Mac. The way back is an older release on
+from the Mac. So a stick does not help a unit whose release starts and then fails before its settings can be reached, until the word `failed` is in the loader and the release; that one needs the Mac until then. The way back is an older release on
 a stick, or the saves put back from the Mac.
 
 ## The word for the next start
 
-A restart can leave one word for the loader, kept in the processor across a warm restart and gone with the power: `maintenance`, start recovery, or `update`, start recovery and go on with the update with no input. `zlktr-restart` sets it together with the loader's copy, so that one without it leaves none from before.
-The loader reads and clears it before anything can hang, so a watchdog's reset does not repeat it. It shows the picture for recovery in place of the one for a start of the release, tries `kernel_b` before `kernel_a`, and gives Linux the word as `zlktr.start=maintenance` or `zlktr.start=update`.
+A restart can leave one word for the loader, kept in the processor across a warm restart and gone with the power: `maintenance`, start recovery; `update`, start recovery and go on with the update with no input, or `failed`, start recovery because the deck program would not stay up. `zlktr-restart` sets the first two together with the loader's copy, so that a restart without a word leaves none from before; `failed` is asked by the unit's supervisor alone.
+The loader reads and clears it before anything can hang, so a watchdog's reset does not repeat it. It shows the picture for recovery in place of the one for a start of the release, tries `kernel_b` before `kernel_a`, and gives Linux the word as `zlktr.start=maintenance`, `update` or `failed`.
+The word is one number in bits 4:2 of the register `SRC_GPR10`: 0 none, as after a power-on, 1 `normal`, 2 `maintenance`, 3 `update`, 4 `failed`; any other is none. The loader clears those bits and bit 30, which chooses copy 2, and keeps bits 0 and 1, which are the kernel's. All of them come into the loader in one build, with `zlktr.copy=`, so a loader that says its copy knows every word.
 
 It is a hint and no state. It carries no go and never writes by itself: with no go whose hash is the package's, `update` does nothing. Losing it loses nothing, as the next step is worked out from the chip, the go and the saves. It stands beside step 6's note and never replaces it: the note outlives a power cut,
 and names the loader and the recovery it is about. The loaders the unit holds know no word, so the first update that brings it in goes on by the go alone.
@@ -221,7 +218,7 @@ environment writers' follow): each check there has a case for the Zig tool befor
 | # | Lifted | From | Its first test |
 |---|---|---|---|
 | 1 | the lock, and the libraries' chip: geometry, a block erased, programmed and read back, `mtd-block-write` and `recovery-reboot` | ZLKTR-XZ, which takes both programs from zlktr-tools | done: `loader-kernel-ecc`, and the recovery start of ZLKTR-XZ |
-| 2 | `zlktr-state`, `zlktr-backup` | Services' captures | done: `flash-state`, they say of a prepared chip what it was prepared with; a page mended, a page past mending, a dead control block and a cut volume, each said |
+| 2 | `zlktr-state`, `zlktr-backup` | Services' captures | done: `flash-state`, they say of a prepared chip what it was prepared with; a page mended, a page past mending, bad blocks, damaged headers, changed control blocks, a partition the kernel refuses and a cut volume, each said |
 | 3 | `zlktr-flash kernel_a`, `kernel_b`; the FIT packaging comes here | `delivery/slot.py`, `image/package.py`, and `xzboot slot-package` here | `kernel-install`: the same chip as today's package leaves, but for each page's last two bytes; then `kernel-cut`, `kernel-refused`, and a closed slot |
 | 4 | `zlktr-flash loader-1`, `loader-2` | `delivery/bootloader.py`, `image/bootloader.py`, and `xzboot boot-package` here | a loader's own length and hash at its end, in the build here; the same for both copies; the model's every interrupted state over the blocks `--plan` prints; then the cut, refused and lost-connection cases |
 | 5 | `zlktr-flash system`, `zlktr-format`, `zlktr-mount`, `zlktr-dismount` | `delivery/flashroot.py` | `config` and `data` the same before and after; a power cut in the volume's update (today's case stops the write, not the power) |
@@ -247,5 +244,6 @@ and 4, with the rule that a restore package is checked by hand ([writing the uni
 | A release from a USB stick, with no Mac | yes, now |
 | Where the go is given on the unit | only in the maintenance menu, in recovery. The pop at an output when one kernel starts another is not accepted: the kernel's stop has to be quiet |
 | The program in recovery | one: the menu, the order and the screen, with every write a tool it starts; the display tried once before the tool |
+| What the maintenance menu formats | the NAND's volumes and a USB drive. The drive has a yes of its own, that names it |
 | An update of several starts | a word kept in memory between two starts: the loader shows the picture that goes with it and passes it to the kernel, so that the update goes on with no input and as little state as possible |
 | Signing releases | not now. Until then a stick with a go is trusted as the Mac is |

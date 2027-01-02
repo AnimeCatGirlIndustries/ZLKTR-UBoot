@@ -59,7 +59,7 @@ def holder(image, ubi, volume, part):
 
 
 @contextmanager
-def changed(qmp, path, page):
+def changed(path, page):
     """The chip's page as the caller makes it, for as long as the caller wants it: the machine reads the file."""
     with path.open("r+b") as stream:
         stream.seek(page * RAW_PAGE)
@@ -161,14 +161,14 @@ def flash_state(args, out, name):
             qmp.cmd("cont")
             # a block with something in it that does not say whose: no volume is vouched for
             part = holder(before, ubi, 0, 3)
-            with changed(qmp, case.nand, part + 1):
+            with changed(case.nand, part + 1):
                 damage_page(case.nand, part + 1, 64)
                 said = state(machine, "system")
                 require(said["volumes"]["unclear_blocks"] == 1 and said["volumes"]["attachable"] and not said["regions"]["system"]["whole"], f"a block that does not say whose it is: {said}")
                 _, lines = tool(machine, "zlktr-backup system >/dev/null")
                 require(lines[-1]["unclear_blocks"] == 1 and not lines[-1]["whole"], f"a copy beside such a block: {lines[-1]}")
             # one block of another making, as a format that was cut leaves them: the kernel refuses it, and so does the tool
-            with changed(qmp, case.nand, part):
+            with changed(case.nand, part):
                 header = bytearray(codec.unpack(str(before), part * PAGE, PAGE)[0])
                 struct.pack_into(">I", header, 24, struct.unpack_from(">I", header, 24)[0] ^ 0x5a5a)
                 struct.pack_into(">I", header, 60, zlib.crc32(header[:60]) ^ 0xffffffff)
@@ -184,9 +184,15 @@ def flash_state(args, out, name):
             rc, said = answered(machine, "ls /dev/ubi0 2>/dev/null || ubiattach -m 5 2>&1")
             require(rc == 0, f"the volumes were not attached: {said}")
             attached = state(machine, "system", "config", "data", "ubi")
-            require(attached["volumes"] == dict(laid_out=True, attachable=True, attached=True, bad_blocks=1, unclear_blocks=None, cut=[]), f"the volumes attached: {attached['volumes']}")
+            require(attached["volumes"] == dict(laid_out=True, attachable=True, attached=True, bad_blocks=1, unclear_blocks=0, cut=[]), f"the volumes attached: {attached['volumes']}")
             for region in ("system", "config", "data"):
                 require(attached["regions"][region]["sha256"] == regions[region]["sha256"], f"{region} reads otherwise through the kernel")
+            require(all(attached["regions"][region]["whole"] for region in ("system", "config", "data")), "a volume read through the kernel was not vouched for")
+            # the kernel gives a part that such a block had as erased and says nothing of it, so the blocks are asked
+            with changed(case.nand, part + 1):
+                damage_page(case.nand, part + 1, 64)
+                said = state(machine, "system")
+                require(said["volumes"]["unclear_blocks"] == 1 and not said["regions"]["system"]["whole"], f"an unclear block while attached: {said}")
             require(attached["regions"]["ubi"]["sha256"] is None, "the partition whole was read while it is attached")
             for region in ("ubi", "config", "data"):
                 tool(machine, f"zlktr-backup {region}", 1)
