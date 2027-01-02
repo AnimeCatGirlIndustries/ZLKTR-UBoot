@@ -9,7 +9,7 @@ from .boot import BANNER, KERNEL_BITS, SECONDARY_BIT, build_line, ran, rom_start
 from .chip import chip
 from .contract import FIT, PAGE, require
 from .emulator import PROMPT, SHELL_PROMPTS, Case, guest, machine_wait, resets
-from .nand import COPY_STARTS, FCB_PAGES, SLOTS, damage_page, erase_page
+from .nand import COPY_STARTS, FCB_PAGES, SLOTS, damage_page, erase_page, turn_bits
 from .published import BOOTM
 from .tree import compiled_leaves
 from .unattended import handed_over
@@ -204,6 +204,8 @@ ROM_CASES = {
     # The same broken first copy, with every FCB starting firmware 1 at copy 2: the state copy 1 is rewritten in.
     "fcb-redirect": dict(damage=[COPY[0] + 50], redirect=True),
     "fcb-fallback": dict(erase=FCB_PAGES[:1]),
+    # One control block left, a bit turned in every byte the ROM mends.
+    "fcb-mended": dict(erase=FCB_PAGES[1:], turn=FCB_PAGES[:1]),
     "fcb-missing": dict(erase=FCB_PAGES, starts=False),
 }
 
@@ -217,6 +219,8 @@ def rom(args, out, name):
             damage_page(case.nand, page)
         for page in layout.get("erase", ()):
             erase_page(case.nand, page)
+        for page in layout.get("turn", ()):
+            turn_bits(case.nand, page)
         before = case.keep("before.img")
         with guest(args, case.nand, case.directory / "boot-1") as (console, qmp, void):
             ended = case.result["rom_end"] = rom_start(console, void, args.seconds)

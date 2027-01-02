@@ -191,6 +191,14 @@ def block_plan(start, span, size, bad_blocks=()):
     raise ValueError("not enough good blocks inside the partition")
 
 
+def mark_bad(path, offset):
+    """Mark the erase block at a data offset bad, as a maker does: in its first two pages' spare bytes."""
+    with path.open("r+b") as stream:
+        for page in (0, 1):
+            stream.seek((offset // PAGE + page) * RAW_PAGE + PAGE)
+            stream.write(b"\0")
+
+
 def put_payload(path, start, span, data, bad_blocks=()):
     padded = data + b"\xff" * (-len(data) % PAGE)
     plan = block_plan(start, span, len(padded), bad_blocks)
@@ -201,10 +209,7 @@ def put_payload(path, start, span, data, bad_blocks=()):
         require(decoded == chunk and counts["uncorrectable-blocks"] == counts["corrected-bits"] == 0,
                 "NAND fixture round trip failed")
     for at in bad_blocks:
-        with path.open("r+b") as stream:
-            for page in (0, 1):
-                stream.seek((at // PAGE + page) * RAW_PAGE + PAGE)
-                stream.write(b"\0")
+        mark_bad(path, at)
     return [{"offset": at, "payload_offset": off, "bytes": size} for at, off, size in plan]
 
 
@@ -215,6 +220,18 @@ def damage_page(path, page, count=64):
         data = stream.read(count)
         stream.seek(-count, 1)
         stream.write(bytes(b ^ (1 if count == 1 else 255) for b in data))
+
+
+def turn_bits(path, page):
+    """One bit turned in every byte of a control block and none in its parity, but for its name and version, which
+    the ROM compares as it reads them and puts nothing right in."""
+    with path.open("r+b") as stream:
+        stream.seek(page * RAW_PAGE + 12)
+        block = bytearray(stream.read(512))
+        for at in (*range(4), *range(12, 512)):
+            block[at] ^= 1 << at % 8
+        stream.seek(-512, 1)
+        stream.write(block)
 
 
 def erase_page(path, page):
