@@ -61,7 +61,7 @@ def attach_restored(machine, qmp, build, begin, directory):
     _, table = answered(machine, "cat /proc/mtd")
     number = next(int(line.split(":")[0][3:]) for line in table.splitlines() if line.rstrip().endswith('"ubi"'))
     rc, log = answered(machine, f"ubidetach -d 0 >/dev/null 2>&1; dmesg -c >/dev/null; "
-                                f"ubiattach -m {number} -d 0 2>&1 && dmesg; ubidetach -d 0 2>&1")
+                                f"ubiattach -m {number} -d 0 2>&1 && dmesg; ubidetach -d 0 2>&1 || exit 1")
     (directory / "attach.log").write_text(log)
     require(rc == 0, "the restored UBI partition did not attach")
     counts = re.search(r"good PEBs: (\d+), bad PEBs: (\d+), corrupted PEBs: (\d+)", log)

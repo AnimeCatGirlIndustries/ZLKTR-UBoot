@@ -208,7 +208,8 @@ def runner(argv, log, **popen):
 def answered(machine, command, seconds=240):
     """A command's answer from the guest: (its status, what it said). A connection that fails or
     times out, which a machine beside other work can do to one that is right, is made again
-    until the guest answers, under a guard. So `command` must be one that can run twice."""
+    until the guest answers, under a guard. So `command` must be one that can run twice, and never end
+    with 255 itself, which is ssh's word for that: mtd-utils' programs do when they fail (`|| exit 1`)."""
     guard = Guard(seconds)
     while True:
         rc, said = machine.ssh(command)

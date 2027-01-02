@@ -188,13 +188,13 @@ def flash_state(args, out, name):
                 said = state(machine, "system")
                 require(not said["volumes"]["attachable"] and not said["volumes"]["laid_out"] and said["regions"]["system"]["sha256"] is None, f"a partition of two makings: {said}")
                 at = len(console.data)
-                rc, said = answered(machine, "ubiattach -m 5 2>&1")
+                rc, said = answered(machine, "ubiattach -m 5 2>&1 || exit 1")
                 require(rc != 0, f"the kernel attached a partition of two makings: {said}")
                 console.until(b"bad image sequence number", 30, at)
             case.note("a block that does not say whose it is, and a partition the kernel refuses")
             # attached, the kernel reads the volumes: the same hashes as from the blocks
             allow(qmp, ubi_only(args.build))
-            rc, said = answered(machine, "ls /dev/ubi0 2>/dev/null || ubiattach -m 5 2>&1")
+            rc, said = answered(machine, "ls /dev/ubi0 2>/dev/null || ubiattach -m 5 2>&1 || exit 1")
             require(rc == 0, f"the volumes were not attached: {said}")
             attached = state(machine, "system", "config", "data", "ubi")
             require(attached["volumes"] == dict(laid_out=True, attachable=True, attached=True, bad_blocks=1, unclear_blocks=0, cut=[]), f"the volumes attached: {attached['volumes']}")
@@ -212,10 +212,10 @@ def flash_state(args, out, name):
                 require(lines[-1]["does"] == "refused" and lines[-1]["reason"] == "the running system has it in use", f"{region}'s copy while attached: {lines[-1]}")
             case.note("attached: the kernel gives the same volumes, and a copy of what it writes to is refused")
             # an update begun and not ended
-            rc, said = answered(machine, "dd if=/dev/zero bs=1024 count=300 2>/dev/null | ubiupdatevol -s 1048576 /dev/ubi0_1 - 2>&1")
+            rc, said = answered(machine, "dd if=/dev/zero bs=1024 count=300 2>/dev/null | ubiupdatevol -s 1048576 /dev/ubi0_1 - 2>&1 || exit 1")
             require(rc != 0, "the cut update was taken for whole")
             cut = state(machine, "config")
-            rc, said = answered(machine, "test ! -e /dev/ubi0 || ubidetach -m 5 2>&1")
+            rc, said = answered(machine, "test ! -e /dev/ubi0 || ubidetach -m 5 2>&1 || exit 1")
             require(rc == 0, f"the volumes were not let go: {said}")
             again = state(machine, "config")
             for each in (cut, again):
