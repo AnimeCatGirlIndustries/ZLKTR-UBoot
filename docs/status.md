@@ -58,6 +58,7 @@ figure, and a start with no cable, with whether port 6 reports a link then
 
 | Item | What | Weight |
 |---|---|---|
+| Two loading screens | a picture for the player's start and one for recovery operations, chosen by the image's command line ([display](display.md#two-loading-screens-planned-not-built)); the owner decides the flag, then the pictures, the code and the checks | asked for by the owner, 2027-01-01 |
 | Block-list package schema | the nand-blocks package format for the writers (a document and samples), which zlktr-services then reads and writes | before the next format change to the writers |
 | Per-case evidence and CI | a suite's result per case with its inputs' hashes, so an edit reruns only what it touches; a CI that runs the host checks | development speed |
 | Kernel-slot state check | the host model of interrupted writes covers loader copies; kernel slots rely on the FIT's hashes and fallback (proven by boot) | robustness |

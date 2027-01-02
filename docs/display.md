@@ -119,6 +119,50 @@ LP SRTC count. That 32 kHz counter keeps running across the jump, so the runtime
 records on its own clock. `board_init` starts the counter when it is stopped; `snvs-lpcr` and
 `snvs-srtc-enabled-by-loader` record its state.
 
+## Two loading screens (planned, not built)
+
+Asked for by the owner on 2027-01-01, chosen by a flag of the boot configuration. Two pictures
+take the magenta frame's place:
+
+| Picture | Says | Shown for |
+|---|---|---|
+| Primary | the player is starting | an image without the word below |
+| Recovery operations | maintenance, an update or a format: do not turn the unit off | an image with it |
+
+**The flag**, as proposed and the owner's to decide, is the image's own: the word `recovery` in
+its tree's command line, the word that already chooses the supervisor's plan. It is matched whole,
+between spaces. Nothing is stored: this loader keeps no environment for a flag to live in, and a
+build option could not tell a fall-back to `kernel_b` from a plain start.
+
+| When | The picture | Decided by |
+|---|---|---|
+| The light comes on | primary; recovery operations when `xz_entry` is `secondary`, the named request that puts `kernel_b` first | `xz_boot_policy_init()`, which `board_late_init()` already runs before the display. A start the ROM moved to copy 2 by itself is a plain one |
+| `ft_board_setup()` | the one the image's command line asks for, redrawn only if it is not the one up | `bootm` calls it with the image's tree, after it has checked the hashes of the kernel, root and tree. `zlktr.source` is added to the same line there |
+| `bootm` returns, and another image is tried | that image's, in the same way | |
+| A display fault | none: the panel stays dark | as today |
+| Nothing could be started | the last one stays, at the console | as today |
+
+So the entry's picture stands while the loader waits and fetches: with a server the jump is 2.7 s
+after the picture, with no DHCP answer 15.0 s ([status](status.md#measured-on-the-unit-and-owed)).
+The image's own stands from there through the kernel's start, to the program's first mode set.
+
+- The light's order does not change: the picture in memory, a whole frame of it scanned, the trim,
+  200 ms, `BL_EN`. The later change of picture writes the buffer being scanned and touches neither
+  the light nor the scan-out, so one frame can show parts of both.
+- Each picture is a run-length table made by the build from a source kept in this repository, its
+  words included: the loader has no font. Their size together has a bound that `xzboot check`
+  holds, set when the pictures are drawn. Build 0f33bab8 is 405,548 bytes of a copy's 1 MiB; one
+  raw frame would be 768,000.
+- `/bootstage`'s first record becomes `picture visible`. No record says which picture.
+- A kexec runs no loader and shows neither: the kernel's shutdown turns the panel off.
+
+To be shown before it is built into a loader for the unit: on the host, the picture of each entry,
+the change for an image of the other kind and none for one of the same, `recovery` inside another
+word passed over, the frame before the light, dark after each injected failure, the size; in the
+emulator, every loader case's screendump against the picture of what it starts, a fall-back to
+`kernel_b` among them, and the picture still up at the program's first mode set; on the unit, the
+owner watching a cold start of each.
+
 ## What is checked
 
 - **On the host**, `xzboot check` compiles the board hook against hardware doubles: the frame
