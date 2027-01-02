@@ -1,8 +1,8 @@
 {
   "source": "xz-linux/arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz.dts",
-  "source_sha256": "1d244efabf830b98e95ee5d13a08b2335806712fad386b0a20506e1d9cb6aecd",
+  "source_sha256": "cbf602a6a256ff5112354249206d4e29d5c93203d0d740fb92d43580035f160c",
   "destination": "u-boot/arch/arm/dts/imx6q-xdj-xz.dts",
-  "destination_sha256": "563d20573ecf984cf71dd1d86da2f0cde9fb98747ba5463a93eb03bddf1202bc",
+  "destination_sha256": "ffed9f12ad6162ce61795c643fe951a016ab256c06cf73eab8ec704ddd12399e",
   "transformation": "remove comments only; all board definitions retained",
   "inventory": {
     "overrides": [
@@ -39,6 +39,7 @@
     ],
     "pin_groups": [
       "pinctrl_audmux",
+      "pinctrl_audmux_rest",
       "pinctrl_backlight",
       "pinctrl_ecspi2",
       "pinctrl_ecspi3",
@@ -57,6 +58,6 @@
       "pinctrl_usdhc3"
     ],
     "partitions": 7,
-    "pin_assignments": 197
+    "pin_assignments": 205
   }
 }

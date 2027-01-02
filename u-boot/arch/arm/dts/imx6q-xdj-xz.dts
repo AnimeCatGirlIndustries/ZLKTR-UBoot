@@ -219,8 +219,9 @@
 };
 
 &audmux {
-	pinctrl-names = "default";
+	pinctrl-names = "default", "init";
 	pinctrl-0 = <&pinctrl_audmux>;
+	pinctrl-1 = <&pinctrl_audmux_rest>;
 	status = "okay";
 
 	mux-ssi1 {
@@ -824,15 +825,28 @@
 		pinctrl_audmux: audmuxgrp {
 			fsl,pins = <
 				
-				MX6QDL_PAD_CSI0_DAT4__AUD3_TXC          0x1b0b0
+				MX6QDL_PAD_CSI0_DAT4__AUD3_TXC          0x1b080
 				MX6QDL_PAD_CSI0_DAT5__AUD3_TXD          0x1b0b0
-				MX6QDL_PAD_CSI0_DAT6__AUD3_TXFS         0x1b0b0
-				MX6QDL_PAD_CSI0_DAT7__AUD3_RXD          0x1b0b0
+				MX6QDL_PAD_CSI0_DAT6__AUD3_TXFS         0x1b080
+				MX6QDL_PAD_CSI0_DAT7__AUD3_RXD          0x1b080
 				
-				MX6QDL_PAD_KEY_COL0__AUD5_TXC           0x1b0b0
-				MX6QDL_PAD_KEY_COL1__AUD5_TXFS          0x1b0b0
+				MX6QDL_PAD_KEY_COL0__AUD5_TXC           0x1b080
+				MX6QDL_PAD_KEY_COL1__AUD5_TXFS          0x1b080
 				MX6QDL_PAD_KEY_ROW0__AUD5_TXD           0x1b0b0
-				MX6QDL_PAD_KEY_ROW1__AUD5_RXD           0x1b0b0
+				MX6QDL_PAD_KEY_ROW1__AUD5_RXD           0x1b080
+			>;
+		};
+
+		pinctrl_audmux_rest: audmuxrestgrp {
+			fsl,pins = <
+				MX6QDL_PAD_CSI0_DAT4__GPIO5_IO22        0x1b080
+				MX6QDL_PAD_CSI0_DAT5__GPIO5_IO23        0x1b0b0
+				MX6QDL_PAD_CSI0_DAT6__GPIO5_IO24        0x1b080
+				MX6QDL_PAD_CSI0_DAT7__GPIO5_IO25        0x1b080
+				MX6QDL_PAD_KEY_COL0__GPIO4_IO06         0x1b080
+				MX6QDL_PAD_KEY_COL1__GPIO4_IO08         0x1b080
+				MX6QDL_PAD_KEY_ROW0__GPIO4_IO07         0x1b0b0
+				MX6QDL_PAD_KEY_ROW1__GPIO4_IO09         0x1b080
 			>;
 		};
 
