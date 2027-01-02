@@ -50,10 +50,12 @@ Rules they all keep, from today's writers:
   them it wants `--no-backup` said instead.
 - A cut write is finished by running the same command again, with the same LIST. Nothing is remembered: each block must be the old one, the new one or, for the ROM's
   control blocks, the step between them that the order makes; at most two may be none of these, one from a cut on the way there and one from a cut on the way back.
-  Anything else was changed by another, and is refused. `system` is written as a UBI volume update, whose cut state is
+  Anything else was changed by another, or was cut three times, and is refused. The way on is then `zlktr-release apply --no-backup`, which takes the chip as it is. `system` is written as a UBI volume update, whose cut state is
   UBI's own mark: there the rule is that the mark is set and the layout is as it was.
 - The first save is the save. A region that already has one from this update, on the Mac or on the stick, is not saved again, and its LIST is the one used: a
-  half-written region would else be kept as what was there. The saves of an update are under the package's SHA-256, and are put aside with a date when it is done.
+  half-written region would else be kept as what was there. The saves of an update are under the package's SHA-256, and are put aside with a date when it is done,
+  when its go is cancelled, or when an update to another package starts: their LISTs would not fit the chip any more. Put aside is not deleted: after an unfinished update they are
+  still the last whole content, and the command says so.
 - What is not written does not change. A write reads the other regions before and after, and is not called done when one differs: `boot`'s other copy, `env` and the
   other slot; `config` and `data` for a write of `system`.
 - A FIT is refused when its own tree places the slot, or a partition it attaches (`ubi.mtd=`), elsewhere than the running kernel does.
