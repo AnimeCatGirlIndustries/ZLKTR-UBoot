@@ -1,123 +1,133 @@
-# The flash tool (proposed)
+# The unit's tools, and a release as a package (proposed)
 
-A proposal for the owner's review, brought up to date on 2027-01-01. Nothing here is built. It
-answers two directions of the owner's: flashing is a tool of its own and ZLKTR-Services a simple
-wrapper for running things; and flashing is a routine, largely automated part of development, with
-backups and rollback as its safety.
+For the owner's review, 2027-01-01. Nothing here is built. It follows the owner's answers of that day:
+one go covers a printed, rehearsed update; a release is a package; small Zig tools in **zlktr-tools** mount,
+dismount, format, back up and flash, mainly from the recovery system, and are packaged into its partition;
+the tools are stateless, and Services keeps what is a server or manages state and resources; the writers are
+lifted over; and the unit can always be brought back to a known state.
 
-## What exists today
+## Who does what
 
-One write of the unit is about twenty commands, typed in order from [cutover](cutover.md), each write
-and each restart on its own word from the owner. The write of 2027-01-01 was done that way.
+| Project | Holds |
+|---|---|
+| zlktr-tools | the tools and the libraries under them: the NAND, UBI, the release package. No store, no address, no settings, nothing remembered between two runs |
+| ZLKTR-Services | the boot server; the store of releases, backups and the journal; reaching the unit; one command at a time on it; the command on the Mac that runs an update (below). No code that writes the NAND |
+| ZLKTR-UBoot (here) | the loader's source, its build and its published contract; the rehearsal of every tool and of the whole update on the emulator, from the boot ROM's reset; the model of every state a power cut can leave |
+| ZLKTR-XZ | the deck and the supervisor; the recovery, utility and system images. Its recovery image takes the tools from zlktr-tools at a pinned commit, as it takes Core |
+| ZLKTR-Linux | the kernel, its recovery variant and the board's tree |
 
-The work is split over two repositories. The package formats, the procedure and the rehearsal of every
-write on the emulator are here. The writers are in Services, and the rehearsal runs them through
-runners kept there, so a change to a format or a writer needs both.
+What is in zlktr-tools already, the offline packing of the jogs' resources and its inspector, stays as it is. Writing a
+jog's firmware is not in this proposal.
 
-ZLKTR-Services (main fa243991) is 4,275 lines of Python:
+## The tools
 
-| Part | Lines | Modules |
+Each is one static program of its own for the unit, with its decisions in a library that reads a file in place of the chip, so they are
+tested on the Mac. A tool is told everything by its arguments and its input. It prints one JSON object, and ends with 0 done,
+1 refused with nothing changed, 2 stopped with something changed. Names are to be agreed.
+
+REGION is one of `loader-1`, `loader-2`, `kernel_a`, `kernel_b`, `system`, `config`, `data`, `env`. A tool finds each by the
+partition names and sizes of the running kernel, and refuses a chip that is not laid out so.
+
+| Tool | Arguments | Does |
 |---|---|---|
-| The NAND writers | 1,254 | `delivery/bootloader.py`, `slot.py`, `flashroot.py`, `bootenv.py`, `nand_io.py` |
-| The loader package's reader, which only the loader writer uses | 149 | `image/bootloader.py` |
-| What the writers share with the commands that stay | 501 | `unit.py`, `delivery/device.py`, `delivery/remote.py`, `holding.py`, `image/loader.py` |
-| Image packaging | 451 | the rest of `image/` |
-| The boot server, the catalog and the selection | 702 | `catalog.py`, `delivery/tftp/`, `delivery/bootserver/` |
-| Running something on the unit now, nothing written | 391 | `delivery/kexec.py`, `delivery/program.py` |
-| The command line and utilities | 827 | `cli.py`, `util/`, the package file |
+| `zlktr-state` | `[REGION...]` | reads only: what each region holds, by the SHA-256 of its content and the name it gives itself (a loader's build, a FIT's image, a volume's image), its correctable and uncorrectable errors, and whether the volumes are laid out |
+| `zlktr-backup` | `REGION` | the region to standard output, read twice and refused when the two differ; its SHA-256 on standard error. `config` and `data` as a whole volume |
+| `zlktr-flash` | `REGION --expect SHA256 [--plan]`, the new content on standard input | writes one region. `--expect` is what the region holds now, as its backup said it: anything else is refused. Each block is read back. `--plan` prints the blocks in order and writes nothing |
+| `zlktr-format` | `config`, `data` or `layout --expect SHA256` | empties one volume, or lays the whole partition out with its three volumes, the blocks' erase counts kept |
+| `zlktr-mount`, `zlktr-dismount` | `config`, `data` or `system`, and a directory | a volume mounted (read-only unless `--write`), and let go, its data on the flash first |
+| `zlktr-release` | `check`, `compare`, `apply [--plan]`, the package on standard input | a whole release ([below](#a-release-is-a-package)), over the same libraries as the tools above |
+| `zlktr-restart` | `normal` or `secondary` | today's `recovery-reboot`, moved |
 
-Already in place, and kept as they are:
+Rules they all keep, from today's writers:
 
-- each writer's plan is read-only, each block is read back, and a cut write is finished by the same package;
-- a restore package is made before its write, against the state the write will leave;
-- one command at a time changes the unit: a second is refused, and told who holds it (exit status 75);
-- the whole write and its way back are rehearsed in one machine (`rollout`), and each writer with a power cut,
-  a refused erase and a restore ([testing](testing.md)).
+- They write only when the running system is recovery, with nothing of the flash in use.
+- A cut write is finished by running the same command again. Nothing has to be remembered: what is on the chip says how far it got.
+- A loader copy is written only while the other reads back whole, and in the order that keeps one startable at every moment
+  ([architecture](architecture.md#the-loader-copies-and-how-they-are-written)).
+- `env`, the unit's identity, is refused by `apply` and `zlktr-format`. `zlktr-flash env` takes only a block that decodes and has this unit's own address and
+  serial number, or any that decodes when the one on the chip does not. It is for putting a backup back.
+- `bb1` and `bbt` have no name here, so no tool can write them.
 
-Missing:
+Today's loader and slot packages hold the partition before and after, made on the Mac from a capture of the unit. They go. The tool
+gets the plain loader or FIT, and writes it through the kernel's error correction; only the ROM's four control blocks are made and written raw.
+The first test of the lift is that the chip then holds, bit for bit, what today's package writes. If it does not for a loader copy,
+the release carries that copy's raw blocks instead, and the rest of this stands.
 
-- one command for the sequence, and one for the way back;
-- a writer that refuses to start with no restore. `xs bootloader install` starts without one; the check is
-  two steps a person does;
-- a command that says what the unit holds against what the run file names.
+## A release is a package
 
-## One update, one command
+One uncompressed tar file, about 11 MB, which fits recovery's 32 MiB of `/tmp`:
 
-    xzboot flash status            what the unit holds, against the run file; reads only
-    xzboot flash update            writes what differs
-    xzboot flash rollback          undoes the last update, from the records it kept
+| File | What |
+|---|---|
+| `release.json` | the release's name and date; for each file below its region, size and SHA-256; the commits of the projects it was made from; the loader's build, the kernel's key and the system volume's layout; the rehearsal that passed on it |
+| `loader.imx` | the loader, for both copies |
+| `release.itb` | the release kernel and tree, for `kernel_a` |
+| `recovery.itb` | recovery with these tools in it, for `kernel_b` |
+| `system.ubifs` | the system volume |
 
-`status` reads the boot partition, both kernel slots and the system volume, and names each by its build,
-image or store key, or says that it knows none.
+It never holds `config`, `data` or `env`: those are the unit's own. It is made once, from a run file whose every image passed the
+rehearsal, and is not made when one did not. The hashes show damage, not who made it. Signing is not in this proposal.
 
-`update` prints what it will write, in order, where each restore will be kept, and each restart. On the
-owner's go it does the steps of [cutover](cutover.md#the-steps): for each piece a fresh capture, its package
-and its restore package, the plan, the write, the read-back; between them the restarts, and after each the
-check that what started is what was written. A piece that already matches is not written.
+## The known state
 
-It stops at the first check that fails and says which one, what the unit holds now and what to run next.
-`update` run again goes on from there, and `rollback` goes back from there.
+A unit is **in release R** when `zlktr-release compare` of R says so, by reading the chip:
 
-The unit is held for the whole sequence, restarts included, so no other command changes it between two steps.
-The hold ends with the process: an `update` that was killed leaves the unit free. And it does not stop a person or
-a session that works on the unit through `xs unit ssh`.
+1. both loader copies read back as R's loader, and the four control blocks agree and name both;
+2. `kernel_a` and `kernel_b` hold R's two FITs, and nothing after them;
+3. the three volumes are laid out as R says, and `system` holds R's image, with no update left unfinished;
+4. no region needed more correction than the chip's code can give;
+5. the identity decodes. It is not compared with R, which does not know it;
 
-It refuses, with nothing written:
+and when, after a power-on with nothing served, the unit says it runs R's loader, kernel and system volume. That last
+part is a check from the Mac, by SSH: recovery cannot see it.
 
-- a piece with no restore that was checked: read whole against its manifest, putting back exactly what
-  the flash holds at that moment, and starting from what the write will leave;
-- a loader, kernel, root or system volume with no passing rehearsal in
-  [validation.json](../reference/validation.json) by the same key. The unit's image differs from the
-  rehearsed one in its device tree alone, which is the board's and not the emulator's;
-- a loader copy while the other copy does not read back whole.
+`config` and `data` are kept, and are not part of it. **Back to new** is the same with both emptied by `zlktr-format`.
 
-Two limits stay. With both loader copies unreadable there is no way back over the network, which is why one
-is written only while the other is whole. And `rollback` is the way back of this project's own writes: it
-does not put the factory's system back. That is kept as a backup, and no tool packages it.
+From recovery, `zlktr-release apply` brings a unit to R from whatever it holds: another release, a cut write, or a damaged region. Recovery is reached
+by the network, from `kernel_b`, or by the second loader copy. With both loader copies unreadable none of these is there, which is why one is written
+only while the other is whole.
 
-## Where it lives
+## An update
 
-Recommended: in this repository, as `xzboot flash`. The format, the writer and the rehearsal then change
-together, in one review and one landing. The alternative, a repository of its own, has the clean name but
-keeps the format here and the writer there, which is today's cost, and adds a repository to pin and publish.
+On the Mac, one command of Services', because it has the store, the hold and the unit's address. Its name here is `xs update RELEASE`:
 
-The writers stand on modules that `xs load`, `xs deck` and packaging use too: reaching the unit, reading
-its partitions, putting files on it, holding it, the loader's contract, and Services' `util/`, which has the store,
-the journal and the saves. Those stay in Services in one copy, and the flash tool imports them from it. The loader
-writer and the slot writer also ask `kexec.clean_runtime` whether the running system is quiet; that check moves to
-`delivery/remote.py`. This is the one place where a project here imports another's code instead of running its
-command, so Services' tests must cover those modules as an interface.
+1. It starts recovery and asks `zlktr-release compare`. It prints every write in order, every backup and where it is kept, every restart, and the rehearsal the release passed.
+2. It waits for the owner's one go. Before the first restart it says headphones off, level down, and waits for a key.
+3. For each region that differs: `zlktr-backup` to the store, then the write with the backup's hash as `--expect`.
+4. The order: loader copy 2; a restart into it, so that the new loader has run on the unit before the other copy is touched; loader copy 1; `kernel_b`; `system`;
+   `kernel_a`. With the same loader there is no restart until the end.
+5. A restart with nothing served, and the checks of the known state.
 
-The saves and the journal stay where they are, in Services' store (`bootloader/`, `slots/`, `flashroot/`,
-`bootenv/`), with the same names: `rollback` reads them, those of writes made before the move too.
+It stops at the first thing that is not as expected and says what the unit holds. The same command again goes on from there, since each region is compared first.
+`xs update --back` puts the backups of the last update back, in the reverse order, by the same tools. The unit is held for the whole of it.
 
-Services keeps: reaching the unit (`unit status`, `unit ssh`), the boot server with its catalog and selection,
-packaging, and running an image or a deck build on the unit now (`load`, `deck`), which write nothing to the
-NAND. The groups `bootloader`, `kernel`, `flashroot` and `bootenv` leave it.
+`zlktr-release apply` on the unit does steps 3 and 4 by itself without backups or a restart into copy 2. It is for a unit that cannot be updated the other way.
 
-## The order of the work
+## What moves, and the order
 
-The commands come first, over the writers as they are in Services, because they are what makes flashing routine. The
-writers then move unchanged, one at a time, under commands that no longer change.
+Each step starts with a test that fails: the new tool against the chip today's writer leaves, and against each cut and each refused write. Today's code is removed in the
+step that replaces it, so there are never two writers in use.
 
-| # | What | Proven by |
-|---|---|---|
-| 1 | `status`, and the checked restore asked for by every write | host tests; the write cases |
-| 2 | `update` and `rollback`, over today's writers, imported from Services: each `xs` command takes the hold for itself, so the sequence cannot be made of those | `rollout` runs the two commands in place of its own sequence, so what is rehearsed is what the unit gets; a cut and a failed check in the middle, each ended by `update` and by `rollback` |
-| 3 | The loader writer, its package reader and `nand_io.py` move here with their host tests; the import changes, the commands do not | `loader-install`, `loader-a-cut`, `loader-a-refused`, `loader-install-lost` |
-| 4 | The slot writer | `kernel-install`, `kernel-cut`, `kernel-refused` |
-| 5 | The system volume writer | `rollout`, the release suite |
-| 6 | The environment writer | its host tests; one restore on the emulator, a case that does not exist yet |
-| 7 | The four groups and their runners are deleted from Services | Services' tests; every suite here |
+| # | Lifted | From | Its first test |
+|---|---|---|---|
+| 1 | the libraries' chip: geometry, a block erased, programmed and read back, `mtd-block-write` and `recovery-reboot` | ZLKTR-XZ `src/recovery/`, `src/os/mtd.zig` | the recovery start of ZLKTR-XZ, with the programs taken from zlktr-tools |
+| 2 | `zlktr-state`, `zlktr-backup` | Services' captures | they say of a prepared chip what it was prepared with; a bad block, and a page past mending, each said |
+| 3 | `zlktr-flash kernel_a`, `kernel_b` | `delivery/slot.py`, and `xzboot slot-package` here | `kernel-install`: the same chip, bit for bit, as today's package leaves; then `kernel-cut`, `kernel-refused` |
+| 4 | `zlktr-flash loader-1`, `loader-2` | `delivery/bootloader.py`, and `xzboot boot-package` here | the same for both copies; the model's 868 interrupted states over the blocks `--plan` prints; then the cut, refused and lost-connection cases |
+| 5 | `zlktr-flash system`, `zlktr-format`, `zlktr-mount`, `zlktr-dismount` | `delivery/flashroot.py` | `config` and `data` the same before and after; a cut in the volume's update, which has no case today |
+| 6 | `zlktr-flash env` | `delivery/bootenv.py` | another unit's block refused; a cut write put right from the backup |
+| 7 | the package, `zlktr-release`, and `xs update` | new | `rollout` runs `xs update` and `xs update --back` in place of its own sequence, so what is rehearsed is what the unit gets; then `apply` from a half-written chip |
+| 8 | recovery with the tools goes to `kernel_b` with the next release; what of `mtd-utils` is no longer used leaves the image | | the whole suite; then the unit, on the owner's one go |
 
-After step 2 the unit can be written with the one command. Steps 3 to 7 change no behaviour, and the unit is next written after
-step 7, not between them.
+The unit is not written between steps 1 and 7 unless the owner asks for it; if it is, by whichever writer its region has at that moment.
+
+What stays here: the loader and its build, the rehearsal, the ROM's model, the codec the rehearsal reads chips with. `xzboot boot-package` and `slot-package` go with steps 3
+and 4, with the rule that a restore package is checked by hand ([writing the unit](cutover.md)), which `--expect` replaces.
 
 ## For the owner to decide
 
 | # | Question | Recommended |
 |---|---|---|
-| 1 | One word for an update: the tool prints the whole sequence, and the owner's go for that printed sequence covers its writes and its restarts. Today each write and each restart needs its own word | yes, for a sequence rehearsed on the same keys. Before the first restart the tool still says headphones off, level down, and waits for a key |
-| 2 | The environment (the unit's identity): saved at every update with the unit's records, and written only from such a save, by a restore that names it. An update never writes it. Today it is never written | yes |
-| 3 | Where the tool lives: here as `xzboot flash`, or a repository of its own | here |
-| 4 | The order: the commands first, then the move | yes |
+| 1 | A release from a USB stick, with no Mac. The recovery kernel has no USB storage today, so this is a kernel change and a mount of the stick | not now; the package is the same file when it comes |
+| 2 | May an update write both loader copies, as above? Today copy 2 keeps the older loader (0c45dcf8) | yes: the new loader has run from copy 2 on the unit first, and the known state then has one loader |
+| 3 | Signing releases | not now; before a unit that is not ours takes one |
