@@ -10,7 +10,7 @@ from .fit import load_spec, verify_package
 from .lost_connection import install_lost
 from .release import release
 from .rollout import rollout
-from .tools import flash_state
+from .tools import flash_state, slot_load
 from .unattended import NETWORK_CASES, SLOT_CASES, falls_back, fetched, second_copy, stops
 from .writes import STATE_CASES, WRITE_CASES, copy_states, kernel_ecc, write_case
 
@@ -24,7 +24,7 @@ SUITES = {
     "utility": {"utility-tftp": fetched},
     "recovery": dict.fromkeys(("recovery-tftp", "auto-no-identity", "auto-other-jack"), fetched) | dict.fromkeys(("primary-stop", "hub-no-link"), stops) | {"primary-slot-b": falls_back, "start-words": start_words} |
                 dict.fromkeys((*NETWORK_CASES, *SLOT_CASES), second_copy) | dict.fromkeys(STATE_CASES, copy_states) |
-                dict.fromkeys(WRITE_CASES, write_case) | {"loader-kernel-ecc": kernel_ecc, "flash-state": flash_state, "loader-install-lost": install_lost, "rollout": rollout, "rollout-loader": rollout},
+                dict.fromkeys(WRITE_CASES, write_case) | {"loader-kernel-ecc": kernel_ecc, "flash-state": flash_state, "slot-load": slot_load, "loader-install-lost": install_lost, "rollout": rollout, "rollout-loader": rollout},
     "release": dict.fromkeys(("release-tftp", "release-slot-a"), release),
 }
 CASES = tuple(name for cases in SUITES.values() for name in cases)

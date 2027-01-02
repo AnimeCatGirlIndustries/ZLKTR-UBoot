@@ -7,13 +7,14 @@ import zlib
 from contextlib import contextmanager
 
 from . import codec
-from .boot import to_recovery
+from .boot import BANNER, RECOVERY_UP, to_recovery, wait_ssh
 from .chip import start_chip, ubi_only
 from .contract import PAGE, published_image, require
-from .emulator import Case, Guard, allow, answered, free_port, guest, refused
+from .emulator import Case, Guard, allow, answered, free_port, guest, refused, resets
 from .fit import ensure
 from .nand import COPY_SIZE, COPY_STARTS, ERASE, FCB_PAGES, RAW_PAGE, SLOTS, boot_partition, damage_page, erase_page, firmware_payload, mark_bad, put_payload, turn_bits, update_fcb
 from .published import ENV
+from .release import INIT
 from .tree import partition
 
 # A read of the whole UBI partition, twice, on the emulator: seconds of the machine's clock.
@@ -38,6 +39,7 @@ def tool(machine, command, status=0):
     out, lines, ended = (answered(machine, f"cat /tmp/tool.{name}")[1] for name in ("out", "err", "rc"))
     require(int(ended) == status, f"{command} ended with {ended}: {lines[-500:]}")
     lines = [json.loads(line) for line in lines.splitlines()]
+    require(all(1 <= line["step"] <= line["steps"] for line in lines), f"{command}: a step past the last: {lines[-1]}")
     return out, lines
 
 
@@ -209,4 +211,118 @@ def flash_state(args, out, name):
             require(cut["regions"]["config"]["sha256"] == again["regions"]["config"]["sha256"], "the cut volume's mark")
             require(refused(qmp) == 0, "a write outside the ubi partition")
             case.note("a volume whose update was cut is said, attached and not")
+    return case.result
+
+
+# What `zlktr-load` refuses, and the reason it gives.
+NO_IMAGE = "it is no whole image"
+LOADED_ALREADY = "a kernel is in memory already"
+LOAD_REFUSALS = {
+    "zlktr-load --slot c": "not what it can be asked",
+    "zlktr-load --unload --start": "not what it can be asked",
+    "zlktr-load </dev/null": NO_IMAGE,
+    "zlktr-load </tmp/cut": NO_IMAGE,
+    "zlktr-load </tmp/bit": NO_IMAGE,
+    "zlktr-load </tmp/other": "the image is for another machine",
+}
+
+
+def put(machine, path, data, piece=512 * 1024):
+    """A file on the machine, in pieces that each fit one connection's time on a busy host; one that fails is sent again."""
+    for at in range(0, len(data), piece):
+        guard = Guard(240)
+        while machine.ssh(f"cat >{path}.piece", data[at:at + piece])[0]:
+            require(not guard.passed(), f"{path} was not put on the machine in {guard.said()}")
+        rc, said = machine.ssh(f"cat {path}.piece >>{path} && rm {path}.piece")
+        require(rc == 0, f"{path}: {said}")
+    require(answered(machine, f"sha256sum <{path}")[1].split()[0] == hashlib.sha256(data).hexdigest(), f"{path} is not what was sent")
+
+
+def words(machine, image, source):
+    """The running kernel's line: one origin, the copy that first ran, and its image, each said once. Returns the line."""
+    rc, line = answered(machine, "cat /proc/cmdline")
+    said = [word for word in line.split() if word.startswith("zlktr.")]
+    require(rc == 0 and sorted(said) == sorted([f"zlktr.source={source}", "zlktr.copy=1", f"zlktr.image={image}"]), f"Linux was told {said}")
+    return line
+
+
+def slot_load(args, out, name):
+    """`zlktr-load` on the running recovery: what it refuses, with no kernel left in memory; an image from standard input
+    loaded, a second one refused, and taken out again; then recovery started from kernel_b by it, and the release from
+    kernel_a by that recovery, with no reset of the SoC and no loader between. The flash is only read until the release
+    mounts its volumes."""
+    with Case(out, name) as case:
+        released = ensure(args.run.image("release"), args.build)
+        start_chip(args, case.directory / "start", case.nand, args.build, args.run.system_volume, {"a": released[0], "b": args.package[0]})
+        # a page past the image's end, which neither the loader nor the tool needs
+        damage_page(case.nand, sum(SLOTS["b"]) // PAGE - 1, 64)
+        before = case.keep("before.img")
+        image = args.package[1]["image_id"]
+        port = free_port()
+        with guest(args, case.nand, case.directory / "boot-1", case.tftp, port) as (console, qmp, _):
+            machine = to_recovery(args, console, port, case.tftp, args.package)
+            words(machine, image, "tftp")
+
+            def loaded():
+                return answered(machine, "cat /sys/kernel/kexec_loaded")[1]
+
+            def refusal(command, reason, left="0"):
+                given, lines = tool(machine, command, 1)
+                require(lines[-1]["does"] == "refused" and lines[-1]["reason"] == reason and not given, f"{command}: {lines[-1]}, {given!r}")
+                require(loaded() == left, f"{command}: kexec_loaded is {loaded()}, not {left}")
+
+            address = answered(machine, "cat /sys/class/net/eth0/address")[1]
+            good = args.package[0].read_bytes()
+            middle = len(good) // 2
+            out_, _ = tool(machine, f"zlktr-backup kernel_b | head -c {len(good)} >/tmp/good; sha256sum </tmp/good")
+            require(out_.split()[0] == hashlib.sha256(good).hexdigest(), "the slot's copy is not the image put there")
+            rc, said = machine.ssh(f"head -c {middle} /tmp/good >/tmp/cut; cp /tmp/good /tmp/bit; dd of=/tmp/bit bs=1 seek={middle} conv=notrunc 2>/dev/null",
+                                   bytes([good[middle] ^ 1]))
+            require(rc == 0, f"the damaged images were not made: {said}")
+            put(machine, "/tmp/other", ensure(args.run.image("recovery-hardware"), args.build)[0].read_bytes())
+            for command, reason in LOAD_REFUSALS.items():
+                refusal(command, reason)
+            page = SLOTS["b"][0] // PAGE + 100
+            with changed(case.nand, page):
+                damage_page(case.nand, page, 64)
+                refusal("zlktr-load --slot b", NO_IMAGE)
+            case.note("refused, with nothing left in memory: no image, a cut one, a bit turned, the unit's own, and a slot with a page lost")
+            given, _ = tool(machine, "zlktr-load </tmp/good")
+            require(json.loads(given) == dict(image=image, address=True, start=False) and loaded() == "1", f"the image was not loaded: {given}")
+            refusal("zlktr-load --slot b", LOADED_ALREADY, "1")
+            for _ in range(2):
+                tool(machine, "zlktr-load --unload")
+                require(loaded() == "0", "the kernel was not taken out")
+            case.note("an image loaded, a second refused beside it, and taken out, twice")
+            counted = resets(qmp)
+
+            def start(slot):
+                at = len(console.data)
+                rc, _ = machine.ssh(f"nohup zlktr-load --slot {slot} --start >/tmp/out 2>/tmp/err </dev/null &")
+                require(rc == 0, "the start was not asked for")
+                return at
+
+            def came(at, until):
+                console.until(until, args.seconds + 90, at)
+                require(resets(qmp) == counted and BANNER.encode() not in console.data[at:], "the SoC was reset or a loader ran")
+            at = start("b")
+            came(at, RECOVERY_UP)
+            machine = wait_ssh(port, args.seconds)
+            case.result["recovery_line"] = words(machine, image, "kexec")
+            require(answered(machine, "cat /sys/class/net/eth0/address")[1] == address, "recovery started by kexec has another Ethernet address")
+            require(loaded() == "0", "a kernel is in memory after the start")
+            qmp.cmd("stop")
+            require(refused(qmp) == 0, "a tool that only reads tried to write")
+            case.unchanged(before, "the loads and the start of recovery")
+            qmp.cmd("cont")
+            case.note("recovery started from kernel_b, with the unit's address, the copy, and no reset")
+            at = start("a")
+            came(at, INIT)
+            require(refused(qmp) == 0, "the boot attempted a NAND write before its init")
+            allow(qmp, ubi_only(args.build))
+            machine = wait_ssh(port, args.seconds)
+            case.result["release_line"] = words(machine, released[1]["image_id"], "kexec")
+            came(at, INIT)
+            require(refused(qmp) == 0, "a write outside the ubi partition")
+            case.note("the release started from kernel_a, and answers")
     return case.result
