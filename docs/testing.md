@@ -50,8 +50,8 @@ Every case is selectable by name (`--case`) and starts from its own chip, laid d
 function ([chip.py](../xzboot/chip.py)): the run file's laid-out chip, the loaders the case names in
 the two copies, a made identity whose saved boot command must never run, and the kernel slots
 erased but for what the case puts there. The write cases start from the run file's `present`
-loader in both copies, or `present_second` in copy 2 where the unit has another there. Where a loader copy is written whole, cut or refused, or its states are checked, and the two copies are one
-loader, copy 2 is declared a page longer, so the FCBs name two lengths and every write rewrites them, as between builds of two sizes. Every loader start
+loader in both copies. Where a loader copy is written whole, cut or refused, or its states are checked, copy 2 has `present_second`, if the run file names one, at its own length;
+with one loader for both, copy 2 is declared a page longer, so the FCBs name two lengths and every write rewrites them, as between builds of two sizes. The kernel-slot cases have the build under test in copy 2. Every loader start
 is checked by its build line and its entry line ([boot.py](../xzboot/boot.py)), so a case cannot pass on the wrong copy.
 
 Slot cases take their expectations from the build's contract, by the case's entry: a

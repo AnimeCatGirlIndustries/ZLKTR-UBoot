@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from . import bootcopy, services, slot, states
 from .boot import BANNER, build_line, ran, restart, stop_loader, to_recovery, unwritten, verified
 from .chip import chip
-from .contract import PAGE, require
+from .contract import PAGE, published_image, require
 from .emulator import Case, Machine, allow, answered, except_pages, free_port, guest, refused
 from .fit import ensure
 from .nand import BOOT_SIZE, COPY_PAGES, COPY_SIZE, COPY_STARTS, ERASE, FCB_PAGES, RAW_BLOCK, RAW_PAGE, SLOTS, driver_view, firmware_payload, physical, raw, update_fcb
@@ -227,7 +227,9 @@ def copy_states(args, out, name):
                      for which, image, at in (("present", before, 1), ("second", before, 2), ("new", package.written(original)[:size], copy))}
         require(len(known) == 3 and None not in known, "the loaders of the two copies and the new one are not three readable loaders")
         kinds = [step["kind"] for step in manifest["steps"]]
-        require("fcb" in kinds, "the write changes no FCB: its states say nothing of them")
+        # A write of copy 1 always rewrites the FCBs; one of copy 2 only where it changes the copy's length.
+        same_length = published_image(args.run.present_second)["nand_pages"] == published_image(args.build)["nand_pages"]
+        require("fcb" in kinds or copy == 2 and args.run.present_second != present and same_length, "the write changes no FCB: its states say nothing of them")
         classes, failures, total = states.check(before, package.blocks(), kinds, known)
         case.result.update(states=total, failures=failures[:20], classes=[{k: v for k, v in c.items() if k != "image"} for c in classes])
         require(not failures, f"{len(failures)} of {total} interrupted states start no loader: first {failures[:1]}")
