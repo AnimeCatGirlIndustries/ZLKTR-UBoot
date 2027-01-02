@@ -82,7 +82,7 @@ class Selection(unittest.TestCase):
             run = Namespace(path=root / "run.toml", report=lambda: dict(sha256="0"), check=lambda: None)
             args = Namespace(spec=None, run=run, seconds=90, out=root / "out", only=only, build=root, package_dir=root)
             with patch.object(suite, "ROOT", root), patch.object(suite, "SUITES", {"made": cases}), patch.object(suite.codec, "build", lambda: None), \
-                    patch.object(suite, "load_spec", lambda *a: (None, dict(profile="made", target="emulator"))), \
+                    patch.object(suite, "load_spec", lambda *a: (None, dict(profile="made", target="emulator", artifacts=dict(initrd=dict(path="root", sha256="1"))))), \
                     patch.object(suite, "verify_build", lambda *a: {}), patch.object(suite, "verify_package", lambda *a: None), \
                     patch.object(suite, "depends_on", lambda args: dict(build_manifest_sha256="0", sources_sha256={}, emulator=dict(commit="0", build_record_sha256="0"))):
                 status = suite.run(args)
@@ -92,6 +92,7 @@ class Selection(unittest.TestCase):
         status, ran, index = self.run_suite()
         self.assertEqual((status, ran), (0, ["one", "two"]))
         self.assertEqual([c["case"] for c in index["suites"]["made"]["cases"]], ["one", "two"])
+        self.assertEqual(index["suites"]["made"]["image"], dict(initrd="1"), "which image was run")
         self.assertEqual(index["selected"], {})
 
     def test_selected_cases_stand_beside_the_last_full_pass(self):
