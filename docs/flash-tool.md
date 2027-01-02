@@ -23,7 +23,8 @@ jog's firmware is not in this proposal.
 
 Each is one static program of its own for the unit, with its decisions in a library that reads a file in place of the chip, so they are
 tested on the Mac. A tool is told everything by its arguments and its input. It prints one JSON object, and ends with 0 done,
-1 refused with nothing changed, 2 stopped with something changed. Names are to be agreed.
+1 refused with nothing changed by this run, 2 stopped with something changed. On standard error it says how far it is, one JSON object a line: each region's start and end, and blocks done
+of blocks at most four times a second. A line nobody reads is dropped: progress never holds up a write. Names are to be agreed.
 
 REGION is one of `loader-1`, `loader-2`, `kernel_a`, `kernel_b`, `system`, `config`, `data`, `env`, and `ubi`, the whole partition with its
 three volumes. A tool finds each by the
@@ -38,7 +39,7 @@ partition names and sizes of the running kernel, and refuses a chip that is not 
 | `zlktr-mount`, `zlktr-dismount` | `config`, `data`, `system`, `usb1` or `usb2`, and a directory | a volume, or the stick in that socket (exFAT), mounted (read-only unless `--write`), and let go, its data on the flash first |
 | `zlktr-release` | `check`, `compare`, `apply [--plan] --saves DIR` or `--no-backup`, the package as a file or on standard input | a whole release ([below](#a-release-is-a-package)), over the same libraries as the tools above |
 | `zlktr-restart` | `normal` or `secondary` | today's `recovery-reboot`, moved |
-| `zlktr-load` | a FIT on standard input | starts that kernel by kexec, with the unit's own address in its tree; writes nothing. This one is in the utility and system images too |
+| `zlktr-load` | a FIT on standard input | starts that kernel by kexec, with the unit's own address in its tree; writes nothing. This one and `zlktr-release` are in the utility and system images too; there `zlktr-release` only checks and compares |
 
 Rules they all keep, from today's writers:
 
@@ -137,17 +138,25 @@ It stops at the first thing that is not as expected and says what the unit holds
 
 ## An update from a stick, with no Mac
 
-The stick is exFAT, as the deck's own are, with the package in `zlktr/` and room for the saves (up to about 24 MB). The same order, by `zlktr-release apply`:
+The stick is exFAT, as the deck's own are, with room for the saves (up to about 24 MB). The folder `zlktr/` is one a person sees and fills on a computer:
 
-1. On the running deck, the system settings show the release on the stick: its name, what would be written, and where the saves go. The person puts headphones off and the level down, and
-   presses to go. That is the one go.
-2. The deck writes the go to the stick, a small file with the package's SHA-256, and starts the recovery that is in the package, by `zlktr-load`. So it does not depend
+| In it | What |
+|---|---|
+| `*.tar` | packages, by any name. The deck lists them all, the newest `release.json` first, and the person picks one: none is picked for them |
+| `go.json` | the go: the package's file name and its SHA-256. At most one. Written last, to another name, flushed and renamed |
+| `saves/` | what each region held before, and its LIST |
+
+The same order, by `zlktr-release apply`:
+
+1. On the running deck, with both decks stopped, the system settings list the releases on the stick. For the one picked the deck runs `zlktr-release compare`, which reads only, and shows the release's name, the regions that
+   differ and where the saves go. The person puts headphones off and the level down, and presses to go. That is the one go.
+2. The deck writes the go to the stick and starts the recovery that is in the package, by `zlktr-load`. So it does not depend
    on what `kernel_b` holds.
-3. Recovery's supervisor looks for a go at each start. With one whose hash is the package's, it reads the package into memory and runs `apply`, with the saves on the stick. It shows on the
-   screen what it writes, and what stopped it.
-4. After step c's restart, or after a cut that leaves recovery, the same go is found and the work goes on. After a cut that leaves the old release, the deck shows that the update is not
-   finished, and the person presses again.
-5. When the chip compares as the release, the go is removed and the unit restarts. The running deck then says which release it is.
+3. Recovery's supervisor looks for a go at each start. With one whose hash is the package's, it reads the package into memory and runs `apply`, with the saves on the stick. The
+   screen shows how far it is and what stopped it; `apply` runs the same when the screen does not.
+4. After step c's restart, or after a cut that leaves recovery, the same go is found and the work goes on. A running deck that finds a go compares again, whoever wrote it: with
+   regions that differ it offers to go on or to cancel, which removes the go; with none it removes the go and says the release is in.
+5. The go is removed only by that cancel, or when the chip compares as the release; the unit then restarts. When `apply` refuses or stops, the go stays, and the screen asks for the unit to be turned off and on. The running deck then says which release it is.
 
 Without a go, a stick in recovery does nothing. A unit whose deck does not start, but which comes up in recovery, takes a go that a computer has put on the stick. A stick does not help a
 unit whose release starts and then fails before its settings can be reached, as nothing counts failed starts; that one needs the Mac. The way back is a package like any other: an older release on
