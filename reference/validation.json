@@ -953,6 +953,59 @@
           "xzboot/writes.py": "ce689d3ad7d45aea74070b716c9d20fb2da2b8bf623ca651b9d2c5abef468905",
           "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
         }
+      },
+      {
+        "status": "passed",
+        "evidence": "build/test/reh-513113ff-loader-install-lost/result.json",
+        "evidence_sha256": "a9cf567c6e90e7eadf748d4490d18709a5fc0acc5b8a3650082a711e5fd0331e",
+        "build_manifest_sha256": "0956b41ccf82b696fb9f4a8c80bfa31fa1aefbc03c560cf726b9da2d171ca7f4",
+        "emulator": {
+          "commit": "4064313a31a1e1368b6ff43574fac13d930a0e6e",
+          "build_record_sha256": "59fdde20347c06380f071f07d6aa3d1d05442d53e0f944719d8b7af67f814339"
+        },
+        "run_file": {
+          "name": "run-plan.toml",
+          "sha256": "662919cccd695b21398fd1262fb2ad868f0e0ad78642ec90829e9c6149e86519"
+        },
+        "cases": [
+          {
+            "case": "loader-install-lost",
+            "status": "passed"
+          }
+        ],
+        "sources_sha256": {
+          "xzboot/__init__.py": "61b865a159f6bd37cb9d2ca03dbb9d5aec585ada6229ecab93cdeadd4da4bba5",
+          "xzboot/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+          "xzboot/boot.py": "d2e1ddcc573d6d336d592b47dc509d8bc6f7ee6d3a3201377e4367e22ee2d593",
+          "xzboot/bootcopy.py": "1a6964324c2dd94fd6d0354da4edb64bad8fbff6179a27c7d138b77e61729b4d",
+          "xzboot/build.py": "89d5755bef34ee271dd4e55166721e5c38269fad4f246baa0ad311cc78a62dd0",
+          "xzboot/checks.py": "fbed75602313a5ddd116fa098202c615dc36614ac5c8d2bbc070f53802fc6233",
+          "xzboot/chip.py": "be53b74bfd8c9baa3720c732e0cf6285a963c7f5edf087ece3c4c573aa79a297",
+          "xzboot/cli.py": "203c8b9f76c7687397de2957410e0467e56d8a0cca4b2a92f3cc31354bf682a8",
+          "xzboot/codec.py": "a3918658965930c02148ecc950f0c1a78ff231c34beffcad582c6432219bd4ee",
+          "xzboot/contract.py": "b0e36b781d90d0d025a7f54065775ad4707a76f8f13d6478d8c17f0da1c220f4",
+          "xzboot/ddr.py": "f5ed8ce7b81271adf758315726d9ed170ee121018db512f17900aaaa20b31078",
+          "xzboot/diagnostic.py": "9eaaa570e14022f0614ff71da24819c86f7b05dcbdd46182b9f4f99fe979d1b7",
+          "xzboot/emulator.py": "37e63eb5e824678a4c230dc3e5b23e5ce38284d6e19e3aa61757a465385ad07f",
+          "xzboot/fit.py": "cf2e7a8c1e399592ef75c9a17f90b070c9faaee956aec07b807e0bf5c424230d",
+          "xzboot/kept.py": "30368ba511257d34767b0a70d205ed9c9d3fd63d011208d272b23edefa686352",
+          "xzboot/lost_connection.py": "266317cbc8bafb6ed9c179edfc99ffe2e7abad789bbee6768abbb447daa05f9c",
+          "xzboot/nand.py": "d2fd1235c5727d05d470b674e4631bf638907e97cdb34e6eb412babc7282485b",
+          "xzboot/published.py": "4e479d1054f884b537cc90f5298193df15ae8516815c7bd840e01c696d70fd54",
+          "xzboot/recovery.py": "6c1f499e62ae14ddf23fbbc08700be3b46b6eb2ad4d11bd172b6bd99becf035c",
+          "xzboot/release.py": "1412f1209ede2b55eec1aad2e8fd71df0c3b62752fba2eb479be46e819093634",
+          "xzboot/rollout.py": "9eee77c37f4bbfbf5b7eb288266ded6f057b35b2b1ed01afc8ad184d185874d7",
+          "xzboot/runfile.py": "6b7d49a8aab2e85a4e02e88754b031ae2dffd74ea06371293122958ca1811194",
+          "xzboot/services.py": "2308b46f28bf961906cf0c505d6ff1392f1292dd3f7e168d6d475c67235630d7",
+          "xzboot/slot.py": "7fd235774d3bd52b9cb4fb5cb6250caa117afe8cd946ec1928a814b6fb028206",
+          "xzboot/source.py": "abf209ed9e30241c35ed81a6cf2ad98fdd14b2e4f14e4387bb101c0b9c2ab798",
+          "xzboot/states.py": "95ba9847ce1b8d00db67c2bb4a135115bdd8f0c5a51d30816664c764ebbc9869",
+          "xzboot/suite.py": "4e77fa0b6fe4c4c3739144cc1a2572669100321e6b1a8e2251f3b4b3c5a6bb40",
+          "xzboot/tree.py": "b4b4fbaace0cf96a09de08a584ec8c63d4ca19ce09758e4ddb9fd3078746df68",
+          "xzboot/unattended.py": "155ba608f14a7db782291293b0fcdb66ea6827a5efbdcfe07deed2935cf5f305",
+          "xzboot/writes.py": "ce689d3ad7d45aea74070b716c9d20fb2da2b8bf623ca651b9d2c5abef468905",
+          "xzboot/codec/nandpack.c": "c5a03b6c32dae4bd5a0c627a6b5ef887dfce79da9b1f9743a4c071ca02c97a05"
+        }
       }
     ],
     "diagnostic": [
