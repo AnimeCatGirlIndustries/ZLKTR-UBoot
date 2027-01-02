@@ -1,114 +1,116 @@
 # The flash tool (proposed)
 
-A proposal for the owner's review. Nothing here is built. It answers the direction that
-ZLKTR-Services is to be a simple wrapper for running things and that flashing is a separate
-tool, routine and largely automated, with backups and rollback as its safety.
+A proposal for the owner's review, brought up to date on 2027-01-01. Nothing here is built. It
+answers two directions of the owner's: flashing is a tool of its own and ZLKTR-Services a simple
+wrapper for running things; and flashing is a routine, largely automated part of development, with
+backups and rollback as its safety.
 
 ## What exists today
 
-ZLKTR-Services (c2b1777) is 4,837 lines of Python. By what they do:
+One write of the unit is about twenty commands, typed in order from [cutover](cutover.md), each write
+and each restart on its own word from the owner. The write of 2027-01-01 was done that way.
+
+The work is split over two repositories. The package formats, the procedure and the rehearsal of every
+write on the emulator are here. The writers are in Services, and the rehearsal runs them through
+runners kept there, so a change to a format or a writer needs both.
+
+ZLKTR-Services (main fa243991) is 4,275 lines of Python:
 
 | Part | Lines | Modules |
 |---|---|---|
-| NAND writers and what they stand on | 1,489 | `delivery/bootloader.py`, `slot.py`, `flashroot.py`, `bootenv.py`, `nand_io.py`, `device.py`, `remote.py` |
-| Image and package formats | 746 | `image/` |
-| Leases | 648 | `lease.py` |
-| The boot server, the catalog and the selection | 701 | `catalog.py`, `delivery/tftp/`, `delivery/bootserver/` |
-| Running something on the unit now, nothing written | 292 | `delivery/kexec.py`, `delivery/program.py` |
-| Reaching the unit | 107 | `unit.py` |
-| The command line and utilities | 854 | `cli.py`, `util/` |
+| The NAND writers | 1,254 | `delivery/bootloader.py`, `slot.py`, `flashroot.py`, `bootenv.py`, `nand_io.py` |
+| The loader package's reader, which only the loader writer uses | 149 | `image/bootloader.py` |
+| What the writers share with the commands that stay | 501 | `unit.py`, `delivery/device.py`, `delivery/remote.py`, `holding.py`, `image/loader.py` |
+| Image packaging | 451 | the rest of `image/` |
+| The boot server, the catalog and the selection | 702 | `catalog.py`, `delivery/tftp/`, `delivery/bootserver/` |
+| Running something on the unit now, nothing written | 391 | `delivery/kexec.py`, `delivery/program.py` |
+| The command line and utilities | 827 | `cli.py`, `util/`, the package file |
 
-The package formats the writers take (`nand-boot`, `nand-slot`), the rehearsal of every write
-on the emulator, and the procedure for a sitting ([cutover](cutover.md)) are in this
-repository. The writers are in Services. So one write is specified here, implemented there,
-tested here through a runner kept there, and a change to either needs both.
+Already in place, and kept as they are:
 
-## What the flash tool is
+- each writer's plan is read-only, each block is read back, and a cut write is finished by the same package;
+- a restore package is made before its write, against the state the write will leave;
+- one command at a time changes the unit: a second is refused, and told who holds it (exit status 75);
+- the whole write and its way back are rehearsed in one machine (`rollout`), and each writer with a power cut,
+  a refused erase and a restore ([testing](testing.md)).
 
-One command that changes the unit's NAND and nothing else:
+Missing:
 
-| It does | From |
-|---|---|
-| captures the boot regions, the environment and both kernel slots, each read twice | the unit |
-| writes a loader copy, block by block, each read back, resumable | a `nand-boot` package |
-| writes a kernel slot | a `nand-slot` package |
-| writes the system volume, config and data kept | a system volume image |
-| writes the environment | only a capture the tool itself took from this unit |
-| restores any of the above | the restore package or save it made before the write |
-
-Every write keeps its rule: the package is made from a fresh capture, its restore is made
-before it, the plan is read-only and says what will change, each block is read back, and a
-write that stops is resumed from the same package.
-
-The tool refuses to write without a checked restore. Before the first erase it reads the
-restore package or save whole against its manifest, and finds that it puts back exactly what
-the flash holds at that moment and starts from what the write will leave; without one, or with one that does not, nothing is written.
-Today's writers do not ask: `xs bootloader install` starts with no restore package made, and
-the check is a step of the sitting.
+- one command for the sequence, and one for the way back;
+- a writer that refuses to start with no restore. `xs bootloader install` starts without one; the check is
+  two steps a person does;
+- a command that says what the unit holds against what the run file names.
 
 ## One update, one command
 
-Today a sitting is about twenty commands typed in order from [cutover](cutover.md). Proposed:
+    xzboot flash status            what the unit holds, against the run file; reads only
+    xzboot flash update            writes what differs
+    xzboot flash rollback          undoes the last update, from the records it kept
 
-    xzboot flash update            what the run file names, against what the unit holds
-    xzboot flash status            what the unit holds, against the run file
-    xzboot flash rollback          the last update undone, from the records it kept
+`status` reads the boot partition, both kernel slots and the system volume, and names each by its build,
+image or store key, or says that it knows none.
 
-`update` reads the unit, compares it with the run file, and prints what it will write, in
-order, and where each restore is kept. It then does the whole sequence: capture, packages
-and restore packages, plan, write, read back, the restarts between, and the checks after
-each restart. It stops by itself at the first check that fails, leaving the unit at a
-point `rollback` or a second `update` continues from. Every piece it writes was
-emulator-qualified on the same bytes; it refuses one that was not.
+`update` prints what it will write, in order, where each restore will be kept, and each restart. On the
+owner's go it does the steps of [cutover](cutover.md#the-steps): for each piece a fresh capture, its package
+and its restore package, the plan, the write, the read-back; between them the restarts, and after each the
+check that what started is what was written. A piece that already matches is not written.
 
-The single verbs (`capture`, `plan`, `write`, `restore` for one piece) stay, for a sitting
-that needs one step.
+It stops at the first check that fails and says which one, what the unit holds now and what to run next.
+`update` run again goes on from there, and `rollback` goes back from there.
+
+It refuses, with nothing written:
+
+- a piece with no restore that was checked: read whole against its manifest, putting back exactly what
+  the flash holds at that moment, and starting from what the write will leave;
+- a loader, kernel, root or system volume with no passing rehearsal in
+  [validation.json](../reference/validation.json) by the same key. The unit's image differs from the
+  rehearsed one in its device tree alone, which is the board's and not the emulator's;
+- a loader copy while the other copy does not read back whole.
+
+Two limits stay. With both loader copies unreadable there is no way back over the network, which is why one
+is written only while the other is whole. And `rollback` is the way back of this project's own writes: it
+does not put the factory's system back. That is kept as a backup, and no tool packages it.
 
 ## Where it lives
 
-| | In this repository, as `xzboot flash` | A repository of its own |
+Recommended: in this repository, as `xzboot flash`. The format, the writer and the rehearsal then change
+together, in one review and one landing. The alternative, a repository of its own, has the clean name but
+keeps the format here and the writer there, which is today's cost, and adds a repository to pin and publish.
+
+The writers stand on five modules that `xs load`, `xs deck` and packaging use too: reaching the unit, reading
+its partitions, putting files on it, holding it, and the loader's contract. Those stay in Services in one copy,
+and the flash tool imports them from it. The loader writer and the slot writer also ask
+`kexec.clean_runtime` whether the running system is quiet; that check moves into one of the five. This is the one
+place where a project here imports another's code instead of running its command, so Services' tests must
+cover those modules as an interface.
+
+Services keeps: reaching the unit (`unit status`, `unit ssh`), the boot server with its catalog and selection,
+packaging, and running an image or a deck build on the unit now (`load`, `deck`), which write nothing to the
+NAND. The groups `bootloader`, `kernel`, `flashroot` and `bootenv` leave it.
+
+## The order of the work
+
+The commands come first, over the writers as they are, because they are what makes flashing routine. The
+writers then move unchanged, one at a time, under commands that no longer change.
+
+| # | What | Proven by |
 |---|---|---|
-| Format, writer and rehearsal | together: one change, one review, one landing | the format here, the writer there, as now |
-| The rehearsal | calls the writer as the unit will | through a runner in the other repository, as now |
-| A new repository to pin, publish and lease | no | yes |
-| Against | this repository grows by about 1,500 lines and its name says loader | a clean name |
+| 1 | `status`, and the checked restore asked for by every write | host tests; the write cases |
+| 2 | `update` and `rollback`, calling today's `xs` writers | `rollout` runs the two commands in place of its own sequence, so what is rehearsed is what the unit gets; a cut and a failed check in the middle, each ended by `update` and by `rollback` |
+| 3 | The loader writer, its package reader and `nand_io.py` move here with their host tests | `loader-install`, `loader-a-cut`, `loader-a-refused`, `loader-install-lost` |
+| 4 | The slot writer | `kernel-install`, `kernel-cut`, `kernel-refused` |
+| 5 | The system volume writer | `rollout`, the release suite |
+| 6 | The environment writer | its host tests; one restore on the emulator, a case that does not exist yet |
+| 7 | The four groups and their runners are deleted from Services | Services' tests; every suite here |
 
-Recommended: in this repository. The cost of today's split is exactly that format and
-writer are apart.
-
-## What Services keeps
-
-Leases; reaching the unit (`unit status`, `unit ssh`); the boot server with its catalog and
-selection; running an image or a deck build on the unit now (`load`, `deck`), which write
-nothing to the NAND. The command groups `bootloader`, `kernel`, `flashroot` and `bootenv`
-leave it.
-
-The flash tool takes the unit's lease as every other tool does, by running under
-`xs lease run`, and reaches the unit with Services' own `unit ssh`. It holds no lease code
-and no address.
-
-## The order of the move
-
-Each step moves code unchanged, switches its callers, and is requalified before the next.
-Nothing is rewritten on the way.
-
-| # | Moves | Requalified by |
-|---|---|---|
-| 1 | the loader writer with `nand_io`, `device`, `remote`, and their host tests | the host tests; `loader-install`, `loader-faults`, `loader-install-lost`, `release-write-admitted`, `release-write-refused` |
-| 2 | the kernel slot writer | `kernel-install`, `kernel-install-a`, `kernel-faults` |
-| 3 | the system volume writer | `rollout`, the release suite |
-| 4 | the environment writer | its host tests; one restore on the emulator |
-| 5 | `update`, `status`, `rollback` written over the moved verbs | a rehearsal of the whole update and of its rollback, from the unit's snapshot |
-| 6 | the four groups, their runners and tests deleted from Services | Services' remaining tests; the full recovery suite before the next flash |
-
-The unit is written with the moved tool only after step 6 and a full campaign.
+After step 2 the unit can be written with the one command. Steps 3 to 7 change no behaviour, and the unit is next written after
+step 7, not between them.
 
 ## For the owner to decide
 
 | # | Question | Recommended |
 |---|---|---|
-| 1 | Where the tool lives | this repository, as `xzboot flash` |
-| 2 | One word for an update: the tool prints the whole sequence, and the owner's go for that printed sequence covers its writes and its restarts. Today each write and each restart needs its own word | yes, for a sequence rehearsed on the same bytes. Before the first restart the tool still says: headphones off, level down, and waits for a key |
-| 3 | The environment: captured at every update and kept with the unit's records; written only from such a capture, by `rollback` or a named restore. Today it is never written | yes |
-| 4 | Services keeps the boot server, catalog, `load` and `deck`, as above, or shrinks further to leases and running a command, with the boot server a tool of its own | keep them for now; decide again after the move |
-| 5 | The image and package format code in Services (746 lines) beside this repository's own packager | not part of this move; a second proposal after step 6 |
+| 1 | One word for an update: the tool prints the whole sequence, and the owner's go for that printed sequence covers its writes and its restarts. Today each write and each restart needs its own word | yes, for a sequence rehearsed on the same keys. Before the first restart the tool still says headphones off, level down, and waits for a key |
+| 2 | The environment (the unit's identity): saved at every update with the unit's records, and written only from such a save, by a restore that names it. An update never writes it. Today it is never written | yes |
+| 3 | Where the tool lives: here as `xzboot flash`, or a repository of its own | here |
+| 4 | The order: the commands first, then the move | yes |
