@@ -58,6 +58,10 @@ check that what started is what was written. A piece that already matches is not
 It stops at the first check that fails and says which one, what the unit holds now and what to run next.
 `update` run again goes on from there, and `rollback` goes back from there.
 
+The unit is held for the whole sequence, restarts included, so no other command changes it between two steps.
+The hold ends with the process: an `update` that was killed leaves the unit free. And it does not stop a person or
+a session that works on the unit through `xs unit ssh`.
+
 It refuses, with nothing written:
 
 - a piece with no restore that was checked: read whole against its manifest, putting back exactly what
@@ -77,12 +81,15 @@ Recommended: in this repository, as `xzboot flash`. The format, the writer and t
 together, in one review and one landing. The alternative, a repository of its own, has the clean name but
 keeps the format here and the writer there, which is today's cost, and adds a repository to pin and publish.
 
-The writers stand on five modules that `xs load`, `xs deck` and packaging use too: reaching the unit, reading
-its partitions, putting files on it, holding it, and the loader's contract. Those stay in Services in one copy,
-and the flash tool imports them from it. The loader writer and the slot writer also ask
-`kexec.clean_runtime` whether the running system is quiet; that check moves into one of the five. This is the one
-place where a project here imports another's code instead of running its command, so Services' tests must
-cover those modules as an interface.
+The writers stand on modules that `xs load`, `xs deck` and packaging use too: reaching the unit, reading
+its partitions, putting files on it, holding it, the loader's contract, and Services' `util/`, which has the store,
+the journal and the saves. Those stay in Services in one copy, and the flash tool imports them from it. The loader
+writer and the slot writer also ask `kexec.clean_runtime` whether the running system is quiet; that check moves to
+`delivery/remote.py`. This is the one place where a project here imports another's code instead of running its
+command, so Services' tests must cover those modules as an interface.
+
+The saves and the journal stay where they are, in Services' store (`bootloader/`, `slots/`, `flashroot/`,
+`bootenv/`), with the same names: `rollback` reads them, those of writes made before the move too.
 
 Services keeps: reaching the unit (`unit status`, `unit ssh`), the boot server with its catalog and selection,
 packaging, and running an image or a deck build on the unit now (`load`, `deck`), which write nothing to the
@@ -90,14 +97,14 @@ NAND. The groups `bootloader`, `kernel`, `flashroot` and `bootenv` leave it.
 
 ## The order of the work
 
-The commands come first, over the writers as they are, because they are what makes flashing routine. The
+The commands come first, over the writers as they are in Services, because they are what makes flashing routine. The
 writers then move unchanged, one at a time, under commands that no longer change.
 
 | # | What | Proven by |
 |---|---|---|
 | 1 | `status`, and the checked restore asked for by every write | host tests; the write cases |
-| 2 | `update` and `rollback`, calling today's `xs` writers | `rollout` runs the two commands in place of its own sequence, so what is rehearsed is what the unit gets; a cut and a failed check in the middle, each ended by `update` and by `rollback` |
-| 3 | The loader writer, its package reader and `nand_io.py` move here with their host tests | `loader-install`, `loader-a-cut`, `loader-a-refused`, `loader-install-lost` |
+| 2 | `update` and `rollback`, over today's writers, imported from Services: each `xs` command takes the hold for itself, so the sequence cannot be made of those | `rollout` runs the two commands in place of its own sequence, so what is rehearsed is what the unit gets; a cut and a failed check in the middle, each ended by `update` and by `rollback` |
+| 3 | The loader writer, its package reader and `nand_io.py` move here with their host tests; the import changes, the commands do not | `loader-install`, `loader-a-cut`, `loader-a-refused`, `loader-install-lost` |
 | 4 | The slot writer | `kernel-install`, `kernel-cut`, `kernel-refused` |
 | 5 | The system volume writer | `rollout`, the release suite |
 | 6 | The environment writer | its host tests; one restore on the emulator, a case that does not exist yet |
