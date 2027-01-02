@@ -126,7 +126,7 @@ On the Mac, one command of Services', because an update's sequence, records and 
    |---|---|---|
    | a | loader copy 2 | copy 1 and the old release |
    | b | `kernel_b` | the old release |
-   | c | a restart into copy 2 with nothing served. `zlktr-restart secondary` asks for both: a loader started as copy 2 by that restart tries `kernel_b` before `kernel_a` ([boot order](architecture.md#boot-order-and-fallback)). the new loader and the new recovery have then both run on the unit. Copy 1 is not written unless the running system says this loader started it | as b |
+   | c | a restart into copy 2 with nothing served. `zlktr-restart secondary` asks for both: a loader started as copy 2 by that restart tries `kernel_b` before `kernel_a` ([boot order](architecture.md#boot-order-and-fallback)). The new loader and the new recovery have then both run on the unit. Copy 1 is not written unless the running system says this loader started it | as b |
    | d | loader copy 1 | copy 2, which starts the old release |
    | e | `kernel_a` closed, when `system` or `kernel_a` differs | recovery, by itself |
    | f | `system` | recovery, by itself |
@@ -138,6 +138,7 @@ On the Mac, one command of Services', because an update's sequence, records and 
 
 It stops at the first thing that is not as expected and says what the unit holds. The same command again goes on from there, since each region is compared first.
 `xs update --back` puts the saves of the last update back by the same tools and in the same order, a to g: the order is what makes a cut safe, whichever way the content goes.
+When the recovery put back is from before these tools, the command sends them to the unit's memory. A stick cannot: the first release with them is the oldest it can go back to.
 
 For step c an update clears the boot server's selection (`xs select --clear`), says what was selected and leaves it cleared, as step 5 wants nothing served too; its last lines name the command that selects it again.
 Another session may select in between, so the restart is believed only by what the unit then says it runs: copy 2 with this loader, and the `kernel_b` just written. Anything else ends the update before copy 1.
