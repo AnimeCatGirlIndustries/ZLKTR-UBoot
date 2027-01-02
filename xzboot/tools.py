@@ -34,9 +34,9 @@ def content(data):
 def tool(machine, command, status=0):
     """A tool run on the machine to its end: (its standard output, its lines on standard error). It outlives the
     connection, so that a slow one is asked for again; its directory, which only one start can make, keeps a start
-    that is asked for again from running it twice."""
+    that is asked for again from running it twice. A pipe ends with the status of the last of it that failed."""
     run = f"/tmp/tool.{next(RUNS)}"
-    rc, _ = answered(machine, f"mkdir {run} 2>/dev/null || exit 0; nohup sh -c '{command}; echo $? >{run}/end; mv {run}/end {run}/rc' >{run}/out 2>{run}/err </dev/null &")
+    rc, _ = answered(machine, f"mkdir {run} 2>/dev/null || {{ test -d {run}; exit; }}; nohup sh -c 'set -o pipefail; {command}; echo $? >{run}/end; mv {run}/end {run}/rc' >{run}/out 2>{run}/err </dev/null &")
     require(rc == 0, f"{command} was not started")
     guard = Guard(READ_SECONDS)
     while answered(machine, f"test -e {run}/rc")[0]:
@@ -91,14 +91,11 @@ def flash_state(args, out, name):
     partition after it."""
     present, build = args.run.present_build, args.build
     with Case(out, name) as case:
-        start_chip(args, case.directory / "start", case.nand, build, args.run.system_volume,
-                   {"a": ensure(args.run.image("installed-release"), build)[0], "b": args.package[0]})
+        start_chip(args, case.directory / "start", case.nand, build, args.run.system_volume, {"b": args.package[0]})
         firmwares = [firmware_payload(each, {"image": published_image(each)}) for each in (build, present)]
         boot_partition(case.nand, args.run.captures["boot_template"], firmwares)
         slot, ubi = SLOTS["a"], partition("ubi", args.build)
         installed = ensure(args.run.image("installed-release"), build)[0].read_bytes()
-        for page in range(slot[0] // PAGE, sum(slot) // PAGE):
-            erase_page(case.nand, page)
         put_payload(case.nand, *slot, installed, [slot[0] + 2 * ERASE])
         for at in (ENV["offset"] + 3 * ERASE, ubi["offset"] + ubi["bytes"] - ERASE):
             mark_bad(case.nand, at)
@@ -112,10 +109,11 @@ def flash_state(args, out, name):
             redirected = update_fcb(stream.read(RAW_PAGE), pages, pages, redirect=True)
             stream.seek(-RAW_PAGE, 1)
             stream.write(redirected)
-        damage_page(case.nand, holder(case.nand, ubi, 0, 1), 64)
+        lost = holder(case.nand, ubi, 0, 1), holder(case.nand, ubi, 0, 2) + 1
+        damage_page(case.nand, lost[0], 64)
         with case.nand.open("r+b") as stream:
             # the second of the page's four parts, which its header is not in
-            stream.seek((holder(case.nand, ubi, 0, 2) + 1) * RAW_PAGE + 10 + 525)
+            stream.seek(lost[1] * RAW_PAGE + 10 + 525)
             stream.write(bytes(64))
         before = case.keep("before.img")
         places = {"loader-1": (COPY_STARTS[0], COPY_SIZE), "loader-2": (COPY_STARTS[1], COPY_SIZE),
@@ -146,17 +144,21 @@ def flash_state(args, out, name):
             require(found["control"] == ["loader-1", None, "loader-2", "loader-1"], f"the control blocks: {found['control']}")
             require(found["volumes"] == dict(laid_out=True, attachable=True, attached=False, bad_blocks=1, unclear_blocks=0, cut=[]), f"the volumes: {found['volumes']}")
             case.note("each region by its content, the page mended, the page lost, the bad blocks, the blocks whose headers are damaged, and the control blocks")
-            # a copy out is the content, and its last line has its hash; `ubi` has each block's
-            for region in ("kernel_a", "system", "ubi"):
-                out_, lines = tool(machine, f"zlktr-backup {region} | sha256sum")
-                last = lines[-1]
-                require(last["does"] == "done" and last["whole"] == (region != "ubi") and (region == "ubi" or last["sha256"] == out_.split()[0]), f"{region}'s copy is not what its last line says")
-                require(region == "ubi" or (last["sha256"], last["bytes"]) == known[region], f"{region}'s copy is not its content")
-            data = codec.unpack(str(before), ubi["offset"], ubi["bytes"] - ERASE)[0]
+            # a copy out is the content, and its last line has its hash; `ubi` is its good blocks, erased bytes in place
+            # of a lost page, and has each block's hash
+            data = bytearray(codec.unpack(str(before), ubi["offset"], ubi["bytes"] - ERASE)[0])
             blocks = [content(data[at:at + ERASE])[0] for at in range(0, len(data), ERASE)]
-            lost = {holder(before, ubi, 0, part) // (ERASE // PAGE) - ubi["offset"] // ERASE for part in (1, 2)}
+            for page in lost:
+                at = page * PAGE - ubi["offset"]
+                data[at:at + PAGE] = b"\xff" * PAGE
+            for region, (digest, length) in {"kernel_a": known["kernel_a"], "system": known["system"], "ubi": content(data)}.items():
+                given, lines = tool(machine, f"zlktr-backup {region} | sha256sum")
+                last = lines[-1]
+                require(last["does"] == "done" and last["whole"] == (region != "ubi") and last["bytes"] == length, f"{region}'s copy: its last line says {last}")
+                require(given.split()[0] == digest, f"{region}'s copy is not its content")
+                require((last["sha256"] == digest) == last["whole"], f"{region}'s hash is its copy's only when it is whole")
             require(last["bad"] == [len(blocks)] and len(last["block_sha256"]) == len(blocks) and last["lost_pages"] == 2, "ubi's blocks")
-            require({n for n, (said, want) in enumerate(zip(last["block_sha256"], blocks)) if said != want} == lost, "a block of ubi's with a lost page")
+            require({n for n, (said, want) in enumerate(zip(last["block_sha256"], blocks)) if said != want} == {(page * PAGE - ubi["offset"]) // ERASE for page in lost}, "a block of ubi's with a lost page")
             _, lines = tool(machine, "zlktr-backup kernel_b >/dev/null")
             require(not lines[-1]["whole"] and lines[-1]["lost_pages"] == 1 and lines[-1]["sha256"] == regions["kernel_b"]["sha256"], "a copy of a region that is not whole")
             case.note("the copies out: a slot, a volume, and the partition by its blocks")
@@ -294,7 +296,7 @@ def slot_load(args, out, name):
             require(ethernet(machine) == ADDRESS, "recovery has not the unit's Ethernet address")
             good = args.package[0].read_bytes()
             middle = len(good) // 2
-            out_, _ = tool(machine, f"zlktr-backup kernel_b | head -c {len(good)} >/tmp/good; sha256sum </tmp/good")
+            out_, _ = tool(machine, f"zlktr-backup kernel_b >/tmp/copy && head -c {len(good)} /tmp/copy >/tmp/good && rm /tmp/copy && sha256sum </tmp/good")
             require(out_.split()[0] == hashlib.sha256(good).hexdigest(), "the slot's copy is not the image put there")
             rc, said = answered(machine, f"head -c {middle} /tmp/good >/tmp/cut && cp /tmp/good /tmp/bit && printf '\\{good[middle] ^ 1:03o}' | dd of=/tmp/bit bs=1 seek={middle} conv=notrunc 2>/dev/null")
             require(rc == 0, f"the damaged images were not made: {said}")

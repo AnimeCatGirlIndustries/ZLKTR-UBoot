@@ -60,6 +60,7 @@ def record(args, out, report):
                    build_manifest_sha256=report["build_manifest_sha256"],
                    emulator={key: report["emulator"][key] for key in ("commit", "build_record_sha256")},
                    run_file=dict(name=args.run.path.name, sha256=report["run"]["sha256"]),
+                   image={name: each["sha256"] for name, each in report["inputs"]["artifacts"].items() if name in ("kernel", "dtb", "initrd")},
                    cases=[dict(case=c["case"], status=c["status"]) for c in report["cases"]], sources_sha256=report["sources_sha256"])
     path = ROOT / "reference/validation.json"
     index = json.loads(path.read_text())
