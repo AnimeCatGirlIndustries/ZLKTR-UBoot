@@ -103,6 +103,10 @@ compiled tree's partitions. `verify_build` recomposes it, so a stale file fails.
 | `nand` | page, raw page, OOB, erase, BCH; `boot` and `env` as `{label, offset, size}`; FCB and DBBT pages; both copies; fixed FCB words as `[{word, value}]`, the start word and the two count words |
 | `slots` | `a`, `b` as `{label, offset, size}`: the offsets this loader compiles in, which xs compares with the image's tree |
 
+The image (`u-boot-dtb.imx`) ends in its own length and hash, 48 bytes, little-endian: the SHA-256 of all before them,
+the length of that as 32 bits, 4 zero bytes, and the name `XZLOADER`. Whether a copy on a chip is good is then read from
+the copy alone. The ROM loads them with the rest, and nothing uses them there. Loaders before 2027-01-02 have none.
+
 Every nand-boot and nand-slot package, install or restore, records `contract: {build_id, sha256}` of the build it was made with (`--build`), so xs reads the layout from that published loader. FITs are made by
 `xs package --loader BUILD`, which takes the addresses, configuration, mkimage and dtc from
 this contract and records the build id and contract hash; `verify_package` checks them. Integers are JSON

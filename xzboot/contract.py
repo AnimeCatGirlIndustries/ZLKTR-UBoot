@@ -152,21 +152,55 @@ def check_ranges(regions):
         require(left[1] + left[2] <= right[1], f"{left[0]} overlaps {right[0]}")
 
 
-def published_image(build):
-    """What a chip fixture needs of a published build (the loader store keeps the ROM image, not the
-    build tree): the main IVT's load extent, read from the image itself. The scan is the single
-    way: the ROM reads the extent from these bytes, and a store entry is write-once, so a record
-    beside it would only be a second copy that entries published before it lack."""
-    data = (Path(build) / "u-boot-dtb.imx").read_bytes()
+# The end of a loader's image: the SHA-256 of all before it, that part's length, and this name. So whether a copy on
+# a chip is good is read from the copy itself; the ROM loads these bytes with the rest and uses them for nothing.
+SEAL = struct.Struct("<32sI4x8s")
+SEAL_NAME = b"XZLOADER"
+
+
+def sealed(data):
+    """The image with its length and hash at its end, and the ROM told to read a page more when they need one. One
+    that has them already is checked and given back."""
+    if data.endswith(SEAL_NAME):
+        unsealed(data)
+        return data
+    offset, second = main_ivt(data)
+    data = bytearray(data)
+    if ROM_OFFSET + len(data) + SEAL.size > second["size"]:
+        struct.pack_into("<I", data, offset + 36, second["size"] + PAGE)
+    return bytes(data) + SEAL.pack(hashlib.sha256(data).digest(), len(data), SEAL_NAME)
+
+
+def unsealed(data):
+    """The image before its length and hash, which are right."""
+    require(len(data) > SEAL.size, "no loader image")
+    digest, length, name = SEAL.unpack_from(data, len(data) - SEAL.size)
+    image = data[:-SEAL.size]
+    require(name == SEAL_NAME and length == len(image) and digest == hashlib.sha256(image).digest(), "the image's own length and hash are not its")
+    return image
+
+
+def main_ivt(data):
+    """Where the image's main IVT is, and what it says."""
     for offset in range(44, len(data) - 44, 4):
         tag, jump, reserved, dcd, boot, own, csf, reserved2 = struct.unpack_from("<8I", data, offset)
         if tag != 0x402000D1 or reserved or dcd or csf or reserved2 or boot != own + 32:
             continue
         start, size, flag = struct.unpack_from("<3I", data, offset + 32)
         if flag == 0 and own == start + ROM_OFFSET + offset:
-            require(ROM_OFFSET + len(data) <= size <= COPY_SPAN and size % PAGE == 0, "published image's ROM extent is not one firmware copy")
-            return {"second": dict(entry=jump, self=own, start=start, size=size, plugin=flag), "nand_pages": size // PAGE}
-    raise ValueError(f"no main IVT in the published image of {build}")
+            return offset, dict(entry=jump, self=own, start=start, size=size, plugin=flag)
+    raise ValueError("no main IVT in the image")
+
+
+def published_image(build):
+    """What a chip fixture needs of a published build (the loader store keeps the ROM image, not the
+    build tree): the main IVT's load extent, read from the image itself. The scan is the single
+    way: the ROM reads the extent from these bytes, and a store entry is write-once, so a record
+    beside it would only be a second copy that entries published before it lack."""
+    data = (Path(build) / "u-boot-dtb.imx").read_bytes()
+    _, second = main_ivt(data)
+    require(ROM_OFFSET + len(data) <= second["size"] <= COPY_SPAN and second["size"] % PAGE == 0, "published image's ROM extent is not one firmware copy")
+    return {"second": second, "nand_pages": second["size"] // PAGE}
 
 
 def verify_build(root, build):
@@ -183,7 +217,9 @@ def verify_build(root, build):
     entry = elf_entry((build / "u-boot").read_bytes())
     binary = (build / "u-boot.bin").read_bytes()
     plugin = (build / "board/pioneerdj/xdj_xz/plugin.bin").read_bytes()
-    image = parse_imx((build / "u-boot-dtb.imx").read_bytes(), plugin, binary, entry)
+    image = (build / "u-boot-dtb.imx").read_bytes()
+    unsealed(image)
+    image = parse_imx(image, plugin, binary, entry)
     config = (build / ".config").read_text().splitlines()
     for setting in ("CONFIG_ENV_IS_NOWHERE=y", "CONFIG_BOOTDELAY=-1", "CONFIG_NAND_MXS=y",
                     "CONFIG_SUPPORT_RAW_INITRD=y",

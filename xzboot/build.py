@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 
 from . import published
-from .contract import ROOT, require, sha256
+from .contract import ROOT, require, sealed, sha256
 
 
 def output(argv, env=None):
@@ -77,6 +77,8 @@ def build(args):
         if result.returncode:
             print((out / f"{name}.log").read_text()[-8000:])
             raise SystemExit(result.returncode)
+    image = out / "u-boot-dtb.imx"
+    image.write_bytes(sealed(image.read_bytes()))
     paths = ["u-boot", "u-boot.bin", "u-boot-dtb.imx", "u-boot.dtb", ".config",
              "board/pioneerdj/xdj_xz/plugin.bin", "board/pioneerdj/xdj_xz/plugin.o",
              "tools/mkimage", "tools/dumpimage", "scripts/dtc/dtc"]

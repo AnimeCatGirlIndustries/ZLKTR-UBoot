@@ -12,7 +12,7 @@ import os
 from unittest import mock
 
 from xzboot import bootcopy, contract, runfile, slot
-from xzboot.contract import check_ranges, elf_entry, parse_imx, published_image
+from xzboot.contract import check_ranges, elf_entry, main_ivt, parse_imx, published_image, sealed, unsealed
 from xzboot.ddr import BOARD, VENDOR, rendered, vendor_writes
 
 
@@ -196,6 +196,37 @@ class ImageContract(unittest.TestCase):
         self.data = self.data[:150]
         with self.assertRaises(ValueError):
             self.parse()
+
+
+class Seal(unittest.TestCase):
+    """The image's own length and hash at its end."""
+
+    def image(self, length, size):
+        data, at, start = bytearray(length), 64, 0x177ff000
+        struct.pack_into("<8I", data, at, 0x402000D1, start + 0x1000, 0, 0, start + 0x400 + at + 32, start + 0x400 + at, 0, 0)
+        struct.pack_into("<3I", data, at + 32, start, size, 0)
+        return bytes(data)
+
+    def test_it_ends_the_image_and_covers_the_rest(self):
+        image = self.image(3000, 4096)
+        whole = sealed(image)
+        self.assertEqual((whole[:3000], len(whole), whole[-8:], unsealed(whole)), (image, 3048, b"XZLOADER", image))
+        self.assertEqual(sealed(whole), whole)
+        for at in (0, 2999, 3000, 3032):
+            changed = bytearray(whole)
+            changed[at] ^= 1
+            with self.subTest(at=at), self.assertRaisesRegex(ValueError, "own length and hash"):
+                unsealed(bytes(changed))
+        for data in (image, whole[:-1], whole[1:], b"XZLOADER", b""):
+            with self.assertRaises(ValueError):
+                unsealed(data)
+
+    def test_the_rom_reads_a_page_more_only_when_it_has_to(self):
+        for length, size in ((3024, 4096), (3025, 6144)):
+            with self.subTest(length=length):
+                whole = sealed(self.image(length, 4096))
+                self.assertEqual(main_ivt(whole)[1]["size"], size)
+                self.assertEqual(main_ivt(unsealed(whole))[1]["size"], size)
 
 
 class WholeDirectory(unittest.TestCase):
