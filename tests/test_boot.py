@@ -57,6 +57,14 @@ class RomStart(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "partial firmware"):
             self.start(b"U-Boot 2026.10-xdj-xz", touched)
 
+    def test_linux_touching_that_controller_is_not_the_downloader(self):
+        """Linux sets it up too, and a reset then leads to the next start on the same log."""
+        linux = "read 0x02184804 0x0 pc 0xc033fdf8\nwrite 0x02184804 0x80 pc 0xc033fe20\n"
+        for log in (linux, linux + "read 0x02184824 0x0 pc 0xc0", "read 0x02184824 0x0 pc 0x18000\n"):   # the second's last line is still being written
+            with self.subTest(log=log):
+                self.assertEqual(self.start(b"Hit any key to stop autoboot: 1", log), ("prompt", [b" "]))
+        self.assertEqual(self.start(b"", linux + "read 0x02184824 0x0 pc 0x6f2\n"), ("downloader", []))
+
 
 class Slots(unittest.TestCase):
     INFO = {"contract": {"boot": {"order": [dict(source=s) for s in ("tftp", "nand-a", "nand-b")],

@@ -17,14 +17,17 @@ SECONDARY_BIT = 1 << 30                  # SRC_GPR10: the ROM's next start is co
 KERNEL_BITS = 3                          # SRC_GPR10: what the kernel keeps there, which the loader leaves
 SAVED_RAN = "SAVED_ENVIRONMENT_RAN"      # what every chip's saved boot command says (chip.py); no loader may run it
 DOWNLOADER = range(0x02184800, 0x02185000)   # the USB controller the ROM's downloader sets up
+ROM_CODE = range(0x18000)                    # the boot ROM: 96 KiB at address 0
 
 
 def downloader_seen(path):
-    """Whether the ROM has touched the USB controller, by the machine's log of unmodelled accesses."""
+    """Whether the ROM has touched the USB controller, by the machine's log of unmodelled accesses: each a line with the
+    address and, last, the code's own. Linux sets that controller up too, so only an access from the ROM's code is one."""
     if not path.exists():
         return False
-    fields = (line.split() for line in path.read_text(errors="replace").splitlines())
-    return any(len(f) > 1 and re.fullmatch("(0x)?[0-9a-fA-F]+", f[1]) and int(f[1], 16) in DOWNLOADER for f in fields)
+    whole = path.read_text(errors="replace").rpartition("\n")[0]   # the last line may still be being written
+    accesses = re.findall(r"^\w+ 0x([0-9a-f]+) .*pc 0x([0-9a-f]+)$", whole, re.MULTILINE)
+    return any(int(address, 16) in DOWNLOADER and int(code, 16) in ROM_CODE for address, code in accesses)
 
 
 def rom_start(console, void, seconds, start=0):
