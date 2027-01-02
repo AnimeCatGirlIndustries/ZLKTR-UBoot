@@ -72,7 +72,8 @@ gets the plain loader or FIT, and writes it through the kernel's error correctio
 The kernel writes a loader copy as today's package does, every bit that the error correction covers (`loader-kernel-ecc`, 2027-01-01, on the emulator; [testing](testing.md)). What differs is the last two bytes of each
 written page's 2,112, which lie past the four corrected blocks (10 + 4 x 525 = 2,110 bytes): today's package has them 0, as the unit's captured stock loader does, and the kernel leaves them erased. The release carries no raw blocks for that. What says it does not matter:
 the ROM reads a firmware page through the error-correction engine, which gives out the data, the metadata and a status for each block, and nothing of those two bytes; and the captured ROM, run on the emulator, starts both copies written so.
-The proof on the unit is step 6 of an update, where copy 2 starts while copy 1 is as it was. If copy 2 does not start there, the unit is turned off and on: the choice of copy 2 does not outlive the power, so copy 1 and the release start, and `--back` puts copy 2 back.
+The proof on the unit is step 6 of an update, where copy 2 starts while copy 1 is as it was. If copy 2 does not start there, the unit is turned off and on: the choice of copy 2 does not outlive the power, so copy 1 and the release start, and `--back` puts copy 2 back when it was saved. An update that changes nothing but copy 2, or copy 2 and `kernel_b`, makes that restart too, before it is called done.
+A copy written the new way no longer matches a package of `xzboot boot-package` made from an earlier capture, which compares raw bytes: that package is refused, and a new one is made from a fresh capture.
 
 ## A release is a package
 
@@ -122,15 +123,15 @@ The first of these that applies is the next step:
 | 3 | `kernel_a` would not start | `kernel_a` closed if it is not, `system` if it differs, `kernel_a` | recovery, by itself |
 | 4 | copy 2 differs | copy 2 | copy 1, and the release |
 | 5 | `kernel_b` differs | `kernel_b` | the release |
-| 6 | copy 1, `system` or `kernel_a` differs, and the running system is not T's recovery from `kernel_b` (`zlktr.source=nand-b`), started by T's loader for copy 2 | `zlktr-restart secondary`, with nothing served. It asks for both: a loader so started tries `kernel_b` first ([boot order](architecture.md#boot-order-and-fallback)). The new loader and the new recovery have then both run on the unit | the release |
+| 6 | copy 1, `system` or `kernel_a` differs, or the open set of saves holds copy 2 or `kernel_b` and does not note that T's have run, and the running system is not T's recovery from `kernel_b` (`zlktr.source=nand-b`), started by T's loader for copy 2 | `zlktr-restart secondary`, with nothing served. It asks for both: a loader so started tries `kernel_b` first ([boot order](architecture.md#boot-order-and-fallback)). The new loader and the new recovery have then both run on the unit | the release |
 | 7 | copy 1 differs | copy 1 | copy 2, which starts the release |
 | 8 | `system` or `kernel_a` differs | as 3 | recovery, by itself |
 
 - `kernel_b` is written only while `kernel_a` starts, and `kernel_a` is closed only while `kernel_b` starts, so one slot is always there. In steps 1 to 3 the unit is put right with the loader and the recovery it has, before they are changed.
-- Linux is told the loader's build, not the copy. In step 6 copy 1 or the running system still differs, so the build of T says it was copy 2; with the same loader in both it does not matter which. A set of saves may hold two loaders, as the unit does today: T's is then the one for copy 2.
+- Linux is told the loader's build, not the copy. In step 6 the build of T says it was copy 2 when copy 1 still differs; with the same loader in both it does not matter which. A set of saves may hold two loaders, as the unit does today: T's is then the one for copy 2.
 - A step whose content T does not have, as in a set of saves that never held that region or holds it not whole, ends the update there with nothing changed by it. A release package has every region.
-- When the restart of step 6 comes up as anything else, the update ends there, before copy 1. The set of saves notes the restart before it is made, and the note is removed when T's recovery comes up from `kernel_b` by T's loader. While the note stands nothing restarts by itself: the
-  update stops and says so. A person's new go, on the Mac, on the deck or written on the stick by a computer, removes the note, so an update cut after the restart is finished as any other. With `--no-backup` there is no set to note it in, and `apply` only says that the restart is next.
+- When the restart of step 6 comes up as anything else, the update ends there, before copy 1. The set of saves notes the restart before it is made, and when T's recovery comes up from `kernel_b` by T's loader the note becomes one that they have run. While the first note stands nothing restarts by itself: the
+  update stops and says so. A person's new go, on the Mac, on the deck or written on the stick by a computer, removes it, so an update cut after the restart is finished as any other. With `--no-backup` there is no set to note it in, and `apply` only says that the restart is next.
 - Closing `kernel_a` is new: today a cut in `system` leaves a release that cannot mount its root and restarts without end.
 
 **Saves.** A tool has nowhere safe to keep what it is about to overwrite, as the unit's memory goes with the power. So before its first write a region's content is streamed to the Mac, or put on the stick, and read back there.

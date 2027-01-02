@@ -266,7 +266,8 @@ def kernel_ecc(args, out, name):
             rc, said = answered(SimpleNamespace(ssh=lambda command: machine.ssh(command, firmware)), "cat >/tmp/loader && sha256sum /tmp/loader")
             require(rc == 0 and said.split()[0] == digest(firmware), f"the loader did not arrive whole: {said}")
             for start in COPY_STARTS:
-                rc, said = answered(machine, f"{{ flash_erase /dev/mtd0 {start} {COPY_SIZE // ERASE} && nandwrite -s {start} /dev/mtd0 /tmp/loader; }} 2>&1")
+                # once: a command sent again could run beside itself
+                rc, said = machine.ssh(f"{{ flash_erase /dev/mtd0 {start} {COPY_SIZE // ERASE} && nandwrite -s {start} /dev/mtd0 /tmp/loader; }} 2>&1")
                 require(rc == 0, f"the kernel did not write the copy at {start:#x}: {said}")
             qmp.cmd("stop")
             require(refused(qmp) == 0, "a page outside the two copies was written")
@@ -284,6 +285,8 @@ def kernel_ecc(args, out, name):
             case.nand.write_bytes(held)
             with guest(args, case.nand, case.directory / f"boot-copy-{copy}") as (console, _, void):
                 stop_loader(console, void, args.seconds)
-                ran(console.data.decode(errors="replace"), build_line(args.build))
+                text = console.data.decode(errors="replace")
+                ran(text, build_line(args.build))
+                require(("primary header unusable" in text) == (copy == 2), f"the ROM did not start copy {copy}")
             case.note(f"the captured ROM starts copy {copy} as the kernel wrote it")
     return case.result
