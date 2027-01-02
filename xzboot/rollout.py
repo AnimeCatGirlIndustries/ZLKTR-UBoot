@@ -2,7 +2,7 @@
 
 One machine, started at ROM reset, with the write guard allowing only what each package declares:
 
-  1. The chip holds what the unit holds, by the run file: the present loader in both copies, the
+  1. The chip holds what the unit holds, by the run file: the loaders in the two copies, the
      installed release and recovery in the kernel slots, the installed system volume
      (chip.py). Power-on fetches recovery by TFTP.
   2. From recovery, the services writer puts the next loader (the run file's build, the one under
@@ -26,6 +26,10 @@ One machine, started at ROM reset, with the write guard allowing only what each 
      volumes do not: the tool checks the volumes read back, and the case bounds how many blocks
      changed. The chip must then boot as it did.
 
+`rollout-loader` is that path for an update of the loader alone: steps 1 to 3, a restart into copy 2 with
+nothing served, which starts the installed recovery from kernel_b through the loader that copy 2 keeps, a power-on
+into the installed release, and the way back of copy 1.
+
 With a private run file that names `unit_chip` (a whole-chip snapshot of the unit, laid out), the
 start is the unit's own flash, used whole.
 """
@@ -36,10 +40,10 @@ import shutil
 from . import services
 from .boot import build_line, ran, restart, to_recovery, verified
 from .chip import put_volume, start_chip, ubi_only
-from .contract import PAGE, require, sha256
+from .contract import PAGE, published_image, require, sha256
 from .emulator import Case, allow, answered, free_port, guest, refused
 from .fit import ensure
-from .nand import MARKER_PAGES, RAW_BLOCK, RAW_PAGE, raw
+from .nand import MARKER_PAGES, RAW_BLOCK, RAW_PAGE, boot_partition, firmware_payload, raw
 from .release import HOLD, INIT, MOUNTED, released
 from .tree import partition
 from .unattended import slot_order, slot_said, whole
@@ -92,7 +96,11 @@ def begin_chip(args, case):
     what the unit holds, by the run file."""
     if "unit_chip" not in args.run.captures:
         slots = {slot: ensure(args.run.image(name), args.build)[0] for slot, name in (("a", "installed-release"), ("b", "installed-recovery"))}
-        return start_chip(args, case.directory / "start", case.nand, args.run.present_build, args.run.installed_system_volume, slots)
+        loaders = [args.run.present_build, args.run.present_second]
+        record = start_chip(args, case.directory / "start", case.nand, loaders[0], args.run.installed_system_volume, slots)
+        if loaders[1] != loaders[0]:
+            boot_partition(case.nand, args.run.captures["boot_template"], [firmware_payload(each, {"image": published_image(each)}) for each in loaders])
+        return record | dict(loaders=[each.name for each in loaders])
     shutil.copyfile(args.run.captures["unit_chip"], case.nand)
     case.nand.chmod(0o644)
     with case.nand.open("r+b") as stream:                  # the unit's bad blocks, marked as on the unit
@@ -104,12 +112,15 @@ def begin_chip(args, case):
 
 
 def rollout(args, out, name):
-    """The whole write of the unit in one machine, as docs/cutover.md has it, and the way back."""
-    build, present = args.build, args.run.present_build
+    """The whole write of the unit in one machine, as docs/cutover.md has it, and the way back; or the loader's alone."""
+    build, present, second = args.build, args.run.present_build, args.run.present_second
+    loader_alone = name == "rollout-loader"
     with Case(out, name) as case:
         directory, tftp, seconds = case.directory, case.tftp, args.seconds
         require((slot_order(args.info, "primary"), slot_order(args.info, "secondary")) == (["a", "b"], ["b", "a"]), "the build's slot orders are not A, B and B, A")
-        recovery, release = (ensure(args.run.image(image), build) for image in ("recovery", "release"))
+        recovery, release = (ensure(args.run.image(image), build) for image in ("recovery", "installed-release" if loader_alone else "release"))
+        # what a restart into copy 2 finds in kernel_b
+        slot_b = ensure(args.run.image("installed-recovery"), build) if loader_alone else recovery
         case.result.update(recovery_fit_sha256=sha256(recovery[0]), release_fit_sha256=sha256(release[0]), start=begin_chip(args, case))
         begin = case.keep("start.img")
         restores = []                                          # in the order made
@@ -146,6 +157,29 @@ def rollout(args, out, name):
                 require(refused(qmp) == 0, "the write touched a block its package did not declare")
                 return forward
 
+            def rest_of_the_unit():
+                """The system volume and the release, from the recovery that runs."""
+                allow(qmp, ubi_only(build))
+                done = put_volume(port, args.run.system_volume, directory)
+                require(refused(qmp) == 0, "the flash-root update wrote outside the UBI partition")
+                restores.append(sorted((directory / "xs-store/flashroot").iterdir())[-1])
+                case.note(f"system volume {args.run.system_volume.name[:12]} put in the UBI partition: config and data kept ({', '.join(done['kept'])}); its before-state saved")
+
+                # The release once over the network, before it is in a slot.
+                case.serve(release[0])
+                case.result["network"] = released(console, qmp, release, build, seconds, reset(), source="tftp", hold=NETWORK_HOLD)
+                case.note(f"the release by TFTP, in no slot yet: root mounted from flash, up {NETWORK_HOLD} s")
+                recovery_again()
+                slot = write("a", release[0].parent)
+                case.note(f"release written to kernel_a ({len(slot.blocks())} blocks)")
+
+                case.withdraw()                                    # the server offers nothing
+                allow(qmp)
+                start = len(console.data)
+                services.run(port, "bootloader", "restart", loader.path, directory / "restart-release.json", "--mode", "normal")
+                case.result["warm"] = released(console, qmp, release, build, seconds, start)
+                case.note(f"restart with no TFTP file: kernel_a's release booted, no NAND write up to init, up {HOLD} s with no reset and no write outside ubi")
+
             to_recovery(args, console, port, tftp, recovery)
             ran(console.data.decode(errors="replace"), build_line(present))
             case.note("power-on: the present loader fetched recovery by TFTP")
@@ -172,37 +206,18 @@ def rollout(args, out, name):
             case.note("restart with nothing served, before the slots are written: the next loader starts the installed release from kernel_a")
             recovery_again()
 
-            slot = write("b", recovery[0].parent)
-            case.note(f"recovery written to kernel_b ({len(slot.blocks())} blocks)")
+            if not loader_alone:
+                slot = write("b", recovery[0].parent)
+                case.note(f"recovery written to kernel_b ({len(slot.blocks())} blocks)")
             case.withdraw()
             text = restart(args, console, qmp, port, loader.path, "secondary", directory / "restart-copy2.json")
-            ran(text, build_line(present), "secondary")
-            require("XZ_NETWORK_BOOT_FAILED" in text and "Slot A:" not in text and slot_said("b", whole, recovery[0].stat().st_size) in text,
+            ran(text, build_line(second), "secondary")
+            require("XZ_NETWORK_BOOT_FAILED" in text and "Slot A:" not in text and slot_said("b", whole, slot_b[0].stat().st_size) in text,
                     "copy 2 did not read the recovery FIT from kernel_b first")
             verified(text, "nand-b")
-            case.note("restart into copy 2 with nothing served: the present loader starts the new recovery from kernel_b")
-
-            # The system volume, from that recovery.
-            allow(qmp, ubi_only(build))
-            done = put_volume(port, args.run.system_volume, directory)
-            require(refused(qmp) == 0, "the flash-root update wrote outside the UBI partition")
-            restores.append(sorted((directory / "xs-store/flashroot").iterdir())[-1])
-            case.note(f"system volume {args.run.system_volume.name[:12]} put in the UBI partition: config and data kept ({', '.join(done['kept'])}); its before-state saved")
-
-            # The release once over the network, before it is in a slot.
-            case.serve(release[0])
-            case.result["network"] = released(console, qmp, release, build, seconds, reset(), source="tftp", hold=NETWORK_HOLD)
-            case.note(f"the release by TFTP, in no slot yet: root mounted from flash, up {NETWORK_HOLD} s")
-            recovery_again()
-            slot = write("a", release[0].parent)
-            case.note(f"release written to kernel_a ({len(slot.blocks())} blocks)")
-
-            case.withdraw()                                    # the server offers nothing
-            allow(qmp)
-            start = len(console.data)
-            services.run(port, "bootloader", "restart", loader.path, directory / "restart-release.json", "--mode", "normal")
-            case.result["warm"] = released(console, qmp, release, build, seconds, start)
-            case.note(f"restart with no TFTP file: kernel_a's release booted, no NAND write up to init, up {HOLD} s with no reset and no write outside ubi")
+            case.note(f"restart into copy 2 with nothing served: the loader it keeps starts the {'installed' if loader_alone else 'new'} recovery from kernel_b")
+            if not loader_alone:
+                rest_of_the_unit()
             qmp.cmd("stop")
             settled = outside()
 

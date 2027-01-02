@@ -57,7 +57,9 @@ class Run:
         self.images = data.get("images", {})
         rollout = data["rollout"]
         # What the unit holds now, which every write starts from: its published loader, and its system volume.
+        # `present_second` is copy 2's loader where it is another than copy 1's.
         self.present_build = resolve(rollout["present"])
+        self.present_second = resolve(rollout.get("present_second", rollout["present"]))
         self.installed_system_volume = self.stores["root"] / rollout["installed_system_volume"]
         # The system volume the rollout writes and the release boots.
         self.system_volume = self.stores["root"] / rollout["system_volume"]
@@ -67,8 +69,9 @@ class Run:
         for name, path in self.tools.items():
             if not path.is_dir():
                 raise ValueError(f"run file {self.path.name}: {name} not found at {path}")
-        if not (self.present_build / "u-boot-dtb.imx").is_file():
-            raise ValueError(f"run file {self.path.name}: the present loader is not published at {self.present_build}")
+        for build in (self.present_build, self.present_second):
+            if not (build / "u-boot-dtb.imx").is_file():
+                raise ValueError(f"run file {self.path.name}: the present loader is not published at {build}")
         for name, path in self.captures.items():
             if not path.is_file():
                 raise ValueError(f"run file {self.path.name}: capture {name} not found at {path}")
@@ -127,7 +130,7 @@ class Run:
         emulator.PROJECT, services.PROJECT = self.tools["emulator"], self.tools["services"]
 
     def report(self):
-        return dict(file=str(self.path), sha256=sha256(self.path), build=str(self.build), present_build=str(self.present_build),
+        return dict(file=str(self.path), sha256=sha256(self.path), build=str(self.build), present_build=str(self.present_build), present_second=str(self.present_second),
                     system_volume=str(self.system_volume), installed_system_volume=str(self.installed_system_volume),
                     tools={name: str(path) for name, path in self.tools.items()},
                     captures={name: dict(path=str(path), sha256=self.record[name]) for name, path in self.captures.items()},

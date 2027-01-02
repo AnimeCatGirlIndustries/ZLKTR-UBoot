@@ -23,7 +23,7 @@ SUITES = {
     "utility": {"utility-tftp": fetched},
     "recovery": dict.fromkeys(("recovery-tftp", "auto-no-identity", "auto-other-jack"), fetched) | dict.fromkeys(("primary-stop", "hub-no-link"), stops) | {"primary-slot-b": falls_back, "start-words": start_words} |
                 dict.fromkeys((*NETWORK_CASES, *SLOT_CASES), second_copy) | dict.fromkeys(STATE_CASES, copy_states) |
-                dict.fromkeys(WRITE_CASES, write_case) | {"loader-kernel-ecc": kernel_ecc, "loader-install-lost": install_lost, "rollout": rollout},
+                dict.fromkeys(WRITE_CASES, write_case) | {"loader-kernel-ecc": kernel_ecc, "loader-install-lost": install_lost, "rollout": rollout, "rollout-loader": rollout},
     "release": dict.fromkeys(("release-tftp", "release-slot-a"), release),
 }
 CASES = tuple(name for cases in SUITES.values() for name in cases)

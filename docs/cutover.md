@@ -129,7 +129,7 @@ restarts with nothing served after the loader write and before kernel_b is writt
 loader must start the installed release from kernel_a). It holds the release 100 s by TFTP and
 3 minutes at each boot from kernel_a, with writes allowed inside `ubi` only. The restore
 packages are made the way step 3 makes them, before each write. Copy 2 (step 3) is not in it:
-`loader-install` runs that write. Nor is step 2's whole-NAND snapshot: the case reads the loader
+`loader-install` runs that write. An update that writes copy 1 alone (steps 1, 2 and 4) is rehearsed by `rollout-loader`. Nor is step 2's whole-NAND snapshot: the case reads the loader
 and slot captures only.
 
 It differs from the sitting in that the release and recovery carry the emulator's tree, and

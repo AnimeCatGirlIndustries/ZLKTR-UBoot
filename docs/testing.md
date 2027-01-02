@@ -99,7 +99,7 @@ one path in one machine, each writer allowed only the blocks its package declare
    `kernel_a`. It runs until its data
    volume is mounted, with no write outside `ubi`. Then back to recovery.
 4. The slot writer puts recovery into `kernel_b`. A restart into copy 2 with nothing served
-   starts it from there, through the present loader. From it the services flash-root tool puts the system
+   starts it from there, through the loader that copy keeps. From it the services flash-root tool puts the system
    volume into `ubi` (its plan must say `update`).
 5. The release is served once by TFTP, in no slot yet: its root mounts from the new system
    volume and it stays up 100 s, past each watchdog limit once. Then back to recovery, and the
@@ -114,6 +114,10 @@ one path in one machine, each writer allowed only the blocks its package declare
    writes: the changed blocks are bounded and the partition must attach with the good, bad and
    corrupted counts the chip implies, no UBI warning and no write. The start's loader then
    boots again.
+
+`rollout-loader` is the same path for an update that writes the loader's copy 1 alone: steps 1 to 3; a restart into
+copy 2 with nothing served, whose loader starts the installed recovery from `kernel_b`; a power-on into the installed
+release, held 3 minutes; and copy 1 put back. Copy 2 holds the run file's `present_second` where the unit has another loader there than in copy 1.
 
 With a private run file that names the unit's whole-chip snapshot, the rehearsal starts from
 the unit's own flash, its bad block marked. It differs from a sitting in that the FITs

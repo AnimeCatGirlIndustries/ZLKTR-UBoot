@@ -53,6 +53,17 @@ class MissingInput(unittest.TestCase):
                 self.assertIn(why, said)
                 self.assertNotIn("the build was reached", said)
 
+    def test_copy_2_holds_what_copy_1_does_unless_the_run_file_says_another(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = self.run_file(Path(directory))
+            self.assertEqual(run.present_second, run.present_build)
+            (Path(directory) / "second").mkdir()
+            run.path.write_text(run.path.read_text().replace("[rollout]\n", f'[rollout]\npresent_second = "{directory}/second"\n'))
+            run = runfile.Run(run.path)
+            self.assertEqual(run.present_second, (Path(directory) / "second").resolve())
+            with self.assertRaisesRegex(ValueError, "the present loader is not published at .*second"):
+                run.check()
+
     def test_with_every_input_there_the_suite_goes_on_to_the_build(self):
         self.assertIn("the build was reached", self.start()[2])
 
