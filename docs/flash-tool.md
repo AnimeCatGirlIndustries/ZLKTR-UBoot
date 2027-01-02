@@ -1,6 +1,7 @@
 # The unit's tools, and a release as a package
 
-Decided by the owner on 2027-01-01; nothing here is built. It follows the owner's answers of that day:
+**The adopted design, with no code yet** (the owner, 2027-01-01). Until a writer is replaced, the unit is written as
+[writing the unit](cutover.md) says, and the rules there and in AGENTS.md hold. It follows the owner's answers of that day:
 one go covers a printed, rehearsed update; a release is a package; small Zig tools in **zlktr-tools** mount,
 dismount, format, back up and flash, mainly from the recovery system, and are packaged into its partition;
 the tools are stateless, and Services keeps what is a server or manages state and resources; the writers are
@@ -17,7 +18,7 @@ lifted over; a release can come from a USB stick with no Mac; and the unit can a
 | ZLKTR-Linux | the kernel, its recovery variant and the board's tree. Recovery gets what the release kernel has for a stick: the two sockets' USB host, USB storage and exFAT, and no other file system |
 
 What is in zlktr-tools already, the offline packing of the jogs' resources and its inspector, stays as it is. Writing a
-jog's firmware is not in this proposal.
+jog's firmware is not part of this.
 
 ## The tools
 
@@ -92,7 +93,7 @@ One uncompressed tar file, about 11 MB, which fits recovery's 32 MiB of `/tmp`:
 | `system.ubifs` | the system volume |
 
 It never holds `config`, `data` or `env`: those are the unit's own. It is made once, from a run file whose every image passed the
-rehearsal, and is not made when one did not. The hashes show damage, not who made it. Signing is not in this proposal.
+rehearsal, and is not made when one did not. The hashes show damage, not who made it. Signing is not part of this.
 
 ## The known state
 
