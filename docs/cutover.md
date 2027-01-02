@@ -3,9 +3,9 @@
 How the unit's flash is changed, what proves each step, and the way back from each point.
 An update is made on the owner's
 one go for its printed, rehearsed plan, which covers the plan's writes and restarts and nothing
-else; anything outside it is made on the owner's word for that step
+else; anything outside it is made on the owner's word for that step and that image, given in the session that makes it
 ([AGENTS.md](../AGENTS.md), "Unit writes and restarts"). The plan is the steps below that the
-update takes, each with its image's hash, its save and its restart. Before the first restart, and until the last: headphones off, the level down
+update takes, each with its image's hash, its save and its restart. From before the first restart through the last: headphones off, the level down
 ([device-tree](device-tree.md#the-power-controller-across-a-reset)). Each sitting's captures,
 packages, restore packages and logs are kept with the unit's records, outside the repository.
 
@@ -85,7 +85,7 @@ The writer does not ask for a restore package, so these are the check:
 `xzboot` makes no restore package that would write nothing, which is what leaving out
 `--after I` gives.
 
-**After a cut**, finish first, then restore:
+**After a cut**, on a new go, finish first, then restore:
 
 1. While recovery still runs (a lost connection, a tool that stopped): no restart. Run
    `xs bootloader install I` again, with the same package. If the unit lost its power, it comes

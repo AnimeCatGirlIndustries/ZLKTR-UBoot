@@ -1,7 +1,7 @@
 # The unit's tools, and a release as a package
 
-**The adopted design** (the owner, 2027-01-01). Of its code, step 1 of [the lift](#what-moves-and-the-order) is there. Until the tools are, the unit is written as [writing the unit](cutover.md) says,
-on the owner's one go for a printed, rehearsed plan ([AGENTS.md](../AGENTS.md)). The design follows the owner's answers of that day:
+**The adopted design** (the owner, 2027-01-01). Of its code, the package of step 1 of [the lift](#what-moves-and-the-order) is there. Until the tools are, the unit is written as [writing the unit](cutover.md) says,
+on the owner's one go for a printed, rehearsed plan ([AGENTS.md](../AGENTS.md)). That rule is for sessions; on the deck the go is the press of the person at it ([from a stick](#an-update-from-a-stick-with-no-mac)). The design follows the owner's answers of that day:
 one go covers a printed, rehearsed update; a release is a package; small Zig tools in **zlktr-tools** mount,
 dismount, format, back up and flash, mainly from the recovery system, and are packaged into its partition;
 the tools are stateless, and Services keeps what is a server or manages state and resources; the writers are
@@ -148,8 +148,8 @@ One command of Services', because an update's saves and records are state; each 
 
 1. It asks what the unit holds while the unit runs what it runs: `zlktr-release compare`, sent to the unit's memory, only reads. It checks that the loader fetches
    the name the boot server serves, and that no stick with a go is in the unit, now and after each restart: with one it stops until the stick is out. It prints every step in order, every save and where it is kept, every restart, and the rehearsal the release passed.
-2. It says headphones off, level down, and waits for the owner's one go, which covers the restarts too. When the rehearsal did not start from what the unit holds, and no set of saves is open, the update is not a rehearsed one, and it
-   asks before each write instead.
+2. It says headphones off, level down, and waits for the owner's one go, which covers the restarts too. When the rehearsal did not cover what the unit holds, as its start or as what a cut in it leaves, the update is not a rehearsed one, and it
+   asks before each write and each restart instead.
 3. It clears the boot server's selection (`xs select --clear`), says what was selected and leaves it cleared. It starts the recovery that is in the package, by `zlktr-load`, so the tools that write are the ones rehearsed. For `--back` it is the recovery of the release that is being left, from its package.
 4. It does the steps. Each new `compare` must give what is left of the printed plan; anything else ends the update. Another session may select an image in between, so a restart is believed only by what the unit then says it runs.
 5. In step 3 or 8, between `system` and `kernel_a`, it starts the release once by `zlktr-load` on the new volume and makes its checks, then restarts, which comes to recovery as `kernel_a` is closed. A release that fails them is never put in the slot.

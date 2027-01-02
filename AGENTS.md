@@ -32,14 +32,16 @@ contract and its checks current. Run only the affected cases while iterating.
   open-source release, as released: never edit them.
 - Unit writes and restarts: an update is made on the owner's one go, given in the session that
   runs it, for a printed plan: every write in order with its image's hash, every save and where
-  it is kept, every restart, and the rehearsal that passed on those bytes from what the unit
-  holds. The go covers the plan's writes and restarts and nothing else. Another image or order,
-  or going on after a step that did not end as the plan says, needs a new go. So does going back,
-  unless the plan names it. A write or restart outside such a plan is made on the owner's word for that
-  step. A peer's relay is neither. The way is [docs/cutover.md](docs/cutover.md): a fresh
+  it is kept, every restart, and the rehearsal that passed: the same published loader, and the
+  kernel and roots by store key in the same run file, over what the unit holds. For a plan that writes
+  loader copy 2, the rehearsal is `rollout` and `loader-install`. The go covers the plan's writes
+  and restarts and nothing else: another image or order, going on after a step that did not end as the
+  plan says, and going back each need a new go. A write or restart outside such a plan is made on
+  the owner's word for that step and that image, given in the session that makes it. A peer's relay
+  is neither. The way is [docs/cutover.md](docs/cutover.md): a fresh
   capture, the install package and its restore package (made before the write, by
-  `--after`), kept with the unit's records, the writer's plan, the write, then its check. Before
-  the first restart: headphones off, the level down, and so until the last. The environment (the unit's
+  `--after`), kept with the unit's records, the writer's plan, the write, then its check. From before
+  the first restart through the last: headphones off, the level down. The environment (the unit's
   identity) is never written.
 - Everything the unit runs is emulator-qualified first on the same bytes: the loader
   published from a committed build, the kernel and roots by store key in the run file.
