@@ -25,7 +25,8 @@ jog's firmware is not part of this.
 Each is one static program of its own for the unit, with its decisions in a library that reads a file in place of the chip, so they are
 tested on the Mac. A tool is told everything by its arguments and its input. It prints one JSON object, and ends with 0 done,
 1 refused with nothing changed by this run, 2 stopped with something changed. On standard error it says how far it is, one JSON object a line: each region's start and end, and blocks done
-of blocks at most four times a second. A line nobody reads is dropped: progress never holds up a write.
+of blocks at most four times a second. Each line says the whole picture, so that a reader that starts in the middle needs no other: what is being brought in, the step and how many, the region, and whether it reads, saves, writes, restarts, is done, refused or stopped, the last
+three with a reason of at most 56 characters (ASCII and Latin-1). The result is the last line there too. A line nobody reads is dropped, and a closed pipe ends nothing: progress never holds up a write.
 
 REGION is one of `loader-1`, `loader-2`, `kernel_a`, `kernel_b`, `system`, `config`, `data`, `env`, and `ubi`, the whole partition with its
 three volumes. A tool finds each by the partition names and sizes of the running kernel, and refuses a chip that is not laid out so. Content is taken without its erased tail: the `system` volume is
@@ -33,14 +34,14 @@ three volumes. A tool finds each by the partition names and sizes of the running
 
 | Tool | Arguments | Does |
 |---|---|---|
-| `zlktr-state` | `[REGION...]` | reads only: what each region holds, by the SHA-256 of its content and the name it gives itself (a loader's build, a FIT's image, a volume's image), its corrected and unreadable pages, and whether the volumes are laid out. A page that cannot be read counts as such in the hash, so a half-written region has one too |
-| `zlktr-backup` | `REGION` | the region to standard output, read twice and refused when the two differ; its SHA-256 in the last line on standard error. A region with unreadable pages, or a volume whose update was cut, comes as far as it reads and is marked not whole. `ubi` comes by its good blocks, the bad ones named, with the SHA-256 of each block |
+| `zlktr-state` | `[REGION...]` | reads only: what each region holds, by the SHA-256 of its content and the name it gives itself (a loader's build, a FIT's image, a volume's image), its corrected and unreadable pages, and whether the volumes are laid out. A page that cannot be read, or that reads differently twice, goes into the hash as one fixed mark, and so does a volume whose update was cut, which the kernel does not let be read: a half-written region has a hash too |
+| `zlktr-backup` | `REGION` | the region to standard output, read twice; its SHA-256 in the last line on standard error. A region with pages that cannot be read, or read differently twice, comes as far as it reads and is marked not whole; a volume whose update was cut gives nothing but that mark. `ubi` comes by its good blocks, the bad ones named, with the SHA-256 of each block |
 | `zlktr-flash` | `REGION --expect SHA256 [--plan]`, the new content on standard input; or `kernel_a --close --expect SHA256` | writes one region. `--expect` is what `zlktr-state` said of it just before: anything else is refused. `--plan` prints the blocks in order and writes nothing. `--close` erases only the slot's first block, so that the loader passes the slot over and starts recovery |
 | `zlktr-format` | `config`, `data` or `layout`, `--expect SHA256` | empties one volume, or lays the whole partition out with its three volumes, the blocks' erase counts kept. `layout` refuses a partition that has the three volumes, unless `--again` is said |
 | `zlktr-mount`, `zlktr-dismount` | `config`, `data`, `system`, `usb1` or `usb2`, and a directory | a volume, or the stick in that socket (exFAT), mounted (read-only unless `--write`), and let go, its data written out first |
 | `zlktr-release` | `check`, `compare`, `apply --saves DIR` or `--no-backup`, the package as a file or on standard input | a whole release, over the same libraries. `compare` prints what differs and the steps that are left, in order |
 | `zlktr-restart` | `normal` or `secondary` | today's `recovery-reboot`, moved |
-| `zlktr-load` | a FIT on standard input | starts that kernel by kexec, with the unit's own address in its tree; writes nothing. This one and `zlktr-release` are in the utility and system images too; there `zlktr-release` only checks and compares |
+| `zlktr-load` | a FIT on standard input, or `--release FILE` for the recovery in a package; `--start` | puts that kernel in memory for kexec, with the unit's own address in its tree; writes nothing. The start is the supervisor's own orderly stop, which finds a loaded kernel and starts it: `--start` asks for it, and the deck asks itself. `--release` adds the word `zlktr.go` to the command line. This one and `zlktr-release` are in the utility and system images too; there `zlktr-release` only checks and compares |
 
 Rules they all keep:
 
@@ -53,9 +54,11 @@ Rules they all keep:
   0xFF is left erased, as programming it would spoil a later write of UBI's.
 - Everything a write needs is in memory and checked before the first erase, room in `/tmp` included, with the package and the region's own content together.
   Only `ubi` is too large (230 MiB): it is put back from a stream, with its blocks' hashes given too, and each block is checked against those before its erase.
-- A loader copy is **whole** when its SHA-256 is one that `release.json` names: this release's loader, or one the rehearsal started from. Reading without an error is not enough, as
-  erased blocks do too. A copy is written only while the other is whole, and in the order that keeps one startable at every moment
-  ([architecture](architecture.md#the-loader-copies-and-how-they-are-written)). The ROM's control blocks belong to both copies and are judged by what they decode to.
+- A loader's image ends in its own length and SHA-256, from the next build on; the two the unit holds today (0f33bab8, 0c45dcf8) the tools know by their hashes. So whether a copy's content is good is read from the copy itself, whatever package is at hand.
+  Reading without an error is not enough, as erased blocks do too.
+- The ROM's four control blocks belong to both copies, and while copy 1 is written they send the ROM to copy 2. So copy 2 is **whole** when its content is good, and copy 1 when its content is good, at least one control block that decodes names it, and none names copy 2 in its place.
+  A copy **differs** from T when its content does, or when one of the four blocks does not say of it what T does. A copy is written only while the other is whole, and in the order that keeps one startable at every moment
+  ([architecture](architecture.md#the-loader-copies-and-how-they-are-written)).
 - `system` is written only while `kernel_a` is closed.
 - A tool that writes, restarts or loads takes a lock on the unit (`flock` on a file in `/run`) for its own run, and refuses when another has it: a lost connection
   leaves a writer running, and a second computer may be there. Services' hold is the other half: it is on the Mac, and lasts through an update's restarts.
@@ -75,7 +78,7 @@ One uncompressed tar file, about 11 MB, which fits recovery's 32 MiB of `/tmp`:
 
 | File | What |
 |---|---|
-| `release.json` | its form's version; the release's name and date; its target, the unit or the emulator, and a tool refuses the other's; for each file below its region, size and SHA-256; the commits of the projects it was made from; the loader's build, the kernel's key and the system volume's layout; the rehearsal that passed on it, and the releases and loaders that rehearsal started from |
+| `release.json` | the tar's first file. Its form's version; the release's name and date; its target, the unit or the emulator, and a tool refuses the other's; for each file below its region, size and SHA-256; the commits of the projects it was made from; the loader's build, the kernel's key and the system volume's layout; the rehearsal that passed on it, and the releases and loaders that rehearsal started from |
 | `loader.imx` | the loader, for both copies |
 | `release.itb` | the release kernel and tree, for `kernel_a` |
 | `recovery.itb` | recovery with these tools in it, for `kernel_b` |
@@ -112,27 +115,27 @@ The first of these that applies is the next step:
 
 | | When | Step | A power cut in it leaves |
 |---|---|---|---|
-| 1 | copy 1 is not whole | copy 1 made the same as copy 2 | copy 2 starts, as before |
+| 1 | copy 1 is not whole | copy 1, and the control blocks, made the same as copy 2 | copy 2 starts, as before |
 | 2 | `kernel_a` would not start (closed, its FIT does not verify, or `system`'s update was cut), and `kernel_b`'s FIT does not verify either | `kernel_b` | nothing worse: this unit is running a served recovery |
 | 3 | `kernel_a` would not start | `kernel_a` closed if it is not, `system` if it differs, `kernel_a` | recovery, by itself |
 | 4 | copy 2 differs | copy 2 | copy 1, and the release |
 | 5 | `kernel_b` differs | `kernel_b` | the release |
-| 6 | copy 1, `system` or `kernel_a` differs, and the running system is not T's recovery from `kernel_b` (`zlktr.source=nand-b`), started by T's loader | `zlktr-restart secondary`, with nothing served. It asks for both: a loader so started tries `kernel_b` first ([boot order](architecture.md#boot-order-and-fallback)). The new loader and the new recovery have then both run on the unit | the release |
+| 6 | copy 1, `system` or `kernel_a` differs, and the running system is not T's recovery from `kernel_b` (`zlktr.source=nand-b`), started by T's loader for copy 2 | `zlktr-restart secondary`, with nothing served. It asks for both: a loader so started tries `kernel_b` first ([boot order](architecture.md#boot-order-and-fallback)). The new loader and the new recovery have then both run on the unit | the release |
 | 7 | copy 1 differs | copy 1 | copy 2, which starts the release |
 | 8 | `system` or `kernel_a` differs | as 3 | recovery, by itself |
 
 - `kernel_b` is written only while `kernel_a` starts, and `kernel_a` is closed only while `kernel_b` starts, so one slot is always there. In steps 1 to 3 the unit is put right with the loader and the recovery it has, before they are changed.
-- Linux is told the loader's build, not the copy. In step 6 copy 1 or the running system still differs, so the build of T says it was copy 2; with the same loader in both it does not matter which.
+- Linux is told the loader's build, not the copy. In step 6 copy 1 or the running system still differs, so the build of T says it was copy 2; with the same loader in both it does not matter which. A set of saves may hold two loaders, as the unit does today: T's is then the one for copy 2.
 - A step whose content T does not have, as in a set of saves that never held that region or holds it not whole, ends the update there with nothing changed by it. A release package has every region.
-- When the restart of step 6 comes up as anything else, the update ends there, before copy 1. It is not tried twice in one run.
+- When the restart of step 6 comes up as anything else, the update ends there, before copy 1. The set of saves notes that the restart was made, and it is not made a second time for the same T.
 - Closing `kernel_a` is new: today a cut in `system` leaves a release that cannot mount its root and restarts without end.
 
 **Saves.** A tool has nowhere safe to keep what it is about to overwrite, as the unit's memory goes with the power. So before its first write a region's content is streamed to the Mac, or put on the stick, and read back there.
 
-- There is one open set of saves for a unit. The first write of an update opens it, and it is closed, with a date, when the chip compares as T. A region that is in the open set is not saved again, whichever package comes next:
-  the open set is always the last whole state, never a half-written one. Cancelling leaves it open.
+- There is one open set of saves for a unit in each place, the Mac's store and the stick. The first write of an update opens it and notes the T it is for; it is closed, with a date, when the chip compares as T. A region that is in the open set is not saved again, whichever package comes next:
+  the open set is always the last whole state its place saw. Cancelling leaves it open. An update begun from a stick and ended from the Mac, or the other way, has its way back in the first place: `xs update --back --saves DIR` takes a set copied from a stick.
 - A region that is not whole is saved as far as it reads, marked so, and does not stop the update; the plan says it.
-- The way back is an update whose T is the set of saves: the open one, or else the last closed one. A region whose save is not whole cannot be put back; the plan says that too, and a release package is the way then.
+- The way back is an update whose T is the set of saves: the open one, or else the last closed one. The way back saves as any update does, so a way back that was cut goes on with the T its open set notes, and does not turn round. A region whose save is not whole cannot be put back; the plan says that too, and a release package is the way then.
 - After a cut, a change that something else made to a region before the second run is not noticed: it is written over. The journal says who wrote.
 
 ## An update from the Mac
@@ -140,10 +143,10 @@ The first of these that applies is the next step:
 One command of Services', because an update's saves and records are state; each write in it is one run of a tool. Its name here is `xs update RELEASE`, and `xs update --back`:
 
 1. It asks what the unit holds while the unit runs what it runs: `zlktr-release compare`, sent to the unit's memory, only reads. It checks that the loader fetches
-   the name the boot server serves, and that no stick with a go is in the unit: with one it refuses until the stick is out. It prints every step in order, every save and where it is kept, every restart, and the rehearsal the release passed.
+   the name the boot server serves, and that no stick with a go is in the unit, now and after each restart: with one it stops until the stick is out. It prints every step in order, every save and where it is kept, every restart, and the rehearsal the release passed.
 2. It says headphones off, level down, and waits for the owner's one go, which covers the restarts too. When the rehearsal did not start from what the unit holds, and no set of saves is open, the update is not a rehearsed one, and it
    asks before each write instead.
-3. It clears the boot server's selection (`xs select --clear`), says what was selected and leaves it cleared. It starts the recovery that is in the package, by `zlktr-load`, so the tools that write are the ones rehearsed.
+3. It clears the boot server's selection (`xs select --clear`), says what was selected and leaves it cleared. It starts the recovery that is in the package, by `zlktr-load`, so the tools that write are the ones rehearsed. For `--back` it is the recovery of the release that is being left, from its package.
 4. It does the steps. Each new `compare` must give what is left of the printed plan; anything else ends the update. Another session may select an image in between, so a restart is believed only by what the unit then says it runs.
 5. In step 3 or 8, between `system` and `kernel_a`, it starts the release once by `zlktr-load` on the new volume and makes its checks, then restarts, which comes to recovery as `kernel_a` is closed. A release that fails them is never put in the slot.
 6. A restart with nothing served, and the checks of the known state. Its last lines name the command that selects the old image again.
@@ -159,8 +162,9 @@ The stick is exFAT, as the deck's own are, with room for the saves (24 MB is eno
 
 | In it | What |
 |---|---|
-| `*.tar` | packages, by any name. The deck lists them all, the newest `release.json` first, and the person picks one: none is picked for them |
-| `go.json` | the go: the package's file name and its SHA-256. At most one. Written last, to another name, flushed and renamed |
+| `*.tar` | packages, by any name. The deck lists them, the newest `release.json` first, and the person picks one: none is picked for them. It reads eight at most, and says when there are more |
+| `go.json` | the go: the package's file name and its SHA-256. At most one. Written last, once, under its own name, flushed and read back: a rename on exFAT can leave two names for one file. One that does not read whole, or whose hash is not the package's, is no go |
+| `result.json` | how the last run ended: the package's name and SHA-256; done, refused or stopped; the region and the reason. The deck shows it, as nothing on the unit holds a release's name |
 | `saves/` | the sets of saves, each unit's in a folder named by a hash of its address |
 
 The same steps, by `zlktr-release apply`:
@@ -168,8 +172,8 @@ The same steps, by `zlktr-release apply`:
 1. On the running deck, with both decks stopped, the system settings list the releases on the stick. For the one picked the deck runs `zlktr-release compare`, which reads only, and shows the release's name, the regions that
    differ, where the saves go, and whether the rehearsal started from what the unit holds. The person takes the network cable out, puts headphones off and the level down, and presses to go. That is the one go.
 2. The deck writes the go to the stick and starts the recovery that is in the package, by `zlktr-load`. So it does not depend on what `kernel_b` holds.
-3. Recovery's supervisor looks for a go at each start, unless it was served (`zlktr.source=tftp`). With one whose hash is the package's, it reads the package into memory and runs `apply`, with the saves on the stick. The
-   screen shows how far it is and what stopped it; `apply` runs the same when the screen does not.
+3. A program of zlktr-tools in recovery's plan, the runner, looks for a go when recovery came from `kernel_b` or was started with the word `zlktr.go`: a served recovery, and one that Services started, leave a stick alone. With a go whose hash is the
+   package's, it reads the package into memory and runs `apply`, with the saves on the stick. A program of ZLKTR-XZ's paints its progress; `apply` runs the same when that one does not. After a refusal or a stop the runner stays, and does not try again until the unit is started again.
 4. After step 6's restart, or after a cut that leaves recovery, the same go is found and the work goes on. A running deck that finds a go compares again, whoever wrote it: with
    regions that differ it offers to go on or to cancel, which removes the go; with none it removes the go and says the release is in.
 5. The go is removed only by that cancel, or when the chip compares as the release; the unit then restarts. When `apply` refuses or stops, the go stays, and the screen asks for the unit to be turned off and on. A person with
@@ -191,10 +195,10 @@ environment writers' follow): each check there has a case for the Zig tool befor
 | 1 | the lock, and the libraries' chip: geometry, a block erased, programmed and read back, `mtd-block-write` and `recovery-reboot` | ZLKTR-XZ `src/recovery/`, `src/os/mtd.zig` | first of all, a loader copy written through the kernel's error correction gives the same bits as today's package, on the emulator; then the recovery start of ZLKTR-XZ, with the programs taken from zlktr-tools |
 | 2 | `zlktr-state`, `zlktr-backup` | Services' captures | they say of a prepared chip what it was prepared with; a bad block, and a page past mending, each said |
 | 3 | `zlktr-flash kernel_a`, `kernel_b`; the FIT packaging comes here | `delivery/slot.py`, `image/package.py`, and `xzboot slot-package` here | `kernel-install`: the same chip, bit for bit, as today's package leaves; then `kernel-cut`, `kernel-refused`, and a closed slot |
-| 4 | `zlktr-flash loader-1`, `loader-2` | `delivery/bootloader.py`, `image/bootloader.py`, and `xzboot boot-package` here | the same for both copies; the model's every interrupted state over the blocks `--plan` prints; then the cut, refused and lost-connection cases |
+| 4 | `zlktr-flash loader-1`, `loader-2` | `delivery/bootloader.py`, `image/bootloader.py`, and `xzboot boot-package` here | a loader's own length and hash at its end, in the build here; the same for both copies; the model's every interrupted state over the blocks `--plan` prints; then the cut, refused and lost-connection cases |
 | 5 | `zlktr-flash system`, `zlktr-format`, `zlktr-mount`, `zlktr-dismount` | `delivery/flashroot.py` | `config` and `data` the same before and after; a power cut in the volume's update (today's case stops the write, not the power) |
 | 6 | `zlktr-flash env` | `delivery/bootenv.py` | another unit's block refused; a cut write put right from the backup |
-| 7 | the package, `zlktr-release`, and `xs update` | new; the steps above | the steps as a model: from every state the chip can be in, each step's cut leaves a unit that starts, and the steps end at T; then `rollout` runs `xs update` and `xs update --back` in place of its own sequence, with a cut in each step, followed by the same package, by another and by `--back` |
+| 7 | the package, `zlktr-release`, and `xs update` | new; the steps above | the steps as a model: from every state the chip can be in, the control blocks at each point of copy 1's write among them, each cut leaves a unit that starts if it did before, and the steps end at T; then `rollout` runs `xs update` and `xs update --back` in place of its own sequence, with a cut in each step, followed by the same package, by another and by `--back` |
 | 8 | `zlktr-load`; `xs load NAME` is then the catalog's file sent to it. It is needed by 7's command and may come before it | `delivery/kexec.py` | an image started from recovery and from a release, with the unit's address; a damaged FIT refused |
 | 9 | the stick: recovery's USB host, storage and exFAT (ZLKTR-Linux, can start at once); the go at recovery's start and the progress on its screen; the release in the deck's system settings (ZLKTR-XZ) | new | on the emulator with its stick: an update from the go to the new release with no network; the stick pulled, full, and with a damaged package; a cut in each step |
 | 10 | recovery with the tools goes to `kernel_b` with the next release; what of `mtd-utils` is no longer used leaves the image | | the whole suite; then the unit, on the owner's one go |
