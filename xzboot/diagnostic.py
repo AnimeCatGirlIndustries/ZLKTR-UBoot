@@ -238,26 +238,31 @@ def audio_pads(args, out, name):
     """A restart with the audio links' pads still on the links, as a panic or the watchdog leaves
     them: the SoC keeps the pads' functions and not the audio mux's routes, whose defaults drive the
     mixer DSP's clocks and deck 1's data. The loader has every one of them an input by the time it
-    first speaks. The functions are set at the loader's prompt, then the SoC is reset."""
+    first speaks, by its own writes. The functions are set at the loader's prompt, then the SoC is reset."""
     with Case(out, name) as case:
         chip(args, case.nand, args.build, args.build)
         before = case.keep("before.img")
         with guest(args, case.nand, case.directory / "boot-1") as (console, qmp, void):
+            def pads(what):
+                return [qmp.cmd("qom-get", path="/machine/iomuxc", property=f"{what}-{at:03x}") for at in AUDIO_PADS]
+
             def functions():
-                return [qmp.cmd("qom-get", path="/machine/iomuxc", property=f"reg-{at:03x}") & 7 for at in AUDIO_PADS]
+                return [value & 7 for value in pads("reg")]
 
             stop_loader(console, void, args.seconds)
-            case.result["power_on"] = functions()
+            require(functions() == [5] * len(AUDIO_PADS), "the pads are not inputs after a power-on")
             for at, function in AUDIO_PADS.items():
                 console.command(f"mw.l {0x020e0000 + at:x} {function:x}")
             require(functions() == list(AUDIO_PADS.values()), "the pads were not put on the links")
-            counted, again = resets(qmp), len(console.data)
+            counted, again, written = resets(qmp), len(console.data), pads("writes")
             console.send("reset")
             console.until(BANNER.encode(), args.seconds, again)
             case.result["at_the_banner"] = functions()
             require(resets(qmp) == counted + 1, "the SoC was not reset once")
             require(case.result["at_the_banner"] == [5] * len(AUDIO_PADS),
                     f"the loader speaks with the audio pads' functions {case.result['at_the_banner']}, not all inputs (5)")
+            # an emulator whose reset gave the pads back would say the same of a loader that left them
+            require(all(now > then for now, then in zip(pads("writes"), written, strict=True)), "the loader did not write every audio pad's function")
             unwritten(qmp, case, before, "the restart")
     return case.result
 

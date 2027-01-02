@@ -31,8 +31,8 @@
 /* The audio links' pads off the links, before anything else this loader does. A restart with no
  * ordered stop (a panic, the watchdog) keeps the pads' functions and puts the audio mux back to
  * its defaults, which drive the mixer DSP's bit and word clocks and deck 1's data while the
- * outputs' mute is open. ALT5 is each pad's GPIO, an input after every reset; the next kernel
- * puts the pads back once its routes are written. Mux registers of CSI0_DAT4 to 7 (AUD3, deck 1)
+ * outputs' mute is open. ALT5 is each pad's GPIO, which nothing of ours ever makes an output; the
+ * next kernel puts the pads back once its routes are written. Mux registers of CSI0_DAT4 to 7 (AUD3, deck 1)
  * and KEY_COL0, ROW0, COL1, ROW1 (AUD5, deck 2).
  */
 xz_audio_pads_rest:

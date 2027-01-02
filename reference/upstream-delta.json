@@ -107,7 +107,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/plugin.S",
-      "sha256": "37722f13d684f43c97ca8e85ff49ea5c7255a17d5e32e0d168dfa96233368a85"
+      "sha256": "8ec376d442fbb7e64de58e83378413cbb7c5dd65b71ccc9eb485f137e9ce0248"
     },
     {
       "path": "board/pioneerdj/xdj_xz/stage.c",
