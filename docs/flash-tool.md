@@ -1,7 +1,7 @@
 # The unit's tools, and a release as a package
 
-**The adopted design, with no code yet** (the owner, 2027-01-01). The unit is written as [writing the unit](cutover.md) says, on the
-owner's word for each write, until AGENTS.md itself is changed; the "one go" below is not in force before that. The design follows the owner's answers of that day:
+**The adopted design** (the owner, 2027-01-01). Of its code, step 1 of [the lift](#what-moves-and-the-order) is there. Until the tools are, the unit is written as [writing the unit](cutover.md) says,
+on the owner's one go for a printed, rehearsed plan ([AGENTS.md](../AGENTS.md)). The design follows the owner's answers of that day:
 one go covers a printed, rehearsed update; a release is a package; small Zig tools in **zlktr-tools** mount,
 dismount, format, back up and flash, mainly from the recovery system, and are packaged into its partition;
 the tools are stateless, and Services keeps what is a server or manages state and resources; the writers are
@@ -196,7 +196,7 @@ environment writers' follow): each check there has a case for the Zig tool befor
 
 | # | Lifted | From | Its first test |
 |---|---|---|---|
-| 1 | the lock, and the libraries' chip: geometry, a block erased, programmed and read back, `mtd-block-write` and `recovery-reboot` | ZLKTR-XZ `src/recovery/`, `src/os/mtd.zig` | first of all `loader-kernel-ecc` (done); then the recovery start of ZLKTR-XZ, with the programs taken from zlktr-tools |
+| 1 | the lock, and the libraries' chip: geometry, a block erased, programmed and read back, `mtd-block-write` and `recovery-reboot` | ZLKTR-XZ `src/recovery/`, `src/os/mtd.zig` | `loader-kernel-ecc` and the package (done); then the recovery start of ZLKTR-XZ, with the programs taken from zlktr-tools |
 | 2 | `zlktr-state`, `zlktr-backup` | Services' captures | they say of a prepared chip what it was prepared with; a bad block, and a page past mending, each said |
 | 3 | `zlktr-flash kernel_a`, `kernel_b`; the FIT packaging comes here | `delivery/slot.py`, `image/package.py`, and `xzboot slot-package` here | `kernel-install`: the same chip as today's package leaves, but for each page's last two bytes; then `kernel-cut`, `kernel-refused`, and a closed slot |
 | 4 | `zlktr-flash loader-1`, `loader-2` | `delivery/bootloader.py`, `image/bootloader.py`, and `xzboot boot-package` here | a loader's own length and hash at its end, in the build here; the same for both copies; the model's every interrupted state over the blocks `--plan` prints; then the cut, refused and lost-connection cases |

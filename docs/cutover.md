@@ -1,9 +1,11 @@
 # Writing the unit: the loader copies, the kernel slots, the system volume
 
 How the unit's flash is changed, what proves each step, and the way back from each point.
-Every NAND write and every
-restart is made only on the owner's word, given for that step in the session that runs it; a
-peer's relay is not that word. Before each restart: headphones off, the level down
+An update is made on the owner's
+one go for its printed, rehearsed plan, which covers the plan's writes and restarts and nothing
+else; anything outside it is made on the owner's word for that step
+([AGENTS.md](../AGENTS.md), "Unit writes and restarts"). The plan is the steps below that the
+update takes, each with its image's hash, its save and its restart. Before the first restart, and until the last: headphones off, the level down
 ([device-tree](device-tree.md#the-power-controller-across-a-reset)). Each sitting's captures,
 packages, restore packages and logs are kept with the unit's records, outside the repository.
 
@@ -18,7 +20,7 @@ packages, restore packages and logs are kept with the unit's records, outside th
 | System volume | the run file's `[rollout] system_volume` | zlktr-xz's root store |
 
 The rehearsal and the sitting use the same keys: the run file that names them is
-fixed before the rehearsal that the owner's word rests on. It is the committed one, or a private
+fixed before the rehearsal that the owner's go rests on. It is the committed one, or a private
 one, whose name and hash the run's record in validation.json holds.
 
 The regions are in [the NAND's layout](nand-strategy.md#layout), what each holds now in
@@ -38,7 +40,7 @@ older contents. Take the new capture every time; do not rely on the plan to ask 
 | # | Step | Command (from the host) | Writes | Proves |
 |---|---|---|---|---|
 | 0 | Run file and loader committed and published; every image emulator-qualified on the same bytes; the TFTP server up | | | |
-| 1 | Serve the new recovery; restart or power on: the installed loader fetches it | `xs select <recovery>`; restart on the owner's word | none | the new recovery and its writer tools on the unit |
+| 1 | Serve the new recovery; restart or power on: the installed loader fetches it | `xs select <recovery>`; restart | none | the new recovery and its writer tools on the unit |
 | 2 | A whole-NAND snapshot and a loader capture, kept with the unit's records; compare with the rehearsal's start outside `ubi` (a difference: rehearse again from the new snapshot) | `xs bootloader capture --out <dir>` | none | the unit is what was rehearsed |
 | 3 | Copy 2: a capture S (step 2's, if nothing was written since), the install package, then its restore package against the state it leaves; plan, install; a restart selecting copy 2 | `xzboot boot-package --copy 2 --snapshot S --target hardware --out I`; `xzboot boot-package --copy 2 --snapshot S --target hardware --restore S/boot.raw --after I --out R`; the two checks of R ([the way back](#the-way-back)); `xs bootloader plan I`; `xs bootloader install I`; `xs bootloader restart --mode secondary I` | copy 2's declared blocks | the new loader runs on the unit and fetches recovery |
 | 4 | Copy 1 the same way, from a new capture (FCBs name copy 2 during the write); a normal restart. An update may write copy 1 alone and leave step 3 until copy 1 has started cold on the unit: copy 2 then stays a loader known to start | as 3 with `--copy 1`, `--mode normal` | copy 1, the FCBs | entered as primary |
@@ -46,7 +48,7 @@ older contents. Take the new capture every time; do not rely on the plan to ask 
 | 5a | With nothing served, a restart into the second loader copy, which reads kernel_b first: its recovery starts from flash. I is the loader package written last (an earlier one no longer reads as installed, and the restart is refused) | `xs select --clear`; `xs bootloader restart --mode secondary I` | none | the slot read and verify on the unit |
 | 6 | The system volume: plan (must say update), update; its save kept with the unit's records | `xs flashroot plan V`; `xs flashroot update V` | ubi only | config and data proved kept |
 | 7 | The release FIT by TFTP once, before it goes into a slot: root mounted, supervisor up, held 3 minutes with no reset | `xs select <release>`; restart | config and data (the supervisor's mounts) | the release on the unit |
-| 8 | Back to recovery first (step 7 leaves the release running, and the slot writer runs only from recovery): `xs select <recovery>`, a restart on the owner's word. Then kernel_a: a new capture, the install and restore packages; plan, install | as 5 with `--slot a`, the release package | kernel_a | |
+| 8 | Back to recovery first (step 7 leaves the release running, and the slot writer runs only from recovery): `xs select <recovery>`, a restart. Then kernel_a: a new capture, the install and restore packages; plan, install | as 5 with `--slot a`, the release package | kernel_a | |
 | 9 | Nothing served; a restart, then the owner's power-on | `xs select --clear`; restart; power-on | config and data | the release from kernel_a, warm and cold |
 | 10 | Every capture, package, restore package, the flash-root save and the logs kept with the unit's records; a whole-NAND snapshot after; the run file's `[rollout] present`, `installed_system_volume` and `installed-*` images moved to what the unit now holds, at the latest with the next loader build (while the unit's loader is the build under test the cases that install it refuse such a start), and [status](status.md) to what each region holds | | none | the unit can be put back to any point, region by region, and the next rehearsal starts from what the unit holds |
 

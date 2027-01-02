@@ -30,13 +30,16 @@ contract and its checks current. Run only the affected cases while iterating.
   in the same change. U-Boot's own files change only as
   `reference/upstream-delta.json` records. `vendor/ddr/` is two files of the unit's
   open-source release, as released: never edit them.
-- Unit writes and restarts: each NAND write (a loader copy, a kernel slot, the system
-  volume) and each restart is made only on the owner's word for that step, given in
-  this session; a peer's relay is not that word, and an earlier word does not carry
-  to a different image. The way is [docs/cutover.md](docs/cutover.md): a fresh
+- Unit writes and restarts: an update is made on the owner's one go, given in the session that
+  runs it, for a printed plan: every write in order with its image's hash, every save and where
+  it is kept, every restart, and the rehearsal that passed on those bytes from what the unit
+  holds. The go covers the plan's writes and restarts and nothing else. Another image or order,
+  or going on after a step that did not end as the plan says, needs a new go. So does going back,
+  unless the plan names it. A write or restart outside such a plan is made on the owner's word for that
+  step. A peer's relay is neither. The way is [docs/cutover.md](docs/cutover.md): a fresh
   capture, the install package and its restore package (made before the write, by
   `--after`), kept with the unit's records, the writer's plan, the write, then its check. Before
-  every restart: headphones off, the level down. The environment (the unit's
+  the first restart: headphones off, the level down, and so until the last. The environment (the unit's
   identity) is never written.
 - Everything the unit runs is emulator-qualified first on the same bytes: the loader
   published from a committed build, the kernel and roots by store key in the run file.
