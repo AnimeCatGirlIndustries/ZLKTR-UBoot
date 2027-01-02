@@ -561,6 +561,23 @@
 	};
 };
 
+&src {
+	compatible = "fsl,imx6q-src", "fsl,imx51-src", "syscon", "simple-mfd";
+
+	reboot-mode {
+		compatible = "syscon-reboot-mode";
+		offset = <0x44>;
+		mask = <0x4000001c>;
+		mode-normal = <0x4>;
+		mode-maintenance = <0x8>;
+		mode-update = <0xc>;
+		mode-failed = <0x10>;
+		mode-secondary = <0x40000004>;
+		mode-secondary-maintenance = <0x40000008>;
+		mode-secondary-update = <0x4000000c>;
+	};
+};
+
 &clks {
 	assigned-clocks = <&clks IMX6QDL_CLK_LDB_DI0_SEL>;
 	assigned-clock-parents = <&clks IMX6QDL_CLK_PLL5_VIDEO_DIV>;

@@ -1,8 +1,8 @@
 {
   "source": "xz-linux/arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz.dts",
-  "source_sha256": "cbf602a6a256ff5112354249206d4e29d5c93203d0d740fb92d43580035f160c",
+  "source_sha256": "0cc8022face6c3b8961572d289248777090fb61b61b2c1e69ac9400d3250d7e5",
   "destination": "u-boot/arch/arm/dts/imx6q-xdj-xz.dts",
-  "destination_sha256": "ffed9f12ad6162ce61795c643fe951a016ab256c06cf73eab8ec704ddd12399e",
+  "destination_sha256": "5b73c424a24653a653498feb45bb6143317bad8ccec0f9f26d95f071e5fc6402",
   "transformation": "remove comments only; all board definitions retained",
   "inventory": {
     "overrides": [
@@ -28,6 +28,7 @@
       "ldb",
       "pwm1",
       "sdma",
+      "src",
       "ssi1",
       "ssi2",
       "uart1",
