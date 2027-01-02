@@ -6,10 +6,12 @@
 # inputs: another loader build, a pinned services clone, another kernel's specs.
 
 [tools]
-# A tagged build of the emulator, never changed once made: v20270101-1 (commit e999a340d921). Its
+# A tagged build of the emulator, never changed once made: v20270102-1 (commit 4064313a31a1). Its
 # command takes --counted, which every machine here starts with, and its machine gives its
-# clock (`clock-ns`), which every guard here counts on (xzboot/emulator.py).
-emulator = "$ZLKTR_BUILD_DIR/emulator/v20270101-1"
+# clock (`clock-ns`), which every guard here counts on (xzboot/emulator.py). Its pad registers
+# live through a reset, which the case audio-pads needs (its docs/spec/parity.md has what of that is
+# measured on the unit).
+emulator = "$ZLKTR_BUILD_DIR/emulator/v20270102-1"
 services = "../zlktr-services"
 
 [loader]
