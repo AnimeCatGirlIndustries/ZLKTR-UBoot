@@ -6,12 +6,12 @@ One machine, started at ROM reset, with the write guard allowing only what each 
      installed release and recovery in the kernel slots, the installed system volume
      (chip.py). Power-on fetches recovery by TFTP.
   2. From recovery, the services writer puts the next loader (the run file's build, the one under
-     test) into copy 1 (FCBs on copy 2 meanwhile). Copy 2 keeps the present loader: on the unit it
+     test) into copy 1 (FCBs on copy 2 meanwhile). Copy 2 keeps the loader it has: on the unit it
      is written only once copy 1 has started it cold. A restart enters copy 1 as primary, and it
      fetches recovery.
   3. A restart with nothing served: the next loader starts the installed release from kernel_a.
   4. The slot writer puts recovery into kernel_b. A restart into copy 2 with nothing served starts
-     it from there, through the present loader. From that recovery, the services flash-root tool
+     it from there, through the loader copy 2 keeps. From that recovery, the services flash-root tool
      puts the run file's system volume into the UBI partition: the system volume alone, saved
      first, config and data unchanged.
   5. The release is served by TFTP once: it mounts the new system volume and stays up, before it is

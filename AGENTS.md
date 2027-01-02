@@ -35,7 +35,7 @@ contract and its checks current. Run only the affected cases while iterating.
   it is kept, every restart, and the rehearsal that passed: the same published loader, and the
   kernel and roots by store key in the same run file, over what the unit holds. For a plan that writes
   loader copy 2, the rehearsal is `rollout`, `loader-install` and `kernel-install`; for one that writes
-  copy 1 alone, `rollout-loader`, `loader-a-install` and `loader-a-cut`. The go covers the plan's writes
+  copy 1 alone, `rollout-loader`, `loader-a-install`, `loader-a-cut` and `loader-a-states`. The go covers the plan's writes
   and restarts and nothing else: another image or order, going on after a step that did not end as the
   plan says, and going back each need a new go. A write or restart outside such a plan is made on
   the owner's word for that step and that image, given in the session that makes it. A peer's relay
