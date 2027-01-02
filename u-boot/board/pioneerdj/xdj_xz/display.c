@@ -28,6 +28,7 @@
 #endif
 
 #include "stage.h"
+#include "start.h"
 
 void xz_linux_watchdog_start(void);
 
@@ -41,6 +42,9 @@ void xz_linux_watchdog_start(void);
 #define XZ_LDB_SERIAL 7			/* LVDS: seven bits a pixel clock */
 #define XZ_PLL5_POST_DIV 4		/* PLL5 / 4 feeds the LDB (POST_DIV_SELECT 0, MISC2 0) */
 #define XZ_PLL5_REF_HZ 24000000
+
+#define XZ_MAGENTA 0xf81f	/* RGB565 31, 0, 31: the release's kernel first */
+#define XZ_AMBER   0xfd20	/* RGB565 31, 41, 0: recovery's first */
 
 static struct fb_videomode xz_mode;
 static u32 xz_timing_flags;	/* the panel-timing's DISPLAY_FLAGS_* */
@@ -223,8 +227,8 @@ int xz_display_init(void)
 		ret = -ENODEV;
 		goto failed;
 	}
-	/* Solid magenta test frame: RGB565 R=31, G=0, B=31. No text overlay. */
-	ret = video_fill(video, 0xf81f);
+	/* One solid colour, no text: which kernel this start asks for. */
+	ret = video_fill(video, xz_recovery_first() ? XZ_AMBER : XZ_MAGENTA);
 	if (ret)
 		goto failed;
 	ret = video_sync(video, true);
@@ -244,8 +248,8 @@ int xz_display_init(void)
 		goto failed;
 	display_ready = true;
 	xz_stage_mark(XZ_STAGE_MAGENTA);
-	printf("Display: %ux%u magenta RGB565 from the tree's %s, LVDS0 %u kHz, backlight on after %u whole frames\n",
-	       xz_mode.xres, xz_mode.yres, xz_mode.name, (u32)(1000000000ULL / xz_mode.pixclock), xz_settled_frames);
+	printf("Display: %ux%u %s RGB565 from the tree's %s, LVDS0 %u kHz, backlight on after %u whole frames\n",
+	       xz_mode.xres, xz_mode.yres, xz_recovery_first() ? "amber" : "magenta", xz_mode.name, (u32)(1000000000ULL / xz_mode.pixclock), xz_settled_frames);
 	return 0;
 
 failed:

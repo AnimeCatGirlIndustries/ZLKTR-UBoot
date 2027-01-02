@@ -14,6 +14,7 @@ AUTOBOOT = b"Hit any key to stop autoboot:"
 STOPPED = b"XZ_PRIMARY_STOPPED"
 RECOVERY_UP = b"Not backgrounding"       # recovery's SSH server, its last program
 SECONDARY_BIT = 1 << 30                  # SRC_GPR10: the ROM's next start is copy 2
+KERNEL_BITS = 3                          # SRC_GPR10: what the kernel keeps there, which the loader leaves
 SAVED_RAN = "SAVED_ENVIRONMENT_RAN"      # what every chip's saved boot command says (chip.py); no loader may run it
 DOWNLOADER = range(0x02184800, 0x02185000)   # the USB controller the ROM's downloader sets up
 

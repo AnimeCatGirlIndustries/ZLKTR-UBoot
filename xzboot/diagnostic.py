@@ -5,7 +5,7 @@ import tempfile
 import zlib
 from pathlib import Path
 
-from .boot import BANNER, build_line, ran, rom_start, stop_loader, unwritten
+from .boot import BANNER, KERNEL_BITS, SECONDARY_BIT, build_line, ran, rom_start, selector, stop_loader, unwritten, verified
 from .chip import chip
 from .contract import FIT, PAGE, require
 from .emulator import PROMPT, SHELL_PROMPTS, Case, guest, machine_wait, resets
@@ -15,7 +15,12 @@ from .tree import compiled_leaves
 from .unattended import handed_over
 
 RAMOOPS_END = 0x4d100000  # recovery's pstore: 0x4d000000, 1 MiB
-LIT = "Display: 800x480 magenta RGB565 from the tree's panel, LVDS0 30000 kHz, backlight on after 1 whole frames"
+# The loader's two pictures, each one solid colour: as its console names it, and as it is scanned out.
+PICTURES = {"magenta": "ff00ff", "amber": "ffa600"}
+
+
+def lit(colour="magenta"):
+    return f"Display: 800x480 {colour} RGB565 from the tree's panel, LVDS0 30000 kHz, backlight on after 1 whole frames"
 
 
 def properties(qmp, device, *names):
@@ -35,16 +40,16 @@ def backlight_pwm(body):
     return counts - 2, counts * duty // period
 
 
-def magenta_picture(qmp):
-    """xz-emu's scan-out of IPU1 channel 23: B's frame must be 800x480 solid magenta."""
+def picture_shown(qmp, colour="magenta"):
+    """xz-emu's scan-out of IPU1 channel 23: the loader's frame must be 800x480 in one colour."""
     with tempfile.TemporaryDirectory(dir="/tmp") as scratch:
         dump = Path(scratch) / "ipu1.ppm"
         qmp.cmd("screendump", filename=str(dump), device="ipu1")
         data = dump.read_bytes()
     head, _, pixels = data.partition(b"\n255\n")
-    require(head.split() == [b"P6", b"800", b"480"] and pixels == b"\xff\x00\xff" * (800 * 480),
-            f"IPU1 picture is not B's magenta frame: header {head[:20]!r}, first pixels {pixels[:9].hex()}")
-    return dict(width=800, height=480, rgb="ff00ff", sha256=hashlib.sha256(data).hexdigest())
+    require(head.split() == [b"P6", b"800", b"480"] and pixels == bytes.fromhex(PICTURES[colour]) * (800 * 480),
+            f"IPU1 picture is not the loader's {colour} frame: header {head[:20]!r}, first pixels {pixels[:9].hex()}")
+    return dict(width=800, height=480, rgb=PICTURES[colour], sha256=hashlib.sha256(data).hexdigest())
 
 
 # The pad groups the loader leaves on the pads whole: those it applies through the pin
@@ -116,12 +121,12 @@ def inspect_board(console, qmp, build):
     boot = console.data.decode(errors="replace")
     require(BANNER in boot and "Board: Pioneer DJ XDJ-XZ" in boot, "board banner missing")
     # The panel is lit and IPU1 scans the loader's picture out.
-    require(LIT in boot, "the display did not come up lit")
+    require(lit() in boot, "the display did not come up lit")
     ipu = properties(qmp, "ipu1", "scanning", "cha-en", "count-frames")
     require(ipu["scanning"] and ipu["cha-en"] & (1 << 23), f"IPU1 is not scanning channel 23: {ipu}")
     machine_wait(1)  # frames count by the machine's time, also while the loader polls at its prompt
     require(properties(qmp, "ipu1", "count-frames")["count-frames"] > ipu["count-frames"], f"IPU1's frames do not advance: {ipu}")
-    picture = magenta_picture(qmp)
+    picture = picture_shown(qmp)
     # The loader's hub set-up reached the modelled RTL8309M: Ext0 forced to RMII 100/full, link up.
     hub = properties(qmp, "rtl8309", "ext0-mode", "ext0-ability")
     require(hub["ext0-mode"] & 7 == 3 and hub["ext0-ability"] & 0xff == 0x0f, f"LAN hub Ext0 not forced: {hub}")
@@ -299,4 +304,54 @@ def prompt(args, out, name):
                         case.note(f"a changed {part} is refused")
                 start_linux(console, args.package, args.seconds)
             unwritten(qmp, case, before, "the boot")
+    return case.result
+
+
+# A restart's word and copy (SRC_GPR10 bits 4:2 and 30), then what the start does: what it calls itself, its
+# picture, the slot it starts and the word Linux gets.
+START_WORDS = (
+    (1, False, "magenta", "a", None), (2, False, "amber", "b", "maintenance"), (3, False, "amber", "b", "update"),
+    (4, False, "amber", "b", "failed"), (5, False, "magenta", "a", None),
+    (1, True, "amber", "b", None), (3, True, "amber", "b", "update"),
+)
+
+
+def start_words(args, out, name):
+    """Each word a restart can leave, on a unit with the image in both slots and no cable: the loader takes the word
+    and clears it, keeps the register's bits that are the kernel's, shows the picture that goes with it, reads the slot
+    it asks for first, and tells Linux the word and the copy. One machine, which a reset takes from each start to the next."""
+    with Case(out, name) as case:
+        package = args.package[0].read_bytes()
+        chip(args, case.nand, args.build, args.build, dict(a=package, b=package))
+        before = case.keep("before.img")
+        with guest(args, case.nand, case.directory / "boot-1", case.tftp, link=False) as (console, qmp, void):
+            stop_loader(console, void, args.seconds)
+            require("Start: copy 1, no word" in console.data.decode(errors="replace"), "a power-on left a word")
+            for word, second, colour, slot, told in START_WORDS:
+                what = f"word {word}{' and copy 2' if second else ''}"
+                console.command(f"mw.l 20d8044 {word << 2 | KERNEL_BITS | (SECONDARY_BIT if second else 0):x} 1")
+                start = len(console.data)
+                console.send("reset")
+                stop_loader(console, void, args.seconds, start)
+                said = console.data[start:].decode(errors="replace")
+                ran(said, build_line(args.build), "secondary" if second else "primary")
+                require(f"Start: copy {2 if second else 1}, {told or 'no word'}" in said and lit(colour) in said, f"{what}: not the start it asks for")
+                require(selector(console) == KERNEL_BITS, f"{what}: the register holds {selector(console):#x}")
+                picture_shown(qmp, colour)
+                at = len(console.data)
+                console.send("run bootcmd")
+                console.until(b" as init process", args.seconds, at)
+                text = console.data[at:].decode(errors="replace")
+                verified(text, f"nand-{slot}")
+                line = re.search(r"Kernel command line: (.*)", text)[1].split()
+                require([w for w in line if w.startswith(("zlktr.copy=", "zlktr.start="))] == [f"zlktr.copy={2 if second else 1}"] + [f"zlktr.start={told}"] * bool(told),
+                        f"{what}: Linux was told {line}")
+                other = "b" if slot == "a" else "a"
+                require(f"Slot {other.upper()}:" not in text, f"{what}: the other slot was read")
+                start = len(console.data)
+                qmp.cmd("system_reset")
+                stop_loader(console, void, args.seconds, start)
+                require(selector(console) == KERNEL_BITS, f"{what}: the word came back")
+                case.note(f"{what}: {colour}, kernel_{slot}, {told or 'no word'} for Linux")
+            unwritten(qmp, case, before, "the starts")
     return case.result

@@ -4,7 +4,7 @@ import time
 
 from . import codec, services
 from .contract import ROOT, require, sha256, verify_build
-from .diagnostic import ROM_CASES, audio_pads, prompt, rom
+from .diagnostic import ROM_CASES, audio_pads, prompt, rom, start_words
 from .emulator import emulator_build, launcher_sources
 from .fit import load_spec, verify_package
 from .lost_connection import install_lost
@@ -21,7 +21,7 @@ SUITES = {
     # The utility image through the loader: fetched, verified, started, its init run. What the
     # image then does (the deck, the display takeover, loading recovery) is its own projects' test.
     "utility": {"utility-tftp": fetched},
-    "recovery": dict.fromkeys(("recovery-tftp", "auto-no-identity", "auto-other-jack"), fetched) | dict.fromkeys(("primary-stop", "hub-no-link"), stops) | {"primary-slot-b": falls_back} |
+    "recovery": dict.fromkeys(("recovery-tftp", "auto-no-identity", "auto-other-jack"), fetched) | dict.fromkeys(("primary-stop", "hub-no-link"), stops) | {"primary-slot-b": falls_back, "start-words": start_words} |
                 dict.fromkeys((*NETWORK_CASES, *SLOT_CASES), second_copy) | dict.fromkeys(STATE_CASES, copy_states) |
                 dict.fromkeys(WRITE_CASES, write_case) | {"loader-kernel-ecc": kernel_ecc, "loader-install-lost": install_lost, "rollout": rollout},
     "release": dict.fromkeys(("release-tftp", "release-slot-a"), release),

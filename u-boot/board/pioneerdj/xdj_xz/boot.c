@@ -17,6 +17,7 @@
 #include <u-boot/crc.h>
 #include <fdt_simplefb.h>
 #include "stage.h"
+#include "start.h"
 
 bool xz_display_active(void);
 bool xz_entered_secondary(void);
@@ -33,15 +34,38 @@ bool xz_entered_secondary(void);
 #define XZ_BOOT_CLASS "zlktr.loader"
 
 /* Kernel slots after the network, by how this copy was entered. A holds the kernel
- * the unit runs and B holds recovery. A restart that names the second copy (the
- * persistent secondary selection, with the first copy's header intact) is the
- * request for recovery: B, then A. Every other entry, the first copy or the ROM's
- * own fallback from a first copy it could not read, is a plain start: A, then B.
+ * the unit runs and B holds recovery. A restart that left a word for recovery
+ * (start.h), or that names the second copy (the persistent secondary selection, with
+ * the first copy's header intact), is the request for recovery: B, then A. Every other
+ * entry, the first copy or the ROM's own fallback from a first copy it could not read,
+ * is a plain start: A, then B.
  */
 #define XZ_SLOT_STEP(s) "setenv xz_source nand-" s "; " \
 	"if xzslot " s " 18000000; then bootm 18000000#conf-xz; fi; "
 #define XZ_SLOTS_PLAIN    XZ_SLOT_STEP("a") XZ_SLOT_STEP("b")
 #define XZ_SLOTS_RECOVERY XZ_SLOT_STEP("b") XZ_SLOT_STEP("a")
+
+/* What Linux is given as zlktr.start, by the word's number; null for one that asks nothing. */
+static const char *xz_start_name(void)
+{
+	switch (xz_start_word()) {
+	case XZ_START_MAINTENANCE:
+		return "maintenance";
+	case XZ_START_UPDATE:
+		return "update";
+	case XZ_START_FAILED:
+		return "failed";
+	default:
+		return NULL;
+	}
+}
+
+static bool xz_recovery;
+
+bool xz_recovery_first(void)
+{
+	return xz_recovery;
+}
 
 static int xz_identity_mac(const u8 *data, u8 *mac)
 {
@@ -160,10 +184,12 @@ void xz_boot_policy_init(void)
 	 */
 	restart = xz_entered_secondary() && block && xz_primary_startable(mtd, block);
 	env_set("xz_entry", restart ? "secondary" : "primary");
-	env_set("xz_slots", restart ? XZ_SLOTS_RECOVERY : XZ_SLOTS_PLAIN);
+	xz_recovery = restart || xz_start_name();
+	env_set("xz_slots", xz_recovery ? XZ_SLOTS_RECOVERY : XZ_SLOTS_PLAIN);
+	printf("Start: copy %d, %s\n", xz_entered_secondary() ? 2 : 1, xz_start_name() ?: "no word");
 	printf("Boot: %s; DHCP/TFTP, then kernel slots %s; failure %s\n",
 	       identity ? "factory address read" : "no factory address, the processor's or a random one",
-	       restart ? "b, a" : "a, b", restart ? "restarts primary" :
+	       xz_recovery ? "b, a" : "a, b", restart ? "restarts primary" :
 	       xz_entered_secondary() ? "stops at the console (primary header unusable)" : "stops at the console");
 	free(block);
 }
@@ -257,7 +283,7 @@ U_BOOT_CMD(xzslot, 3, 0, do_xzslot, "read the FIT in a kernel slot",
 
 int ft_board_setup(void *blob, struct bd_info *bd)
 {
-	const char *source = env_get("xz_source"), *args;
+	const char *source = env_get("xz_source"), *word = xz_start_name(), *args;
 	char line[2048];
 	int chosen, len, ret;
 
@@ -281,10 +307,12 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 		return 0;
 	chosen = fdt_path_offset(blob, "/chosen");
 	args = fdt_getprop(blob, chosen, "bootargs", &len);
-	if (!args || len < 1 || len > sizeof(line) - 32 ||
-	    strnlen(args, len) != len - 1 || strstr(args, "zlktr.source="))
+	if (!args || len < 1 || len > sizeof(line) - 64 ||
+	    strnlen(args, len) != len - 1 || strstr(args, "zlktr.source=") ||
+	    strstr(args, "zlktr.copy=") || strstr(args, "zlktr.start="))
 		return -EINVAL;
-	snprintf(line, sizeof(line), "%s zlktr.source=%s", args, source);
+	snprintf(line, sizeof(line), "%s zlktr.source=%s zlktr.copy=%d%s%s", args, source,
+		 xz_entered_secondary() ? 2 : 1, word ? " zlktr.start=" : "", word ?: "");
 	return fdt_setprop_string(blob, chosen, "bootargs", line);
 }
 

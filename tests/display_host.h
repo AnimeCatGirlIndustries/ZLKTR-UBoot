@@ -71,4 +71,6 @@ int uclass_first_device_err(int, struct udevice **);
 int panel_enable_backlight(struct udevice *);
 int panel_set_backlight(struct udevice *, int);
 int video_fill(struct udevice *, u32);
+u32 xz_start_word(void);
+bool xz_recovery_first(void);
 int video_sync(struct udevice *, bool);

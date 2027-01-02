@@ -13,6 +13,7 @@
 #include <linux/errno.h>
 #include <linux/bitops.h>
 #include <linux/sizes.h>
+#include "start.h"
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -51,25 +52,37 @@ static const iomux_v3_cfg_t nand_pads[] = {
 	MX6_PAD_SD4_CLK__NAND_WE_B | MUX_PAD_CTRL(0xb0b1),
 };
 
-/* Whether the ROM entered this image as the secondary loader. Written before
- * relocation, so it lives in .data (copied by relocation), not .bss.
+/* What the restart before this start left in SRC_GPR10: whether the ROM entered this image as
+ * the secondary loader, and the word for this start (start.h). Written before relocation, so
+ * they live in .data (copied by relocation), not .bss.
  */
 static int xz_secondary __section(".data");
+static u32 xz_word __section(".data");
 
 bool xz_entered_secondary(void)
 {
 	return xz_secondary;
 }
 
+u32 xz_start_word(void)
+{
+	return xz_word;
+}
+
 int board_early_init_f(void)
 {
 	struct src *src = (struct src *)SRC_BASE_ADDR;
 
-	/* ROM has finished loading this image. Consume the secondary selection so
-	 * a subsequent restart tries the primary loader again; no NAND is written.
+	/* ROM has finished loading this image. Consume the secondary selection and the
+	 * word, so a subsequent restart, a watchdog's included, tries the primary loader
+	 * again and repeats nothing; no NAND is written. The register's bits 0 and 1 are
+	 * the kernel's and stay.
 	 */
-	xz_secondary = !!(readl(&src->gpr10) & IMX6_SRC_GPR10_PERSIST_SECONDARY_BOOT);
-	clrbits_le32(&src->gpr10, IMX6_SRC_GPR10_PERSIST_SECONDARY_BOOT);
+	u32 left = readl(&src->gpr10);
+
+	xz_secondary = !!(left & IMX6_SRC_GPR10_PERSIST_SECONDARY_BOOT);
+	xz_word = (left & XZ_START_MASK) >> XZ_START_SHIFT;
+	clrbits_le32(&src->gpr10, IMX6_SRC_GPR10_PERSIST_SECONDARY_BOOT | XZ_START_MASK);
 	/* Switch the LDB parent before the UART and NAND clocks are in use. */
 	xz_display_early_init();
 	imx_iomux_v3_setup_multiple_pads(uart_pads, ARRAY_SIZE(uart_pads));

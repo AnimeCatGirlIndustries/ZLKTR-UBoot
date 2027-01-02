@@ -162,10 +162,16 @@ int panel_set_backlight(struct udevice *dev, int percent)
 	return 0;
 }
 
+static bool recovery_first;
+bool xz_recovery_first(void)
+{
+	return recovery_first;
+}
+
 int video_fill(struct udevice *dev, u32 colour)
 {
 	assert(dev == &test_video && !lit);
-	assert(colour == 0xf81f);
+	assert(colour == (recovery_first ? 0xfd20 : 0xf81f));
 	rendered = !fail(FILL);
 	return fail(FILL);
 }
@@ -200,7 +206,7 @@ void xz_linux_watchdog_start(void)
 	event(WATCHDOG);
 }
 
-int main(void)
+static void sequence(void)
 {
 	for (fault = NONE; fault < FAULT_COUNT; fault++) {
 		memset(&test_ccm, 0, sizeof(test_ccm));
@@ -234,6 +240,13 @@ int main(void)
 		assert_panel();
 		assert(event_count == before + 2 && events[before] == STAGE_IPU && events[before + 1] == STAGE_JUMP);
 	}
+}
+
+int main(void)
+{
+	sequence();
+	recovery_first = true; /* The same display, in recovery's colour. */
+	sequence();
 	printf("PASS: display policy; success and %d injected failures; lit Linux handover\n", FAULT_COUNT - 1);
 	return 0;
 }

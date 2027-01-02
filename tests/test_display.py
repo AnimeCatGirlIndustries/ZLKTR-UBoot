@@ -51,6 +51,46 @@ class Display(unittest.TestCase):
         self.assertIn("success and 13 injected failures",
                       run_c("display-policy-test", ROOT / "tests/display_host.c", tree_panel_timing()))
 
+    def test_start_word_and_copy_are_read_once(self):
+        """What a restart left in SRC_GPR10: the copy and the word are taken and cleared, the kernel's bits 0 and 1 stay."""
+        board = (ROOT / "u-boot/board/pioneerdj/xdj_xz/xdj_xz.c").read_text()
+        source = '''
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+typedef uint32_t u32;
+#define __section(name)
+#define IMX6_SRC_GPR10_PERSIST_SECONDARY_BOOT (1u << 30)
+struct src { u32 gpr10; };
+static struct src test_src;
+#define SRC_BASE_ADDR (&test_src)
+#define readl(a) (*(a))
+#define clrbits_le32(a, b) (*(a) &= ~(b))
+typedef int iomux_v3_cfg_t;
+static const int uart_pads[1];
+#define ARRAY_SIZE(a) 1
+static void xz_display_early_init(void) {}
+static void imx_iomux_v3_setup_multiple_pads(const int *p, int n) { (void)p; (void)n; }
+#include "../../u-boot/board/pioneerdj/xdj_xz/start.h"
+''' + "static int xz_secondary;\nstatic u32 xz_word;\n" + "".join(re.search(r"^" + re.escape(name) + r"\(void\)\n\{\n.*?^\}\n", board, re.M | re.S)[0]
+            for name in ("bool xz_entered_secondary", "u32 xz_start_word", "int board_early_init_f")) + '''
+int main(void)
+{
+    for (u32 word = 0; word < 8; word++)
+        for (u32 second = 0; second < 2; second++)
+            for (u32 kept = 0; kept < 4; kept++) {
+                test_src.gpr10 = second << 30 | word << 2 | kept;
+                assert(board_early_init_f() == 0);
+                assert(xz_start_word() == word && xz_entered_secondary() == second && test_src.gpr10 == kept);
+            }
+    return 0;
+}
+'''
+        OUT.mkdir(parents=True, exist_ok=True)
+        path = OUT / "start-word-test.c"
+        path.write_text(source)
+        run_c("start-word-test", path)
+
     def test_magenta_frame_pixels_and_bounds(self):
         source = r'''
 #include <assert.h>
