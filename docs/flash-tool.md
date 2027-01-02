@@ -48,9 +48,12 @@ Rules they all keep, from today's writers:
 - No write without a save. A tool has nowhere safe to keep one, as the unit's memory goes with the power, so the save is streamed to the Mac and kept there
   first, and its LIST is the `--expect` of the write. `zlktr-release apply` makes its own, in `--saves` on the stick, read back before the first erase; with no place for
   them it wants `--no-backup` said instead.
-- A cut write is finished by running the same command again, with the same LIST. Nothing is remembered: in the order of writing, the blocks must be new ones, then
-  at most one that is neither, then old ones. Anything else was changed by another, and is refused. `system` is written as a UBI volume update, whose cut state is
+- A cut write is finished by running the same command again, with the same LIST. Nothing is remembered: each block must be the old one, the new one or, for the ROM's
+  control blocks, the step between them that the order makes; at most two may be none of these, one from a cut on the way there and one from a cut on the way back.
+  Anything else was changed by another, and is refused. `system` is written as a UBI volume update, whose cut state is
   UBI's own mark: there the rule is that the mark is set and the layout is as it was.
+- The first save is the save. A region that already has one from this update, on the Mac or on the stick, is not saved again, and its LIST is the one used: a
+  half-written region would else be kept as what was there. The saves of an update are under the package's SHA-256, and are put aside with a date when it is done.
 - What is not written does not change. A write reads the other regions before and after, and is not called done when one differs: `boot`'s other copy, `env` and the
   other slot; `config` and `data` for a write of `system`.
 - A FIT is refused when its own tree places the slot, or a partition it attaches (`ubi.mtd=`), elsewhere than the running kernel does.
@@ -116,14 +119,14 @@ On the Mac, one command of Services', because an update's sequence, records and 
    the name the boot server serves. It prints every write in order, every backup and where it is kept, every restart, and the rehearsal the release passed.
 2. It says headphones off, level down, and waits for the owner's one go, which covers the restarts too. Then it starts recovery and compares again: a plan that is
    no longer the printed one ends it there, with nothing written.
-3. For each region that differs: `zlktr-backup` to the store, then the write with the backup's LIST as `--expect`.
+3. For each region that differs and has no save from this update: `zlktr-backup` to the store, then the write with the backup's LIST as `--expect`.
 4. The order, which the tools hold to:
 
    | | Write | A power cut here leaves |
    |---|---|---|
    | a | loader copy 2 | copy 1 and the old release |
    | b | `kernel_b` | the old release |
-   | c | a restart into copy 2 with nothing served: the new loader and the new recovery have then both run on the unit. Copy 1 is not written unless the running system says this loader started it | as b |
+   | c | a restart into copy 2 with nothing served. `zlktr-restart secondary` asks for both: a loader started as copy 2 by that restart tries `kernel_b` before `kernel_a` ([boot order](architecture.md#boot-order-and-fallback)). the new loader and the new recovery have then both run on the unit. Copy 1 is not written unless the running system says this loader started it | as b |
    | d | loader copy 1 | copy 2, which starts the old release |
    | e | `kernel_a` closed, when `system` or `kernel_a` differs | recovery, by itself |
    | f | `system` | recovery, by itself |
@@ -134,7 +137,11 @@ On the Mac, one command of Services', because an update's sequence, records and 
 5. A restart with nothing served, and the checks of the known state.
 
 It stops at the first thing that is not as expected and says what the unit holds. The same command again goes on from there, since each region is compared first.
-`xs update --back` puts the backups of the last update back, in the reverse order, by the same tools. Services' hold is one, around the whole run.
+`xs update --back` puts the saves of the last update back by the same tools and in the same order, a to g: the order is what makes a cut safe, whichever way the content goes.
+
+For step c an update clears the boot server's selection (`xs select --clear`), says what was selected and leaves it cleared, as step 5 wants nothing served too; its last lines name the command that selects it again.
+Another session may select in between, so the restart is believed only by what the unit then says it runs: copy 2 with this loader, and the `kernel_b` just written. Anything else ends the update before copy 1.
+Services' hold is one, around the whole run.
 
 ## An update from a stick, with no Mac
 
@@ -177,7 +184,7 @@ environment writers' follow): each check there has a case for the Zig tool befor
 | 4 | `zlktr-flash loader-1`, `loader-2` | `delivery/bootloader.py`, and `xzboot boot-package` here | the same for both copies; the model's 868 interrupted states over the blocks `--plan` prints; then the cut, refused and lost-connection cases |
 | 5 | `zlktr-flash system`, `zlktr-format`, `zlktr-mount`, `zlktr-dismount` | `delivery/flashroot.py` | `config` and `data` the same before and after; a cut in the volume's update, which has no case today |
 | 6 | `zlktr-flash env` | `delivery/bootenv.py` | another unit's block refused; a cut write put right from the backup |
-| 7 | the package, `zlktr-release`, and `xs update` | new; in the order above | `rollout` runs `xs update` and `xs update --back` in place of its own sequence, so what is rehearsed is what the unit gets; a cut in each of a to g, and what then starts; then `apply` from a half-written chip |
+| 7 | the package, `zlktr-release`, and `xs update` | new; in the order above | `rollout` runs `xs update` and `xs update --back` in place of its own sequence, so what is rehearsed is what the unit gets; a cut in each of a to g, and what then starts; after a cut in the middle of each region the same command again and then `--back` gives the chip from before the first run; then `apply` from a half-written chip |
 | 8 | `zlktr-load`; `xs load NAME` is then the catalog's file sent to it. | `delivery/kexec.py` | an image started from recovery and from a release, with the unit's address; a damaged FIT refused |
 | 9 | the stick: recovery's USB host, storage and exFAT (ZLKTR-Linux, can start at once); the go at recovery's start and the progress on its screen; the release in the deck's system settings (ZLKTR-XZ) | new | on the emulator with its stick: an update from the go to the new release with no network; the stick pulled, full, and with a damaged package; a cut in each of a to g |
 | 10 | recovery with the tools goes to `kernel_b` with the next release; what of `mtd-utils` is no longer used leaves the image | | the whole suite; then the unit, on the owner's one go |
