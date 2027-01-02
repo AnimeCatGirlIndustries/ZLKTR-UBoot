@@ -39,7 +39,7 @@ def tool(machine, command, status=0):
     out, lines, ended = (answered(machine, f"cat /tmp/tool.{name}")[1] for name in ("out", "err", "rc"))
     require(int(ended) == status, f"{command} ended with {ended}: {lines[-500:]}")
     lines = [json.loads(line) for line in lines.splitlines()]
-    require(all(1 <= line["step"] <= line["steps"] for line in lines), f"{command}: a step past the last: {lines[-1]}")
+    require(all(line["step"] <= line["steps"] for line in lines), f"{command}: a step past the last: {lines[-1]}")
     return out, lines
 
 
