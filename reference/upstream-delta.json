@@ -71,7 +71,7 @@
     },
     {
       "path": "arch/arm/dts/imx6q-xdj-xz.dts",
-      "sha256": "563d20573ecf984cf71dd1d86da2f0cde9fb98747ba5463a93eb03bddf1202bc"
+      "sha256": "ffed9f12ad6162ce61795c643fe951a016ab256c06cf73eab8ec704ddd12399e"
     },
     {
       "path": "board/pioneerdj/xdj_xz/Kconfig",
@@ -83,7 +83,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/boot.c",
-      "sha256": "05e2670a1d9a159e28fe877d24894c2c62338b45270448c62fb6e7c31930cfc5"
+      "sha256": "653f82bfe101e5eb6008ce45a48ce17c6670231a8031704c73d7259dcc130b8a"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ddr-calibration.inc",
@@ -95,7 +95,7 @@
     },
     {
       "path": "board/pioneerdj/xdj_xz/display.c",
-      "sha256": "f8a7033ffe066ce65afb3f2af1a5c587fec0d6f5c65528be36c0dc51b90d65b6"
+      "sha256": "078a32fc5e9be29787f4e8c2d73d8c192a4f11b68441cbf19076e3a8511cdc43"
     },
     {
       "path": "board/pioneerdj/xdj_xz/ethernet.c",
@@ -118,8 +118,12 @@
       "sha256": "af33e18d72297b7c5b1e1e5ea863509d38c52c952168cc853941eea8e46650d6"
     },
     {
+      "path": "board/pioneerdj/xdj_xz/start.h",
+      "sha256": "a0da65753164e414f5d0103ca49b48628710d7343e543d58331d1d7ba3279d69"
+    },
+    {
       "path": "board/pioneerdj/xdj_xz/xdj_xz.c",
-      "sha256": "2d87f529dd11c3c8191f494b706ae76cf7ebcb246bb125d756f1d456df859ce8"
+      "sha256": "5f4d29711b30cf69ba81f34c41526caf242a649e3ed87d83e1134678f9419ba8"
     },
     {
       "path": "configs/xdj_xz_defconfig",
